@@ -6,11 +6,11 @@ An open-source, provider-neutral YouTube operations agent for individual creator
 **Distribution:** open source, self-hostable, provider-neutral.  
 **License:** MIT, subject to the repository's existing license and attribution obligations.  
 **Operating cost policy:** $0 / £0 incremental spend. Paid services, subscriptions, credit purchases and paid fallbacks are disabled by policy.  
-**Status:** architecture plus an executable local MCP foundation; not production-ready.
+**Status:** local MCP foundation with a working free local AI production slice; not production-ready.
 
 ## Zero-cost commitment
 
-Agent 3.0 is designed to run using free/open-source software and hardware the operator already owns. Local Python, FFmpeg and FFprobe are the preferred production path. A hosted provider may only be used when the exact feature is verified free, its free quota is available, and it cannot trigger a paid trial, subscription, upgrade or charge. Unknown pricing is treated as unavailable. Exhausted quotas stop the job; they never trigger paid fallback.
+Agent 3.0 is designed to run using free/open-source software and hardware the operator already owns. Local Python, Ollama, eSpeak NG, FFmpeg and FFprobe are the preferred production path. A hosted provider may only be used when the exact feature is verified free, its free quota is available, and it cannot trigger a paid trial, subscription, upgrade or charge. Unknown pricing is treated as unavailable. Exhausted quotas stop the job; they never trigger paid fallback.
 
 See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) for the binding project rules.
 
@@ -25,49 +25,22 @@ See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) for the binding project rules.
 7. **Reliable:** persistent state, idempotency, retries, reconciliation and audit logs.
 8. **Open distribution:** local/self-hosted operation remains a first-class deployment path.
 
-## Capability map
-
-1. **Research intelligence** — niche discovery, competitor monitoring, topic and outlier analysis, source collection.
-2. **Editorial strategy** — audience definition, idea scoring, series planning and content calendars.
-3. **Production orchestration** — research briefs, scripts, fact checks, narration, visual plans, thumbnails and edits.
-4. **Publishing operations** — metadata, upload preparation, scheduling and publishing through authorised YouTube APIs.
-5. **Growth analytics** — impressions, click-through rate, retention, watch time, subscribers and experiment tracking.
-6. **Autonomy supervisor** — task planning, budgets, approvals, retries, audit logs and human escalation.
-
-## Repository layout
-
-- `ARCHITECTURE.md` — system boundaries and component design.
-- `AGENT_SPEC.md` — behaviour, planning loop and permissions.
-- `AUTONOMY_POLICY.md` — approval matrix and safety rules.
-- `ZERO_COST_POLICY.md` — mandatory zero-cost operating and provider admission rules.
-- `RESEARCH_NOTES.md` — GitHub engineering research and adopted patterns.
-- `DECISIONS.md` — architecture decision records.
-- `ROADMAP.md` — staged implementation plan.
-- `VIDEO_PRODUCTION.md` — faceless video workflow, manifest and current rendering boundary.
-- `mcp-server/` — Python MCP server, local job store, policy module, video assembly and tests.
-
-The existing Claude skills in `skills/yt-*` remain intact. Agent 3.0 is an additive architecture.
-
 ## Current implementation status
 
 | Capability | Status |
 |---|---|
-| Architecture, agent spec and autonomy policy | Drafted |
-| Zero-cost project policy | Added |
-| MCP server with status and work-item tools | Implemented (local scaffold) |
-| SQLite job persistence and idempotency | Implemented (local only) |
-| Guarded job transitions and policy classification | Implemented; tests added |
-| Paid generation denied by policy | Implemented; tests added |
-| Free-quota generation requires verified allowance | Implemented; tests added |
-| GitHub Actions CI workflow | Added; hosted result not yet verified |
-| Research provider adapters | Not implemented |
-| YouTube OAuth / Data API | Not implemented |
-| YouTube Analytics adapter | Not implemented |
-| Faceless-video manifest validation and local FFmpeg assembly | Implemented (operator-supplied stills/audio) |
-| AI media generation and text-to-speech | Not implemented |
-| Production approval UI, durable scheduler and workers | Not implemented |
-| PostgreSQL, migrations and multi-tenant security | Not implemented |
-| End-to-end tests | Not implemented |
+| Zero-cost project policy and paid-generation denial | Implemented |
+| MCP server and local SQLite work items | Implemented (local scaffold) |
+| Local Ollama script drafting | Implemented; Mac runtime/model check in progress |
+| Offline eSpeak NG narration | Implemented; Mac binary installed |
+| Faceless-video manifest validation and FFmpeg assembly | Implemented |
+| Local AI provider status MCP tool | Implemented |
+| Research adapters and claim-level verification | Not implemented |
+| Automatic visual generation and scene planning | Not implemented |
+| Captions and audiovisual QA | Not implemented |
+| YouTube OAuth, upload and analytics | Not implemented |
+| Durable production workers and approval UI | Not implemented |
+| Production PostgreSQL and multi-tenant security | Not implemented |
 
 ## Local development
 
@@ -75,14 +48,14 @@ The MCP scaffold requires Python 3.11+.
 
 ```bash
 cd agent-3/mcp-server
-python -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
 pytest -q
 python server.py
 ```
 
-The server persists work items locally and can assemble local MP4s from operator-supplied assets using FFmpeg. It does not generate media or connect to YouTube.
+The local production tools use Ollama for script drafting, eSpeak NG for offline narration, and FFmpeg for MP4 assembly. Ollama must be started locally and a model must already be installed; Agent 3.0 never downloads models automatically.
 
 ## Integration strategy
 
