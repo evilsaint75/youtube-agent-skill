@@ -17,14 +17,13 @@ class PolicyResult:
     reason: str
 
 
-# Paid generation is intentionally not an executable tier in the zero-cost
-# edition. Free/local generation is governed separately by cost_policy.py.
 ACTION_TIERS: dict[str, str] = {
     "research": "read_only",
     "analytics_read": "read_only",
     "draft_script": "draft",
     "draft_metadata": "draft",
     "draft_thumbnail": "draft",
+    "generate_local_narration": "local_free",
     "generate_media": "paid",
     "generate_free_media": "free_quota",
     "upload_private": "public",
@@ -47,11 +46,12 @@ def evaluate_action(
     tier = ACTION_TIERS.get(action)
     if tier is None:
         return PolicyResult(Decision.DENY, "Unknown action; policy fails closed.")
-
     if tier == "read_only":
         return PolicyResult(Decision.ALLOW, "Read-only action.")
     if tier == "draft":
         return PolicyResult(Decision.ALLOW, "Draft-only action; no external side effect.")
+    if tier == "local_free":
+        return PolicyResult(Decision.ALLOW, "Local processing; no hosted provider or payment.")
     if tier == "paid":
         return PolicyResult(Decision.DENY, "Paid generation is disabled by the zero-cost policy.")
     if tier == "free_quota":
