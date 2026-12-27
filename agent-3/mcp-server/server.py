@@ -13,6 +13,7 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 
 from youtube_agent.asset_reviews import AssetReviewStore
+from youtube_agent.audit import AuditApprovalStore
 from youtube_agent.claim_extractor import build_claim_extraction_prompt, parse_claim_candidates
 from youtube_agent.claims import ClaimLedgerStore, load_source_snapshot
 from youtube_agent.comfyui_local import (
@@ -45,6 +46,7 @@ mcp = FastMCP("YouTube Agent 3.0")
 DEFAULT_DB = Path(os.environ.get("YOUTUBE_AGENT_DB", "./data/agent3.sqlite3"))
 store = JobStore(DEFAULT_DB)
 claim_store = ClaimLedgerStore(DEFAULT_DB)
+audit_store = AuditApprovalStore(DEFAULT_DB)
 
 
 @mcp.tool()
@@ -76,6 +78,7 @@ def agent3_status() -> dict[str, Any]:
             "scene image integrity, decode, aspect-ratio and generated-provenance QA before rendering",
             "local HTML contact sheets for human scene-by-scene visual review",
             "append-only per-asset human visual review and rights attestations bound to image SHA-256",
+            "append-only local audit events and exact-scope expiring approval records",
             "stale-review invalidation when scene image bytes change",
             "fail-closed approval-readiness report from rights, captions, claim review and QA",
             "unit tests and GitHub Actions CI workflow",
@@ -85,7 +88,7 @@ def agent3_status() -> dict[str, Any]:
             "designed thumbnail composition, text/layout generation and metadata packaging",
             "automated research, source retrieval and automatic claim truth assessment",
             "YouTube OAuth, upload, scheduling and public publishing",
-            "durable production workers, approval service and UI",
+            "durable production workers, authenticated operator identity and approval UI",
             "production PostgreSQL storage and analytics",
             "automated legal/licence interpretation or rights verification",
         ],
