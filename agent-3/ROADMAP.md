@@ -10,7 +10,7 @@
 - [ ] PostgreSQL production store, migrations and tenant isolation.
 - [ ] Durable queue, retry policy and worker heartbeats.
 - [x] Local append-only audit log and expiring exact-scope approval store (channel/job/action/scope-hash bound); production identity, distributed storage and tamper-evident export remain future work.
-- [ ] CLI, deployment configuration and operational diagnostics.
+- [x] Read-only CLI status/doctor diagnostics and documented local database selection; deployment configuration remains future work.
 
 ## Phase 2 — Research and editorial
 - [ ] Provider-neutral research interface and source ledger.
