@@ -1,64 +1,52 @@
 # YouTube Agent 3.0 — Roadmap
 
 ## Phase 0 — Architecture and scaffold
-- [x] Define product scope and target users.
-- [x] Define modular architecture and video lifecycle.
-- [x] Define autonomy tiers and approval policy.
-- [x] Add initial MCP server scaffold.
-- [x] Add unit tests and GitHub Actions test workflow (first hosted run still to verify).
+- [x] Define product scope, target users, modular architecture and autonomy policy.
+- [x] Add MCP server scaffold, job store, policy module, tests and CI workflow.
 
 ## Phase 1 — Reliable core
-- [x] Initial job model and local SQLite persistence (single-machine development only).
-- [ ] SQLite local development store; PostgreSQL production store.
-- [ ] Durable queue, idempotency and retry policy.
-- [ ] Durable audit log and exact-scope approval records (policy classification exists; approval service remains pending).
-- [ ] CLI for local setup and diagnostics.
-- [x] Initial unit test harness for policy and job-state transitions.
+- [x] Local SQLite job model, idempotent creation and guarded transitions.
+- [ ] PostgreSQL production store, migrations and tenant isolation.
+- [ ] Durable queue, retry policy and worker heartbeats.
+- [ ] Durable audit log and exact-scope approval service.
+- [ ] CLI, deployment configuration and operational diagnostics.
 
-## Phase 2 — YouTube integration
-- [ ] OAuth 2.0 connection flow with least-privilege scopes.
-- [ ] Channel/video read operations.
-- [ ] YouTube Analytics reporting.
-- [ ] Upload as private/unlisted draft by default.
-- [ ] Reconciliation, resumable upload and scheduling.
-- [ ] Explicit publish approval UI.
+## Phase 2 — Research and editorial
+- [ ] Provider-neutral research interface and source ledger.
+- [ ] Topic scoring, competitor monitoring and series planning.
+- [ ] Script writer with channel style profiles and structured scene plans.
+- [ ] Claim ledger, citation checks and editorial QA.
 
-## Phase 3 — Research and editorial
-- [ ] Provider-neutral web research interface.
-- [ ] Topic candidate scoring and competitor monitoring.
-- [ ] Source ledger and claim-level citations.
-- [ ] Brief, script and fact-check pipeline.
-- [ ] Channel-specific style profiles.
+## Phase 3 — Faceless production
+- [x] Video project manifest and local asset validation.
+- [x] FFmpeg assembly of still-image scenes with optional narration audio.
+- [ ] Image, video and text-to-speech provider adapters.
+- [ ] Script-to-scene and visual prompt generation.
+- [ ] Continuous narration timeline, transitions and audio normalisation.
+- [ ] Captions, subtitles, chapters and thumbnail generation.
+- [ ] Automated QA: black frames, silence, clipping, aspect ratio and duration.
+- [ ] Rights/provenance ledger and asset licence evidence.
+- [ ] Long-form and Shorts presets with reusable channel styles.
 
-## Phase 4 — Production adapters
-- [ ] Narration provider interface.
-- [ ] Image/video generation provider interfaces.
-- [ ] Editing/rendering adapter and FFmpeg pipeline.
-- [ ] Captions, chapters, thumbnail variants.
-- [ ] Asset provenance and rights manifest.
+## Phase 4 — YouTube integration
+- [ ] OAuth 2.0 with least-privilege scopes and token isolation.
+- [ ] Channel/video read operations and Analytics reporting.
+- [ ] Private/unlisted resumable upload and reconciliation.
+- [ ] Exact approval for scheduling and public publishing.
 
 ## Phase 5 — Growth intelligence
-- [ ] CTR and retention snapshots.
+- [ ] CTR, retention and watch-time snapshots.
 - [ ] Video cohort and format comparisons.
 - [ ] Experiment registry and learning notes.
-- [ ] Weekly channel report and recommendations.
+- [ ] Weekly channel reports and recommendations.
 
 ## Phase 6 — Public release
-- [ ] Security review and threat model.
-- [ ] Documentation, sample config and deployment guide.
-- [ ] Docker image and hosted deployment instructions.
-- [ ] MCP compatibility tests with supported clients.
+- [ ] Security review, threat model and data-retention policy.
+- [ ] Documentation, sample config, Docker and deployment guide.
+- [ ] MCP compatibility and end-to-end tests.
 - [ ] Versioned releases and contribution guide.
-- [ ] Demo channel workflow using synthetic/sample data.
+- [ ] Demo workflow using synthetic/sample assets.
 
 ## Release criteria
 
-Do not label the product production-ready until it has:
-- passing tests and CI;
-- working OAuth and token isolation;
-- tested resumable uploads and publish reconciliation;
-- an enforceable approval engine;
-- cost and quota controls;
-- observable failures and recoverable jobs;
-- documented data retention and deletion;
-- a successful end-to-end test on a non-production channel.
+Do not label production-ready until tests and CI pass, OAuth/token isolation is reviewed, uploads and reconciliation are tested, approvals and budgets are enforced, failures are observable/recoverable, data deletion is documented, and an end-to-end run succeeds on a non-production channel.
