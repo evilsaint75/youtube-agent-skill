@@ -1,0 +1,15 @@
+1
+00:00:00,000 --> 00:00:08,000
+A REAL LOCAL RUN ON THE WINDOWS DEVELOPMENT PC
+
+2
+00:00:08,000 --> 00:00:17,000
+Script plan · offline narration · Whisper transcription
+
+3
+00:00:17,000 --> 00:00:26,000
+Approximate alignment · technical asset QA · review sheet
+
+4
+00:00:26,000 --> 00:00:30,000
+Human approval still required · rights unconfirmed

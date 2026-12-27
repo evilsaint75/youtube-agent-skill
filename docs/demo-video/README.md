@@ -23,3 +23,10 @@ This demonstration was assembled locally on the Windows development PC using Win
 - YouTube OAuth, upload and analytics are not implemented.
 - This is a narrated feature overview with designed slides, not a live screen recording of every tool operation.
 - The video uses local Windows System.Speech narration and FFmpeg subtitle burn-in. The SRT file is included alongside it.
+## Live workflow recording
+
+[Watch the 30-second live local workflow recording](live-workflow-demo.mp4).
+
+This is a genuine desktop capture of the Agent 3.0 Python workflow running on the Windows development PC. The recording shows the actual terminal output for script planning, offline narration, Whisper transcription, approximate narration alignment, technical scene asset QA and creation of the local review sheet. The captured terminal region is enlarged for readability and has locally generated narration and captions added.
+
+The capture shows a single-scene smoke test using an existing generated image asset. The review sheet reports approval as false: no human visual approval or rights clearance is implied. The accompanying [repeatable workflow runner](live_workflow_demo.py) executes the same local steps.
