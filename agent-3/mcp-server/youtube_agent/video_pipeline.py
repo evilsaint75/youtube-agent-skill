@@ -111,14 +111,15 @@ def render_project(project_path: str | Path, output_path: str | Path) -> dict[st
             audio = scene.get("audio")
             if audio:
                 args += ["-i", str((base / audio).resolve())]
+            else:
+                args += ["-f", "lavfi", "-t", str(duration), "-i",
+                         "anullsrc=channel_layout=stereo:sample_rate=48000"]
             vf = (f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
                   f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p")
             args += ["-vf", vf, "-t", str(duration), "-r", "30", "-c:v", "libx264"]
-            if audio:
-                args += ["-map", "0:v:0", "-map", "1:a:0?", "-c:a", "aac", "-af", "apad"]
-            else:
-                args += ["-an"]
-            args += ["-movflags", "+faststart", str(clip)]
+            args += ["-map", "0:v:0", "-map", "1:a:0", "-c:a", "aac",
+                     "-ar", "48000", "-ac", "2", "-af", "aresample=48000,apad",
+                     "-movflags", "+faststart", str(clip)]
             result = subprocess.run(args, capture_output=True, text=True, check=False)
             if result.returncode:
                 raise VideoProjectError(f"FFmpeg failed on scene {index}: {result.stderr[-1200:]}")
