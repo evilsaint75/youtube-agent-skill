@@ -85,6 +85,8 @@ The MCP server uses ./data/agent3.sqlite3 by default. Override with YOUTUBE_AGEN
 - `align_scene_plan_to_narration` — align scene boundaries approximately to actual narration using an SRT transcript from local Whisper; human review is required.
 - `transcribe_audio_local` - create SRT subtitles using local whisper.cpp; defaults to the installed `base.en` model. On Windows, the binary is read from %LOCALAPPDATA%/YouTubeAgent3/whisper/ and the model from %LOCALAPPDATA%/YouTubeAgent3/models/.
 - `inspect_video_quality` — inspect video/audio streams, sustained black frames and silence.
+- `generate_video_chapters_local` — create editable chapter timestamps/titles from an SRT file; review titles and ensure YouTube's chapter rules are met.
+- `create_video_thumbnail_local` — extract a 1280x720 JPEG frame from a local video at a chosen timestamp; it does not add text or graphic design.
 - `create_work_item` — persist a work item; no external action is run.
 - `get_work_item` — retrieve a work item.
 - `validate_video_project` — validate a local JSON video manifest and asset paths.
