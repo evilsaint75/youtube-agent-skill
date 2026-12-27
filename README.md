@@ -129,7 +129,7 @@ MIT. See [LICENSE](LICENSE).
 
 ## YouTube Agent 3.0 (new architecture)
 
-The repository now includes an additive, provider-neutral Agent 3.0 architecture and initial MCP server scaffold.
+The repository now includes an additive, provider-neutral Agent 3.0 local prototype and MCP server.
 
 - [Agent 3.0 overview](agent-3/README.md)
 - [System architecture](agent-3/ARCHITECTURE.md)
@@ -138,4 +138,4 @@ The repository now includes an additive, provider-neutral Agent 3.0 architecture
 - [Implementation roadmap](agent-3/ROADMAP.md)
 - [MCP server scaffold](agent-3/mcp-server/README.md)
 
-Agent 3.0 is currently an architecture/scaffold, not a production-ready autonomous uploader. Integrations, OAuth, persistent scheduling, approval enforcement and end-to-end tests remain on the roadmap.
+Agent 3.0 currently supports local script drafting, offline narration, whisper.cpp subtitles, FFmpeg video assembly and initial audiovisual QA. It is not a production-ready autonomous uploader: research/fact-checking, integrations, OAuth, durable scheduling, approval enforcement and end-to-end deployment remain on the roadmap.
