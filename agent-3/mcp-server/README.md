@@ -17,7 +17,7 @@ Local-first MCP foundation for YouTube Agent 3.0.
 - Faceless-video JSON manifest validation.
 - Local ComfyUI still-image generation through loopback-only API; writes PNG assets, updates the manifest and records prompt/model/seed/hash provenance.
 - Scene image QA before rendering: supported format, bounded file size, FFprobe dimensions, FFmpeg decode, aspect-ratio fit, blank-frame signal and generated-sidecar hash/provenance checks.
-- Local FFmpeg assembly of still-image scenes with per-scene audio or a continuous narration track; global narration supports FFmpeg loudness normalisation.
+- Local FFmpeg assembly of still-image scenes with optional configurable audio/video fade crossfades, per-scene audio or a continuous narration track; global narration supports FFmpeg loudness normalisation.
 - Unit tests and GitHub Actions CI workflow.
 
 No hosted LLM, TTS or media API is called by these local tools. There is no paid fallback. The MCP server does not connect to YouTube, upload, schedule or publish.
