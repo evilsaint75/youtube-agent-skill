@@ -6,9 +6,13 @@
 |---|---|---|
 | A — Read-only | Research, inspect connected analytics, list projects | Automatic after account connection |
 | B — Reversible drafts | Ideas, briefs, scripts, metadata, thumbnail concepts | Automatic |
-| C — Metered generation | Paid voice, image, video, editing or storage jobs | Only within an explicit per-job and monthly budget |
-| D — External/public side effects | Upload, schedule, publish, public comment or community post | Explicit approval unless the owner has configured a narrow, revocable rule |
-| E — Sensitive/destructive | Delete channel/video, change ownership/security, revoke access, large purchases | Always explicit human approval |
+| C — Hosted generation | Any image, voice, video or other hosted generation | Only when the exact feature is verified free and free quota is available; paid generation is denied |
+| D — External/public side effects | Upload, schedule, publish, public comment or community post | Explicit approval |
+| E — Sensitive/destructive | Delete channel/video, change ownership/security, revoke access | Always denied to autonomous execution; owner handles out of band |
+
+## Zero-cost rule
+
+The binding requirements are in [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md). In short: Agent 3.0 must not spend money. Paid APIs, subscriptions, paid tiers, credit packs, paid trials, automatic upgrades and paid fallbacks are prohibited. Unknown pricing is treated as unavailable. Human approval cannot override this project-level restriction.
 
 ## Approval requirements
 
@@ -17,19 +21,16 @@ An approval request must state:
 - exact asset or content version;
 - public/private/unlisted state;
 - scheduled date/time and timezone if relevant;
-- provider, model and expected cost;
+- provider and exact feature;
+- confirmation that the feature is free and any free quota remaining;
 - rights, disclosure and policy checks;
 - whether the action can be reversed.
 
-Approvals expire after the stated window and apply only to the exact action. A changed file, destination, price or visibility requires a new approval.
-
-## Budgets
-
-Support per-job, daily and monthly limits. Include provider taxes/fees where known. If pricing is unknown, stop and ask. Never purchase a subscription or increase a quota automatically.
+Approvals expire after the stated window and apply only to the exact action. A changed file, destination or visibility requires a new approval.
 
 ## Publishing policy
 
-Default: prepare upload package and request approval. A channel owner may later enable narrowly scoped automatic publishing, for example only approved formats, within a specified schedule, budget and content policy. The first deployment must not enable this by default.
+Default: prepare upload package and request approval. A channel owner must explicitly approve each public side effect. The first deployment must not enable automatic public publishing.
 
 ## Editorial integrity
 
