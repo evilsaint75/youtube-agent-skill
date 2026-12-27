@@ -4,11 +4,14 @@ Local-first planning, script drafting, narration and video assembly. No paid
 providers, uploads, scheduling or public publishing are executed here.
 """
 from __future__ import annotations
+
 import json
 import os
 from pathlib import Path
 from typing import Any
+
 from mcp.server.fastmcp import FastMCP
+
 from youtube_agent.local_providers import (
     DEFAULT_LOCAL_MODEL,
     EspeakNarrator,
@@ -96,7 +99,7 @@ def create_work_item(channel_id: str, kind: str, payload_json: str,
     except json.JSONDecodeError as exc:
         raise ValueError("payload_json must be valid JSON") from exc
     if not isinstance(payload, dict):
-        raise ValueError("payload_json must decode to a JSON object")
+        raise TypeError("payload_json must decode to a JSON object")
     tier = action_tier(kind)
     if tier is None:
         raise ValueError("Unknown work-item kind; policy fails closed")
