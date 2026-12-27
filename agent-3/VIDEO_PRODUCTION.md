@@ -12,7 +12,8 @@ Faceless video creation is a first-class Agent 3.0 workflow: research, script, e
 6. Supply original or rights-cleared still images at the planned asset paths and record provenance.
 7. Validate and render with `validate_video_project` and `render_faceless_video` using FFmpeg.
 8. Attach the generated SRT as a sidecar or set `burn_subtitles: true` in the project manifest to burn captions into the MP4.
-9. Review the automatic media QA and approval-readiness blockers. Rights must be explicitly confirmed, an SRT must be attached, and QA must pass before the report says the video is ready.
+9. Run `align_scene_plan_to_narration` with the scene plan and Whisper SRT to replace estimated scene timings with approximate audio-derived timings. Review the cuts against the actual narration.
+10. Review the automatic media QA and approval-readiness blockers. Rights must be explicitly confirmed, an SRT must be attached, and QA must pass before the report says the video is ready.
 
 All local generation happens on the operator's Mac. No hosted AI endpoint, paid API, subscription, trial, credit or paid fallback is used.
 
@@ -48,3 +49,7 @@ Never assume an asset is safe to use because it was found online. Record licence
 ## Script-to-scene planning
 
 The MCP tool `plan_script_scenes` writes a JSON draft from a reviewed script. It groups sentences into narration beats, estimates durations using a configurable words-per-minute rate, assigns sequential start/end times, and supplies a visual prompt plus an expected still-image path for each scene. Timing is an estimate: operators should compare it with the actual narration waveform and adjust durations. The planner does not create or download images, infer sources, verify factual claims or rights, or mark rights as confirmed. The generated manifest is a planning artifact; it still needs operator-supplied assets and review before rendering.
+
+## Narration-aware scene timing
+
+The MCP tool `align_scene_plan_to_narration` accepts a scene-plan JSON file and an SRT produced from the actual narration audio. It maps cumulative script word progress to SRT cue timestamps and writes a new aligned plan. This is deterministic proportional alignment, not forced alignment: it does not compare phonemes or guarantee exact word-to-audio boundaries, and recognition errors or script changes can shift cuts. Review scene boundaries against the audio before rendering. The local end-to-end test used macOS Speech and the already-installed whisper.cpp model; no hosted service or paid credit was used.

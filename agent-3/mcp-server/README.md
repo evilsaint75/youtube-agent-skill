@@ -13,6 +13,7 @@ Local-first MCP foundation for YouTube Agent 3.0.
 - Optional SRT sidecar attachment and subtitle burn-in using FFmpeg with libass.
 - Fail-closed approval-readiness report requiring confirmed rights, attached subtitles and passing media QA; never publishes.
 - Deterministic script-to-scene planning: timed narration beats, visual prompts and asset placeholders.
+- Approximate scene timing alignment to real narration using timestamps from a local Whisper SRT.
 - Faceless-video JSON manifest validation.
 - Local FFmpeg assembly of still-image scenes with optional narration.
 - Unit tests and GitHub Actions CI workflow.
@@ -66,6 +67,7 @@ The MCP server uses ./data/agent3.sqlite3 by default. Override with YOUTUBE_AGEN
 - `draft_video_script` — draft with local Ollama; accepts operator source notes and flags unsupported factual claims for verification.
 - `synthesize_narration` — create a WAV file with macOS Speech or eSpeak NG.
 - `plan_script_scenes` — write a timed scene-plan JSON draft from an approved/reviewed script; visual assets remain operator-supplied.
+- `align_scene_plan_to_narration` — align scene boundaries approximately to actual narration using an SRT transcript from local Whisper; human review is required.
 - `transcribe_audio_local` — create SRT subtitles using local whisper.cpp; defaults to the installed `base.en` model on this Mac.
 - `inspect_video_quality` — inspect video/audio streams, sustained black frames and silence.
 - `create_work_item` — persist a work item; no external action is run.
@@ -90,4 +92,4 @@ pytest -q
 
 ## Known limitations
 
-The macOS Daniel voice is the default local narration voice; available voices depend on macOS. eSpeak NG is the portable fallback and sounds more synthetic. The local LLM can draft but does not independently research or fact-check claims. Visual assets remain operator-supplied or independently sourced with rights evidence. Automatic image/video generation, caption-to-scene alignment, audiovisual QA beyond the current black-frame/silence checks, YouTube OAuth and publishing remain future work. Burn-in requires an FFmpeg build with libass (the Homebrew `ffmpeg-full` formula supplies it). The installed `base.en` speech model is English-only; choose another local Whisper model for other languages.
+The macOS Daniel voice is the default local narration voice; available voices depend on macOS. eSpeak NG is the portable fallback and sounds more synthetic. The local LLM can draft but does not independently research or fact-check claims. Visual assets remain operator-supplied or independently sourced with rights evidence. Automatic image/video generation, exact forced word alignment, audiovisual QA beyond the current black-frame/silence checks, YouTube OAuth and publishing remain future work. Burn-in requires an FFmpeg build with libass (the Homebrew `ffmpeg-full` formula supplies it). The installed `base.en` speech model is English-only; choose another local Whisper model for other languages.

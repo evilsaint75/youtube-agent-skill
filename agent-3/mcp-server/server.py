@@ -20,6 +20,7 @@ from youtube_agent.local_providers import (
     local_stack_status,
 )
 from youtube_agent.policy import action_tier
+from youtube_agent.scene_alignment import write_aligned_scene_plan
 from youtube_agent.scene_planner import write_scene_plan
 from youtube_agent.store import JobStore
 from youtube_agent.video_pipeline import load_project, render_project, validate_project
@@ -43,6 +44,7 @@ def agent3_status() -> dict[str, Any]:
             "offline macOS Speech or eSpeak NG narration",
             "faceless-video manifest validation",
             "deterministic script-to-scene timing and visual prompt planning",
+            "approximate scene-boundary alignment to local Whisper SRT narration timestamps",
             "local FFmpeg assembly of still-image scenes with optional narration",
             "local whisper.cpp SRT transcription adapter (installed base.en model)",
             "automated black-frame and silence QA via FFmpeg/FFprobe",
@@ -99,6 +101,17 @@ def plan_script_scenes(script: str, output_path: str, title: str = "Untitled vid
     return write_scene_plan(script, output_path, title=title, aspect_ratio=aspect_ratio,
                             target_scene_seconds=target_scene_seconds,
                             words_per_minute=words_per_minute)
+
+
+@mcp.tool()
+def align_scene_plan_to_narration(scene_plan_path: str, transcript_srt_path: str,
+                                  output_path: str) -> dict[str, Any]:
+    """Align scene cuts approximately to actual narration timing from a local Whisper SRT.
+
+    This is proportional word-progress alignment, not forced alignment; review
+    the resulting cuts against the narration before rendering.
+    """
+    return write_aligned_scene_plan(scene_plan_path, transcript_srt_path, output_path)
 
 
 @mcp.tool()
