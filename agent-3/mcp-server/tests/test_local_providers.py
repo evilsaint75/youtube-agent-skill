@@ -31,6 +31,7 @@ def test_ollama_provider_uses_fixed_local_endpoint(monkeypatch):
     assert seen["url"] == "http://127.0.0.1:11434/api/chat"
     assert seen["payload"]["model"] == "qwen3.5:4b"
     assert seen["payload"]["stream"] is False
+    assert seen["payload"]["think"] is False
     assert seen["payload"]["options"]["num_predict"] == 1200
     assert seen["payload"]["options"]["num_ctx"] == 4096
 
