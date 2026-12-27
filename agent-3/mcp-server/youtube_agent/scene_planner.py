@@ -6,6 +6,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from youtube_agent.production_profiles import resolve_format_preset, validate_channel_style
+
 
 def _sentences(text: str) -> list[str]:
     cleaned = re.sub(r"\s+", " ", text).strip()
@@ -17,8 +19,15 @@ def _sentences(text: str) -> list[str]:
 def plan_script_scenes(
     script: str, *, title: str = "Untitled video", aspect_ratio: str = "16:9",
     target_scene_seconds: int = 8, words_per_minute: int = 150,
+    format_preset: str = "custom", channel_style: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Split a reviewed script into timed narration beats and human-reviewed visual prompts."""
+    if format_preset != "custom":
+        preset = resolve_format_preset(format_preset)
+        aspect_ratio = preset["aspect_ratio"]
+        target_scene_seconds = preset["target_scene_seconds"]
+        words_per_minute = preset["words_per_minute"]
+    style = validate_channel_style(channel_style or {})
     if not isinstance(script, str) or not script.strip():
         raise ValueError("script must be a non-empty string")
     if aspect_ratio not in {"16:9", "9:16", "1:1"}:
@@ -63,7 +72,10 @@ def plan_script_scenes(
             "visual_prompt": (
                 f"Create a rights-cleared visual illustrating this narration: {narration}. "
                 "Use a clear focal subject, documentary composition, no embedded text, "
-                "and avoid implying unverified facts."
+                "and avoid implying unverified facts. "
+                f"Channel visual identity: {style['visual_style']}; palette: {style['palette']}; "
+                f"composition: {style['composition']}; avoid: {style['avoid']}. "
+                + ("Do not include any text in the image." if style["no_text"] else "")
             ),
             "asset_status": "operator_asset_required",
             "source_note": "",
@@ -80,6 +92,8 @@ def plan_script_scenes(
             "method": "deterministic_sentence_grouping_and_word_count_timing",
             "words_per_minute": words_per_minute,
             "target_scene_seconds": target_scene_seconds,
+            "format_preset": format_preset,
+            "channel_style": style,
             "word_count": len(script.split()),
             "estimated_runtime_seconds": round(elapsed, 2),
             "asset_generation": "not_performed",
