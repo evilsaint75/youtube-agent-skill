@@ -31,6 +31,8 @@ def test_ollama_provider_uses_fixed_local_endpoint(monkeypatch):
     assert seen["url"] == "http://127.0.0.1:11434/api/chat"
     assert seen["payload"]["model"] == "qwen3.5:4b"
     assert seen["payload"]["stream"] is False
+    assert seen["payload"]["options"]["num_predict"] == 1200
+    assert seen["payload"]["options"]["num_ctx"] == 4096
 
 
 def test_ollama_model_name_rejects_invalid_values():
@@ -48,12 +50,35 @@ def test_local_status_reports_zero_cost_and_no_paid_fallback(monkeypatch):
         providers, "_ollama_request",
         lambda *args, **kwargs: {"models": [{"name": "qwen3.5:4b"}]},
     )
-    monkeypatch.setattr(providers.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(
+        providers.shutil, "which",
+        lambda name: f"/usr/bin/{name}" if name in {"say", "ffmpeg", "ffprobe"} else None,
+    )
     status = providers.local_stack_status().to_dict()
     assert status["incremental_cost"] == 0
     assert status["paid_fallback"] is False
     assert status["hosted_provider_calls"] is False
     assert status["ollama_models"] == ["qwen3.5:4b"]
+    assert status["tts_provider"] == "macos-say"
+
+
+def test_macos_say_narrator_creates_wav_with_local_tools(monkeypatch, tmp_path):
+    calls = []
+
+    def fake_run(args, **kwargs):
+        calls.append(args)
+        output = Path(args[args.index("-o") + 1]) if args[0] == "/usr/bin/say" else Path(args[-1])
+        output.write_bytes(b"RIFF-local-audio")
+        return SimpleNamespace(returncode=0, stderr="")
+
+    monkeypatch.setattr(providers.subprocess, "run", fake_run)
+    result = providers.MacSayNarrator("/usr/bin/say", "/usr/bin/ffmpeg").synthesize(
+        "Hello from the built-in Mac voice.", tmp_path / "voice.wav"
+    )
+    assert result["provider"] == "macos-say-local"
+    assert result["incremental_cost"] == 0
+    assert calls[0][1:4] == ["-v", "Daniel", "-r"]
+    assert calls[1][0] == "/usr/bin/ffmpeg"
 
 
 def test_espeak_narrator_writes_local_wav(monkeypatch, tmp_path):
