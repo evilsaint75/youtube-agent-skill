@@ -35,7 +35,7 @@ The Python package includes a manifest validator and FFmpeg renderer for still-i
 
 Each scene has an image path, duration_seconds, optional narration audio path and a source_note. Aspect ratios: 16:9, 9:16 and 1:1. Asset paths must remain inside the manifest directory.
 
-A rights warning is surfaced unless `rights_confirmed` is the boolean `true`; this is an operator attestation, not an automated legal determination. The readiness report requires confirmed rights, attached subtitles and passing media QA. It is advisory and never publishes.
+A rights warning is surfaced unless `rights_confirmed` is the boolean `true`; this is an operator attestation, not an automated legal determination. The readiness report requires confirmed rights, attached subtitles and passing media QA. Video QA checks stream presence, sustained black frames and silence, audio clipping/near-clipping, integrated loudness against -16 LUFS ±2 LU, a -1.5 dB peak ceiling, and (when an SRT is attached) cue syntax, chronological order, overlaps and timing beyond the rendered duration. The peak metric is reported as true peak when FFmpeg exposes dBTP, otherwise as sample peak in dBFS. These checks do not assess speech intelligibility, mix balance, caption transcription accuracy or creative quality. It is advisory and never publishes.
 
 ## Still to build
 

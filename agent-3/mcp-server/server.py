@@ -60,7 +60,7 @@ def agent3_status() -> dict[str, Any]:
             "approximate scene-boundary alignment to local Whisper SRT narration timestamps",
             "local FFmpeg assembly of still-image scenes with optional narration",
             "local whisper.cpp SRT transcription adapter (installed base.en model)",
-            "automated black-frame and silence QA via FFmpeg/FFprobe",
+            "FFmpeg/FFprobe QA for black frames, silence, audio clipping/loudness and optional SRT timing",
             "optional SRT sidecar attachment and subtitle burn-in",
             "local-model factual claim candidate extraction (verbatim only; unsaved and unverified)",
             "source-backed claim ledger with provenance, local source-snapshot excerpt checks and explicit human review",
@@ -294,12 +294,14 @@ def transcribe_audio_local(audio_path: str, output_srt_path: str,
 def inspect_video_quality(video_path: str, black_threshold: float = 0.10,
                           black_min_duration: float = 1.0,
                           silence_threshold_db: int = -45,
-                          silence_min_duration: float = 2.0) -> dict[str, Any]:
-    """Run local FFmpeg/FFprobe checks for streams, black frames and sustained silence."""
+                          silence_min_duration: float = 2.0,
+                          subtitle_path: str = "") -> dict[str, Any]:
+    """Run local FFmpeg/FFprobe checks for picture, audio loudness/clipping and optional SRT timing."""
     return inspect_video(video_path, black_threshold=black_threshold,
                          black_min_duration=black_min_duration,
                          silence_threshold_db=silence_threshold_db,
-                         silence_min_duration=silence_min_duration)
+                         silence_min_duration=silence_min_duration,
+                         subtitle_path=subtitle_path or None)
 
 
 @mcp.tool()

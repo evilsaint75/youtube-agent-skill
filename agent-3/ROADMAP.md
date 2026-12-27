@@ -32,7 +32,7 @@
 - [x] SRT sidecar attachment and optional subtitle burn-in using FFmpeg/libass.
 - [ ] Chapters and thumbnail generation.
 - [x] Initial FFmpeg/FFprobe QA: stream presence, dimensions, duration, sustained black frames and silence.
-- [ ] Extended QA: clipping, measured loudness conformance and subtitle timing checks.
+- [x] Extended technical QA: clipping/near-clipping, integrated loudness and peak ceilings, plus SRT syntax, cue order, overlap and video-duration checks. Semantic caption-to-speech verification remains future work.
 - [x] Per-asset visual review and rights-attestation ledger with append-only history and SHA-256 stale-record invalidation; automated legal/licence interpretation remains out of scope.
 - [ ] Long-form and Shorts presets with reusable channel styles.
 
