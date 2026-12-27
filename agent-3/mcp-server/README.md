@@ -4,7 +4,7 @@ Local-first MCP foundation for YouTube Agent 3.0.
 
 ## Current capabilities
 
-- Local SQLite work-item persistence, idempotency and guarded state transitions.
+- Local SQLite work-item persistence, idempotency and guarded state transitions.\n- Append-only local audit events and expiring, exact-scope approval records; approvals are bound to channel, job, action and canonical scope hash.
 - Fail-closed zero-cost policy: paid generation is denied and unknown actions fail closed.
 - Local Ollama text generation through the fixed loopback address (127.0.0.1 only).
 - Offline narration using macOS built-in Speech, Windows System.Speech, or eSpeak NG fallback.
@@ -67,7 +67,7 @@ pytest -q
 python server.py
 ```
 
-The MCP server uses ./data/agent3.sqlite3 by default. Override with YOUTUBE_AGENT_DB. SQLite is local development storage only.
+The MCP server uses ./data/agent3.sqlite3 by default. Override with YOUTUBE_AGENT_DB. SQLite is local development storage only. The audit/approval store is also a single-process local foundation; it does not provide authenticated operator identities, distributed coordination or production-grade tamper evidence.
 
 ## MCP tools
 
