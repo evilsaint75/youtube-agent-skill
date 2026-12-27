@@ -14,7 +14,7 @@ from mcp.server.fastmcp import FastMCP
 
 from youtube_agent.local_providers import (
     DEFAULT_LOCAL_MODEL,
-    EspeakNarrator,
+    LocalNarrator,
     OllamaLocalTextProvider,
     local_stack_status,
 )
@@ -38,7 +38,7 @@ def agent3_status() -> dict[str, Any]:
             "idempotent work-item creation and guarded state transitions",
             "fail-closed zero-cost action policy",
             "local Ollama script drafting over loopback only",
-            "offline eSpeak NG narration",
+            "offline macOS Speech or eSpeak NG narration",
             "faceless-video manifest validation",
             "local FFmpeg assembly of still-image scenes with optional narration",
             "unit tests and GitHub Actions CI workflow",
@@ -58,7 +58,7 @@ def agent3_status() -> dict[str, Any]:
 
 @mcp.tool()
 def local_ai_status() -> dict[str, Any]:
-    """Inspect local Ollama, eSpeak NG, FFmpeg and FFprobe; no external network calls."""
+    """Inspect local Ollama, offline TTS, FFmpeg and FFprobe; no external calls."""
     return local_stack_status().to_dict()
 
 
@@ -83,9 +83,9 @@ def draft_video_script(topic: str, audience: str, target_minutes: int = 5,
 
 @mcp.tool()
 def synthesize_narration(text: str, output_path: str,
-                         voice: str = "en-gb", speed: int = 155) -> dict[str, Any]:
-    """Create a WAV file using offline eSpeak NG."""
-    return EspeakNarrator().synthesize(
+                         voice: str = "auto", speed: int = 175) -> dict[str, Any]:
+    """Create a WAV file using macOS built-in Speech or offline eSpeak NG."""
+    return LocalNarrator().synthesize(
         text, output_path, voice=voice, speed=speed,
     )
 
