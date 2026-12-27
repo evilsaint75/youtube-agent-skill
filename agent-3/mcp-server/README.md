@@ -15,6 +15,7 @@ Local-first MCP foundation for YouTube Agent 3.0.
 - Local 1280x720 JPEG thumbnail frame extraction from rendered video; this creates a frame draft, not designed artwork.
 - Fail-closed approval-readiness report requiring confirmed rights, attached subtitles, supported claim-ledger reviews (or explicit no-factual-claims attestation) and passing media QA; never publishes.
 - Deterministic script-to-scene planning: timed narration beats, visual prompts and asset placeholders.
+- Long-form (16:9), Shorts (9:16) and square (1:1) scene-planning presets, plus reusable local channel visual-style profiles stored under `.agent3/channel_styles/`.
 - Approximate scene timing alignment to real narration using timestamps from a local Whisper SRT.
 - Faceless-video JSON manifest validation.
 - Local ComfyUI still-image generation through loopback-only API; writes PNG assets, updates the manifest and records prompt/model/seed/hash provenance.
