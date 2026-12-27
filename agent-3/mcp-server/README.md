@@ -69,6 +69,7 @@ The MCP server uses ./data/agent3.sqlite3 by default. Override with YOUTUBE_AGEN
 ## MCP tools
 
 - inspect_scene_assets_local - inspect scene-image integrity, dimensions, decoding, aspect ratio and generated provenance before rendering.
+- create_scene_review_sheet_local - create a responsive local HTML contact sheet with thumbnails, prompts and rights notes for human review.
 
 - `agent3_status` — implemented capabilities, limitations and local provider status.
 - `local_ai_status` — inspect Ollama, offline TTS, FFmpeg and FFprobe.
@@ -103,7 +104,7 @@ pytest -q
 The default voice is supplied by the operating system: macOS Speech (Daniel), Windows System.Speech (system default), or eSpeak NG where neither native engine is available. Voice names vary by installed speech packages. eSpeak NG is the portable fallback and sounds more synthetic. The local LLM can draft but does not independently research or fact-check claims. Visual assets can be generated individually or in a bounded sequential batch through local ComfyUI, or supplied independently with rights evidence. Technical image QA checks file integrity, decoding, dimensions, project aspect ratio, obvious uniform black/white blanks and generated-asset provenance hashes; it cannot assess creative quality or legal rights. Local video generation, subjective visual/editorial QA, exact forced word alignment, crossfade transitions, comprehensive loudness/clipping and subtitle-timing QA, YouTube OAuth and publishing remain future work. Burn-in requires an FFmpeg build with libass and the subtitles filter. The installed `base.en` speech model is English-only; choose another local Whisper model for other languages.
 
 
-## Source-backed claim ledger (v0.8.0)
+## Source-backed claim ledger (v0.9.0)
 
 - `identify_script_claims(script, model)`: local Ollama candidate suggestions. Returns only exact script substrings, does not persist them, and does not verify them. The candidate list may be incomplete.
 - `create_claim(channel_id, claim_text, idempotency_key, project_id, category)`: saves a claim as unverified with channel/project scope.

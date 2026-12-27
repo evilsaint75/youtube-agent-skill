@@ -32,6 +32,7 @@ from youtube_agent.policy import action_tier
 from youtube_agent.scene_alignment import write_aligned_scene_plan
 from youtube_agent.scene_asset_qa import inspect_scene_assets
 from youtube_agent.scene_planner import write_scene_plan
+from youtube_agent.scene_review import create_scene_review_sheet
 from youtube_agent.store import JobStore
 from youtube_agent.video_pipeline import load_project, render_project, validate_project
 
@@ -45,7 +46,7 @@ claim_store = ClaimLedgerStore(DEFAULT_DB)
 def agent3_status() -> dict[str, Any]:
     """Report implemented capabilities and honest implementation boundaries."""
     return {
-        "name": "YouTube Agent 3.0", "version": "0.8.0",
+        "name": "YouTube Agent 3.0", "version": "0.9.0",
         "status": "local_ai_production_slice",
         "implemented": [
             "MCP server and local SQLite work-item persistence",
@@ -65,6 +66,7 @@ def agent3_status() -> dict[str, Any]:
             "claim-review gate tied to video approval readiness",
             "local ComfyUI image generation through loopback-only API with per-asset provenance metadata",
             "scene image integrity, decode, aspect-ratio and generated-provenance QA before rendering",
+            "local HTML contact sheets for human scene-by-scene visual review",
             "fail-closed approval-readiness report from rights, captions, claim review and QA",
             "unit tests and GitHub Actions CI workflow",
         ],
@@ -78,6 +80,18 @@ def agent3_status() -> dict[str, Any]:
         "local_stack": local_stack_status().to_dict(),
         "side_effects_enabled": False, "database": str(DEFAULT_DB),
     }
+
+
+@mcp.tool()
+def create_scene_review_sheet_local(
+    project_path: str,
+    output_path: str = "scene-review.html",
+) -> dict[str, Any]:
+    """Create a local HTML contact sheet with scene images, prompts and rights notes.
+
+    The sheet is a review aid only. It does not approve assets or confirm rights.
+    """
+    return create_scene_review_sheet(project_path, output_path)
 
 
 @mcp.tool()

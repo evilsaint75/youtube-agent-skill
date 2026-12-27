@@ -103,3 +103,10 @@ Comfy Desktop also includes an optional Comfy Agent chat feature. Comfy's own do
 inspect_scene_assets_local(project_path) inspects each scene still before rendering. It rejects missing/empty/oversized files, unsupported formats, unreadable image streams, failed FFmpeg decoding, aspect ratios that materially differ from the project, obvious uniform black/white blank frames, and missing or inconsistent provenance for assets marked as locally generated. It checks generated image SHA-256 against the .asset.json sidecar and requires the provider, checkpoint, model licence, human-review flag and rights-unconfirmed state.
 
 The same technical checks run as part of validate_video_project and therefore block rendering when an image fails. Low-resolution images produce a warning. This is not visual-semantic assessment: it cannot judge whether an image matches the narration, contains undesirable objects, is aesthetically suitable, or is legally cleared. A human must inspect every image and review licence/rights evidence. Operator-supplied images do not need a ComfyUI sidecar; generated assets do.
+
+
+## Human scene-review contact sheet
+
+create_scene_review_sheet_local(project_path, output_path="scene-review.html") writes a responsive, self-contained HTML review page inside the project directory. It displays local image thumbnails in a grid, with scene numbers, durations/timing, visual prompts, source/rights notes and asset status. Click a thumbnail to open the original local image. Missing or unsafe image paths are shown as placeholders rather than followed. The sheet uses no external scripts, fonts, images, analytics or hosted service and does not change the manifest or image files.
+
+Open the generated HTML file in a browser on the PC. The sheet is a human review aid, not an approval mechanism: it does not save reviewer decisions, establish legal rights or mark any asset as approved. Inspect the image against the narration and check its model licence and source/permission evidence separately.
