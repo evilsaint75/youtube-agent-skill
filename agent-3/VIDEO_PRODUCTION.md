@@ -9,7 +9,7 @@ Faceless video creation is a first-class Agent 3.0 workflow: research, script, e
 3. Review factual claims and collect evidence independently. The local model is not a research source.
 4. Create narration with the platform's built-in offline speech (Windows System.Speech or macOS Speech) or the eSpeak NG fallback using `synthesize_narration`.
 5. Run `plan_script_scenes` on the reviewed script to create a timed scene manifest draft and per-scene visual prompts.
-6. Supply original or rights-cleared still images at the planned asset paths and record provenance.
+6. Generate individual scene stills locally with generate_scene_image_local through ComfyUI, or supply original/rights-cleared images. Review every generated image and its asset sidecar; rights remain unconfirmed until the operator checks the applicable terms and output.
 7. Validate and render with `validate_video_project` and `render_faceless_video` using FFmpeg.
 8. Attach the generated SRT as a sidecar or set `burn_subtitles: true` in the project manifest to burn captions into the MP4.
 9. Run `align_scene_plan_to_narration` with the scene plan and Whisper SRT to replace estimated scene timings with approximate audio-derived timings. Review the cuts against the actual narration.
@@ -23,14 +23,15 @@ All local generation happens on the operator's own machine. No hosted AI endpoin
 - **Narration:** Windows System.Speech or macOS Speech; output is normalised/resampled by the video pipeline where configured. eSpeak NG is the portable fallback.
 - **Assembly and captions:** FFmpeg/FFprobe; The selected FFmpeg build must include libass and the subtitles filter for burn-in.
 - **Transcription:** local whisper.cpp with an already-downloaded model; Windows and macOS use the English `base.en`.
-- **Quality gate:** checks streams, dimensions, duration, sustained black frames and silence; readiness fails closed when rights, captions or QA are missing.
+- **Visual generation:** local ComfyUI on 127.0.0.1:8188 with the Stable Diffusion 1.5 FP16 checkpoint. Generation is local, per-scene and zero-cost; no Comfy Cloud or hosted fallback is used. The adapter writes a provenance sidecar and keeps rights unconfirmed.
+- **Quality gate:** checks streams, dimensions, duration, sustained black frames and silence; readiness fails closed when rights, captions, claim review or QA are missing.
 - **State:** Python 3.11+ and local SQLite.
 
 See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) and [mcp-server/README.md](mcp-server/README.md).
 
 ## Working local video slice
 
-The Python package includes a manifest validator and FFmpeg renderer for still-image scenes with optional per-scene narration. It can copy an SRT sidecar, optionally burn subtitles into the MP4, and run FFmpeg/FFprobe quality checks. It does not fetch assets, generate images/video, verify copyright ownership or publish.
+The Python package includes a manifest validator and FFmpeg renderer for still-image scenes with optional per-scene narration. The optional ComfyUI adapter generates individual stills on the local GPU, updates the manifest, and writes a prompt/model/seed/hash provenance sidecar. It can copy an SRT sidecar, optionally burn subtitles into the MP4, and run FFmpeg/FFprobe quality checks. It does not fetch assets, generate video, verify copyright ownership or publish.
 
 Each scene has an image path, duration_seconds, optional narration audio path and a source_note. Aspect ratios: 16:9, 9:16 and 1:1. Asset paths must remain inside the manifest directory.
 
@@ -76,3 +77,22 @@ The ledger distinguishes evidence assessment from truth. A source excerpt can be
 The video renderer now checks the claim ledger when calculating approval readiness. Add a \`claim_review\` object to the manifest with \`channel_id\`, \`project_id\` and the exact \`claim_ids\` used by that project. Every listed claim must exist in that channel/project and have a human-recorded \`supported\` assessment. Missing, contradicted, inconclusive or newly changed claims block readiness. The renderer reads the same SQLite ledger used by the MCP tools; it does not trust a status copied into the manifest.
 
 If the script genuinely contains no factual claims, an operator may instead supply an empty \`claim_ids\` list and set \`no_factual_claims_confirmed: true\`. This is an explicit operator attestation, not automated detection. Omitting the claim-review object blocks readiness. This gate only checks claims that the operator has declared; it cannot prove the candidate extractor found every factual statement. It is a stronger editorial checkpoint, not a guarantee of truth.
+
+
+### Capturing source snapshots locally
+
+When a source page has been saved by the operator as UTF-8 \`.txt\`, \`.md\`, \`.html\` or \`.htm\` inside the project folder, use \`add_claim_evidence_from_snapshot\`. The tool checks that the supplied excerpt appears in the saved text, computes SHA-256 over the original file bytes, and stores the relative snapshot path with the evidence. HTML script, style, noscript and SVG content is excluded from the excerpt check. Files are limited to 5 MiB. This is a local evidence-integrity check only: it does not download the URL, prove the page's origin, authenticate the publisher or establish that the source supports the claim.
+
+
+## Local ComfyUI still-image generation
+
+ComfyUI Desktop runs locally on the PC at http://127.0.0.1:8188. Agent 3.0 calls only this loopback endpoint; the adapter rejects non-local URLs and has no cloud fallback. The installed checkpoint is v1-5-pruned-emaonly-fp16.safetensors from the Comfy-Org Stable Diffusion 1.5 repository (https://huggingface.co/Comfy-Org/stable-diffusion-1.5). The 2.13 GB file's SHA-256 was checked against the hash published on the model file page.
+
+The model is labelled CreativeML OpenRAIL-M. That licence permits certain commercial uses subject to its use-based restrictions and conditions; it is not an unrestricted permissive software licence. Read the actual licence and model card before monetised use or redistribution. The model licence does not guarantee that a particular output is free of third-party rights, accurate, or suitable for a particular use. Agent 3.0 therefore writes a .asset.json provenance sidecar, marks each generated asset for human review, and never sets rights_confirmed to true.
+
+local_image_status checks the local ComfyUI version, GPU memory and available checkpoint. generate_scene_image_local(project_path, scene_index, ...) generates one scene image, uses the manifest's visual prompt by default, saves a PNG in the project, updates that scene's manifest entry and records prompt, seed, dimensions, checkpoint, model licence, timestamp and image hash. Default sizes follow the project ratio: 768x432 (16:9), 432x768 (9:16), or 512x512 (1:1). The model is deliberately restricted to the installed, licence-tracked checkpoint. Other models are rejected until their provenance and licence are registered.
+
+The PC has an NVIDIA RTX 3060 Ti with 8 GB VRAM. The 768x432 and 512x512 workflows were successfully generated locally. No paid service, credits or Comfy Cloud were used. ComfyUI's automatic backend updates have been disabled. The launch configuration also disables paid Partner Nodes on the next restart; the currently running instance is unchanged until then. Agent 3.0 does not automatically download checkpoints.
+
+
+Comfy Desktop also includes an optional Comfy Agent chat feature. Comfy's own documentation states that Agent requests use Comfy services over the network and consume Comfy Credits, even when the image workflow itself runs locally. Agent 3.0 does not use that chat feature or its API. Do not use the Comfy Agent chat or Partner Nodes under the project's zero-spend rule; the Agent 3.0 adapter submits only ordinary workflows to the local ComfyUI API. See the [Comfy Agent cost and data-flow documentation](https://docs.comfy.org/agent-tools/in-app-agent).

@@ -9,6 +9,7 @@ import hashlib
 import re
 import sqlite3
 from contextlib import contextmanager
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
@@ -64,6 +65,68 @@ def _timestamp(value: str | None, field: str, required: bool = False) -> str | N
     return value
 
 
+
+
+class _VisibleHTMLText(HTMLParser):
+    """Extract readable page text while ignoring scripts and styles."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self._hidden_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag.lower() in {"script", "style", "noscript", "svg"}:
+            self._hidden_depth += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag.lower() in {"script", "style", "noscript", "svg"} and self._hidden_depth:
+            self._hidden_depth -= 1
+
+    def handle_data(self, data: str) -> None:
+        if not self._hidden_depth:
+            self.parts.append(data)
+
+
+def _normalise_excerpt(value: str) -> str:
+    return " ".join(value.split())
+
+
+def load_source_snapshot(
+    snapshot_path: str | Path, project_root: str | Path, excerpt: str,
+) -> dict[str, str]:
+    """Read a local text/HTML source snapshot and verify an excerpt occurs in it."""
+    excerpt = _text(excerpt, "excerpt", 4000)
+    root = Path(project_root).expanduser().resolve()
+    path = Path(snapshot_path).expanduser()
+    if not path.is_absolute():
+        path = root / path
+    path = path.resolve()
+    if not path.is_relative_to(root):
+        raise ClaimLedgerError("source snapshot path escapes the project directory")
+    if not path.is_file():
+        raise ClaimLedgerError("source snapshot file does not exist")
+    if path.suffix.lower() not in {".txt", ".md", ".html", ".htm"}:
+        raise ClaimLedgerError("source snapshot must be a .txt, .md, .html or .htm file")
+    raw = path.read_bytes()
+    if len(raw) > 5 * 1024 * 1024:
+        raise ClaimLedgerError("source snapshot exceeds the 5 MiB limit")
+    try:
+        content = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ClaimLedgerError("source snapshot must be UTF-8 text or HTML") from exc
+    if path.suffix.lower() in {".html", ".htm"}:
+        parser = _VisibleHTMLText()
+        parser.feed(content)
+        content = " ".join(parser.parts)
+    if _normalise_excerpt(excerpt) not in _normalise_excerpt(content):
+        raise ClaimLedgerError("evidence excerpt was not found in the captured source snapshot")
+    return {
+        "snapshot_path": path.relative_to(root).as_posix(),
+        "content_sha256": hashlib.sha256(raw).hexdigest(),
+    }
+
+
 class ClaimLedgerStore:
     """SQLite-backed claims, source records, evidence links and human review log."""
 
@@ -112,6 +175,7 @@ class ClaimLedgerStore:
                     published_at TEXT,
                     accessed_at TEXT NOT NULL,
                     content_sha256 TEXT,
+                    snapshot_path TEXT,
                     provenance TEXT NOT NULL DEFAULT 'operator_supplied'
                         CHECK (provenance IN ('operator_supplied','agent_retrieved')),
                     created_at TEXT NOT NULL,
@@ -142,6 +206,11 @@ class ClaimLedgerStore:
                 CREATE INDEX IF NOT EXISTS idx_claim_evidence_claim
                     ON claim_evidence(claim_id, created_at);
             """)
+            source_columns = {
+                row["name"] for row in db.execute("PRAGMA table_info(claim_sources)")
+            }
+            if "snapshot_path" not in source_columns:
+                db.execute("ALTER TABLE claim_sources ADD COLUMN snapshot_path TEXT")
 
     @staticmethod
     def _claim_dict(row: sqlite3.Row) -> dict[str, Any]:
@@ -183,7 +252,7 @@ class ClaimLedgerStore:
         source_title: str, excerpt: str, relationship: str,
         publisher: str | None = None, published_at: str | None = None,
         accessed_at: str, content_sha256: str | None = None,
-        locator: str | None = None,
+        snapshot_path: str | None = None, locator: str | None = None,
     ) -> dict[str, Any]:
         claim_id = _text(claim_id, "claim_id", 64)
         channel_id = _text(channel_id, "channel_id", 200)
@@ -198,6 +267,12 @@ class ClaimLedgerStore:
             raise ClaimLedgerError("content_sha256 must be a 64-character SHA-256 hex digest")
         publisher = _text(publisher, "publisher", 300) if publisher else None
         locator = _text(locator, "locator", 500) if locator else None
+        snapshot_path = _text(snapshot_path, "snapshot_path", 1000) if snapshot_path else None
+        if snapshot_path and (
+            Path(snapshot_path).is_absolute()
+            or ".." in Path(snapshot_path).parts
+        ):
+            raise ClaimLedgerError("snapshot_path must be relative and remain inside the project")
         excerpt_hash = hashlib.sha256(excerpt.encode("utf-8")).hexdigest()
         source_id, evidence_id, now = str(uuid4()), str(uuid4()), utc_now()
         with self._connect() as db:
@@ -208,10 +283,10 @@ class ClaimLedgerStore:
                 raise ClaimLedgerError("claim not found in this channel")
             db.execute(
                 """INSERT OR IGNORE INTO claim_sources
-                   (id,channel_id,url,title,publisher,published_at,accessed_at,content_sha256,provenance,created_at)
-                   VALUES (?,?,?,?,?,?,?,?,'operator_supplied',?)""",
+                   (id,channel_id,url,title,publisher,published_at,accessed_at,content_sha256,snapshot_path,provenance,created_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,'operator_supplied',?)""",
                 (source_id, channel_id, source_url, source_title, publisher,
-                 published_at, accessed_at, content_sha256, now),
+                 published_at, accessed_at, content_sha256, snapshot_path, now),
             )
             source = db.execute(
                 "SELECT * FROM claim_sources WHERE channel_id=? AND url=?",
@@ -222,6 +297,7 @@ class ClaimLedgerStore:
                 or source["publisher"] != publisher
                 or source["published_at"] != published_at
                 or source["content_sha256"] != content_sha256
+                or source["snapshot_path"] != snapshot_path
             ):
                 raise ClaimLedgerError(
                     "This URL is already recorded with different source metadata or content hash"
@@ -240,7 +316,7 @@ class ClaimLedgerStore:
                 )
             row = db.execute(
                 """SELECT e.*,s.url,s.title AS source_title,s.publisher,s.published_at,
-                          s.accessed_at,s.content_sha256,s.provenance
+                          s.accessed_at,s.content_sha256,s.snapshot_path,s.provenance
                    FROM claim_evidence e JOIN claim_sources s ON s.id=e.source_id
                    WHERE e.claim_id=? AND e.source_id=? AND e.relationship=? AND e.excerpt_sha256=?""",
                 (claim_id, source["id"], relationship, excerpt_hash),
@@ -305,7 +381,7 @@ class ClaimLedgerStore:
             result = self._claim_dict(row)
             result["evidence"] = [dict(r) for r in db.execute(
                 """SELECT e.*,s.url,s.title AS source_title,s.publisher,s.published_at,
-                          s.accessed_at,s.content_sha256,s.provenance
+                          s.accessed_at,s.content_sha256,s.snapshot_path,s.provenance
                    FROM claim_evidence e JOIN claim_sources s ON s.id=e.source_id
                    WHERE e.claim_id=? ORDER BY e.created_at""", (claim_id,)
             )]
@@ -370,7 +446,7 @@ def assess_project_claim_readiness(
             return {
                 "ready": True,
                 "blockers": [],
-                "reviewed_claim_count": 0,
+                "supported_claim_count": 0,
                 "note": "Operator attested that the script contains no factual claims.",
             }
         return {
@@ -383,24 +459,28 @@ def assess_project_claim_readiness(
         return {
             "ready": False,
             "blockers": ["Claim ledger is unavailable; claims cannot be checked"],
-            "reviewed_claim_count": 0,
+            "supported_claim_count": 0,
         }
 
+    supported_count = 0
     for claim_id in claim_ids:
         claim = claim_store.get_claim(claim_id, channel_id)
         if claim is None:
             blockers.append(f"Claim {claim_id} was not found in the declared channel")
             continue
-        if claim.get("project_id") != project_id:
+        project_matches = claim.get("project_id") == project_id
+        is_supported = claim.get("assessment") == "supported"
+        if not project_matches:
             blockers.append(f"Claim {claim_id} belongs to a different project")
-        if claim.get("assessment") != "supported":
+        if not is_supported:
             blockers.append(
                 f"Claim {claim_id} is {claim.get('assessment', 'unknown')}, not supported"
             )
+        if project_matches and is_supported:
+            supported_count += 1
     return {
         "ready": not blockers,
         "blockers": blockers,
-        "reviewed_claim_count": len(claim_ids) - sum(
-            1 for blocker in blockers if "not found" in blocker
-        ),
+        "supported_claim_count": supported_count,
+        "claim_count": len(claim_ids),
     }

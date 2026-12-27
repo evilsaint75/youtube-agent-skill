@@ -201,3 +201,19 @@ def test_project_claim_readiness_checks_project_and_supported_assessment(store):
     result = assess_project_claim_readiness(config, store)
     assert result["ready"] is False
     assert any("different project" in item for item in result["blockers"])
+
+
+def test_snapshot_metadata_is_preserved_with_claim_evidence(store, tmp_path):
+    from youtube_agent.claims import load_source_snapshot
+
+    claim = _claim(store)
+    source = tmp_path / "source.txt"
+    source.write_text("A source sentence confirms this claim.", encoding="utf-8")
+    snapshot = load_source_snapshot("source.txt", tmp_path, "A source sentence confirms this claim.")
+    evidence = _evidence(
+        store, claim["id"], excerpt="A source sentence confirms this claim.",
+        content_sha256=snapshot["content_sha256"], snapshot_path=snapshot["snapshot_path"],
+    )
+    assert evidence["snapshot_path"] == "source.txt"
+    assert evidence["content_sha256"] == snapshot["content_sha256"]
+    assert store.get_claim(claim["id"], "channel-a")["evidence"][0]["snapshot_path"] == "source.txt"

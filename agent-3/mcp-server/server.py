@@ -13,7 +13,13 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 
 from youtube_agent.claim_extractor import build_claim_extraction_prompt, parse_claim_candidates
-from youtube_agent.claims import ClaimLedgerStore
+from youtube_agent.claims import ClaimLedgerStore, load_source_snapshot
+from youtube_agent.comfyui_local import (
+    DEFAULT_CHECKPOINT,
+    ComfyLocalError,
+    comfy_local_status,
+    generate_manifest_scene_image,
+)
 from youtube_agent.local_media import DEFAULT_WHISPER_MODEL, inspect_video, transcribe_audio
 from youtube_agent.local_providers import (
     DEFAULT_LOCAL_MODEL,
@@ -37,7 +43,7 @@ claim_store = ClaimLedgerStore(DEFAULT_DB)
 def agent3_status() -> dict[str, Any]:
     """Report implemented capabilities and honest implementation boundaries."""
     return {
-        "name": "YouTube Agent 3.0", "version": "0.5.0",
+        "name": "YouTube Agent 3.0", "version": "0.6.0",
         "status": "local_ai_production_slice",
         "implemented": [
             "MCP server and local SQLite work-item persistence",
@@ -53,12 +59,14 @@ def agent3_status() -> dict[str, Any]:
             "automated black-frame and silence QA via FFmpeg/FFprobe",
             "optional SRT sidecar attachment and subtitle burn-in",
             "local-model factual claim candidate extraction (verbatim only; unsaved and unverified)",
-            "source-backed claim ledger with provenance, evidence links and explicit human review",
-            "fail-closed approval-readiness report from rights, captions and QA",
+            "source-backed claim ledger with provenance, local source-snapshot excerpt checks and explicit human review",
+            "claim-review gate tied to video approval readiness",
+            "local ComfyUI image generation through loopback-only API with per-asset provenance metadata",
+            "fail-closed approval-readiness report from rights, captions, claim review and QA",
             "unit tests and GitHub Actions CI workflow",
         ],
         "not_implemented": [
-            "local image/video generation and automatic visual asset creation",
+            "local video generation and automated full-project visual batch generation",
             "automated research, source retrieval and automatic claim truth assessment",
             "YouTube OAuth, upload, scheduling and public publishing",
             "durable production workers, approval service and UI",
@@ -67,6 +75,40 @@ def agent3_status() -> dict[str, Any]:
         "local_stack": local_stack_status().to_dict(),
         "side_effects_enabled": False, "database": str(DEFAULT_DB),
     }
+
+
+@mcp.tool()
+def local_image_status() -> dict[str, Any]:
+    """Check the local ComfyUI service, GPU and available checkpoints; no cloud fallback."""
+    try:
+        return comfy_local_status()
+    except ComfyLocalError as exc:
+        return {
+            "available": False,
+            "provider": "comfyui-local",
+            "error": str(exc),
+            "incremental_cost": 0,
+            "cloud_fallback": False,
+        }
+
+
+@mcp.tool()
+def generate_scene_image_local(
+    project_path: str, scene_index: int, prompt: str = "",
+    checkpoint: str = DEFAULT_CHECKPOINT, width: int | None = None, height: int | None = None,
+    seed: int = -1, steps: int = 20, cfg: float = 7.0,
+    timeout_seconds: int = 600,
+) -> dict[str, Any]:
+    """Generate one scene PNG on the local GPU and update its manifest with provenance.
+
+    Uses only ComfyUI at 127.0.0.1:8188. It never uses Comfy Cloud or paid APIs.
+    The asset remains rights-unconfirmed and requires human review.
+    """
+    return generate_manifest_scene_image(
+        project_path=project_path, scene_index=scene_index, prompt=prompt,
+        checkpoint=checkpoint, width=width, height=height, seed=seed,
+        steps=steps, cfg=cfg, timeout_seconds=timeout_seconds,
+    )
 
 
 @mcp.tool()
@@ -221,6 +263,26 @@ def add_claim_evidence(claim_id: str, channel_id: str, source_url: str,
         source_title=source_title, excerpt=excerpt, relationship=relationship,
         accessed_at=accessed_at, publisher=publisher or None,
         published_at=published_at or None, content_sha256=content_sha256 or None,
+        locator=locator or None,
+    )
+
+
+@mcp.tool()
+def add_claim_evidence_from_snapshot(
+    claim_id: str, channel_id: str, project_root: str, snapshot_path: str,
+    source_url: str, source_title: str, excerpt: str, relationship: str,
+    accessed_at: str, publisher: str = "", published_at: str = "",
+    locator: str = "",
+) -> dict[str, Any]:
+    """Attach evidence only when the exact excerpt is present in a local saved text/HTML snapshot."""
+    snapshot = load_source_snapshot(snapshot_path, project_root, excerpt)
+    return claim_store.add_evidence(
+        claim_id=claim_id, channel_id=channel_id, source_url=source_url,
+        source_title=source_title, excerpt=excerpt, relationship=relationship,
+        accessed_at=accessed_at, publisher=publisher or None,
+        published_at=published_at or None,
+        content_sha256=snapshot["content_sha256"],
+        snapshot_path=snapshot["snapshot_path"],
         locator=locator or None,
     )
 

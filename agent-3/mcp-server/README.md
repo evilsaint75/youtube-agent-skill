@@ -15,6 +15,7 @@ Local-first MCP foundation for YouTube Agent 3.0.
 - Deterministic script-to-scene planning: timed narration beats, visual prompts and asset placeholders.
 - Approximate scene timing alignment to real narration using timestamps from a local Whisper SRT.
 - Faceless-video JSON manifest validation.
+- Local ComfyUI still-image generation through loopback-only API; writes PNG assets, updates the manifest and records prompt/model/seed/hash provenance.
 - Local FFmpeg assembly of still-image scenes with per-scene audio or a continuous narration track; global narration supports FFmpeg loudness normalisation.
 - Unit tests and GitHub Actions CI workflow.
 
@@ -25,6 +26,7 @@ No hosted LLM, TTS or media API is called by these local tools. There is no paid
 - Python 3.11+
 - FFmpeg and FFprobe for rendering and optional audio conversion
 - Ollama installed locally, with a local model already downloaded, for script drafting
+- Optional ComfyUI Desktop running locally on 127.0.0.1:8188, with the supported Stable Diffusion 1.5 FP16 checkpoint installed, for scene stills
 - macOS built-in `say`, Windows built-in System.Speech, or eSpeak NG as an offline fallback
 - whisper.cpp and an already-downloaded Whisper model for transcription
 - an FFmpeg build with libass and the subtitles filter for subtitle burn-in
@@ -95,10 +97,10 @@ pytest -q
 
 ## Known limitations
 
-The default voice is supplied by the operating system: macOS Speech (Daniel), Windows System.Speech (system default), or eSpeak NG where neither native engine is available. Voice names vary by installed speech packages. eSpeak NG is the portable fallback and sounds more synthetic. The local LLM can draft but does not independently research or fact-check claims. Visual assets remain operator-supplied or independently sourced with rights evidence. Automatic image/video generation, exact forced word alignment, crossfade transitions, comprehensive loudness/clipping and subtitle-timing QA, YouTube OAuth and publishing remain future work. Burn-in requires an FFmpeg build with libass and the subtitles filter. The installed `base.en` speech model is English-only; choose another local Whisper model for other languages.
+The default voice is supplied by the operating system: macOS Speech (Daniel), Windows System.Speech (system default), or eSpeak NG where neither native engine is available. Voice names vary by installed speech packages. eSpeak NG is the portable fallback and sounds more synthetic. The local LLM can draft but does not independently research or fact-check claims. Visual assets can be generated one scene at a time through local ComfyUI or supplied independently with rights evidence. Automated full-project image batches, local video generation, exact forced word alignment, crossfade transitions, comprehensive loudness/clipping and subtitle-timing QA, YouTube OAuth and publishing remain future work. Burn-in requires an FFmpeg build with libass and the subtitles filter. The installed `base.en` speech model is English-only; choose another local Whisper model for other languages.
 
 
-## Source-backed claim ledger (v0.5.0)
+## Source-backed claim ledger (v0.6.0)
 
 - `identify_script_claims(script, model)`: local Ollama candidate suggestions. Returns only exact script substrings, does not persist them, and does not verify them. The candidate list may be incomplete.
 - `create_claim(channel_id, claim_text, idempotency_key, project_id, category)`: saves a claim as unverified with channel/project scope.
@@ -106,7 +108,17 @@ The default voice is supplied by the operating system: macOS Speech (Daniel), Wi
 - `review_claim(...)`: appends a human review decision and rationale. Evidence is mandatory; unresolved opposing evidence blocks supported/contradicted decisions. New evidence resets the assessment to needs_review.
 - `get_claim` and `list_claims`: read claims, evidence provenance and review history.
 
-The source URL, publisher, dates, excerpt and reviewer label are supplied by the operator and are not independently authenticated. The source hash is optional and only meaningful if calculated from a preserved source snapshot. The reviewer label is not an authenticated identity. These tools provide an auditable editorial record, not an automated fact checker, source retriever, legal review or permission system. Claims remain unverified until a human reviews their captured evidence. No network, paid service or cloud model is used by this feature.
+The source URL, publisher, dates and reviewer label are supplied by the operator and are not independently authenticated. Snapshot-backed evidence verifies the excerpt against the saved local file and records its SHA-256, but does not establish that the URL is genuine, the publisher is trustworthy or the saved page is current. The reviewer label is not an authenticated identity. These tools provide an auditable editorial record, not an automated fact checker, source retriever, legal review or permission system. Claims remain unverified until a human reviews their captured evidence. No network, paid service or cloud model is used by this feature.
 
 
 For approval readiness, each manifest must include a \`claim_review\` object with channel/project scope and claim IDs. All declared claims must be supported in the ledger. An explicit \`no_factual_claims_confirmed: true\` with an empty claim list is available for scripts that contain no factual claims. Missing claim review blocks readiness. The manifest cannot assert that a claim is supported; the renderer reads the SQLite ledger directly.
+
+
+## Local ComfyUI image generation
+
+The supported PC setup uses ComfyUI Desktop at http://127.0.0.1:8188 and the v1-5-pruned-emaonly-fp16.safetensors checkpoint. local_image_status inspects the loopback API, GPU and available checkpoint. generate_scene_image_local generates a single scene PNG from the scene's visual_prompt (or an explicitly supplied prompt), saves a .asset.json sidecar and updates the manifest. Dimensions default to the manifest's aspect ratio. The adapter allows only the installed checkpoint with recorded CreativeML OpenRAIL-M provenance; it rejects unregistered models. It does not use Comfy Cloud, hosted image APIs or paid credits. The saved Desktop launch configuration disables paid Partner Nodes on the next restart; the currently running instance is unchanged until then.
+
+Generated assets remain marked generated_local_review_required; rights_confirmed is never changed by image generation. Review the output, model card and full licence before commercial use. The model's licence has use-based restrictions and does not independently clear third-party rights in the generated output. See the Comfy-Org model card at https://huggingface.co/Comfy-Org/stable-diffusion-1.5 and model file/hash details at https://huggingface.co/Comfy-Org/stable-diffusion-1.5/blob/main/v1-5-pruned-emaonly-fp16.safetensors.
+
+
+Comfy Desktop may show its separate Comfy Agent panel. Comfy Agent chat requests use Comfy's online services and consume Comfy Credits; Agent 3.0 does not call that feature. Do not use Comfy Agent chat or Partner Nodes for this zero-spend workflow. The local image adapter calls only the local ComfyUI workflow API.
