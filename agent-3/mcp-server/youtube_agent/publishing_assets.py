@@ -64,9 +64,9 @@ def generate_chapters(
         if not selected or start - selected[-1][0] >= min_interval_seconds:
             title = text[:max_title_chars].rstrip(" ,.;:-")
             selected.append((start, title or "Chapter"))
-    if selected[0][0] > 0:
-        selected.insert(0, (0.0, "Introduction"))
-    elif selected:
+    if selected:
+        # YouTube requires the first chapter to start at 00:00:00; anchor the
+        # first observed section there rather than inventing a duplicate intro.
         selected[0] = (0.0, selected[0][1])
     lines = [f"{_stamp(start)} {title}" for start, title in selected]
     output.parent.mkdir(parents=True, exist_ok=True)
