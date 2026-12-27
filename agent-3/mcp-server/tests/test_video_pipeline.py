@@ -128,3 +128,50 @@ def test_scene_asset_qa_errors_block_project_validation(tmp_path, monkeypatch):
     })
     assert not report.valid
     assert "scene 1: image could not decode" in report.errors
+
+
+def test_crossfade_filter_chains_video_and_audio_with_correct_offsets():
+    from youtube_agent.video_pipeline import _build_crossfade_filter
+    graph = _build_crossfade_filter([5.0, 6.0, 4.0], 0.5)
+    assert "xfade=transition=fade:duration=0.500:offset=4.500" in graph
+    assert "xfade=transition=fade:duration=0.500:offset=10.000" in graph
+    assert graph.count("acrossfade=d=0.500") == 2
+    assert graph.endswith("[a2]anull[aout]")
+
+
+def test_crossfade_filter_rejects_single_scene_or_zero_duration():
+    import pytest
+    from youtube_agent.video_pipeline import _build_crossfade_filter
+    with pytest.raises(ValueError):
+        _build_crossfade_filter([5.0], 0.5)
+    with pytest.raises(ValueError):
+        _build_crossfade_filter([5.0, 6.0], 0)
+
+
+def test_crossfade_duration_must_be_shorter_than_adjacent_scenes(tmp_path, monkeypatch):
+    from youtube_agent import video_pipeline
+    monkeypatch.setattr(video_pipeline, "inspect_scene_assets", lambda project: {"errors": [], "warnings": []})
+    (tmp_path / "one.jpg").write_bytes(b"fixture")
+    (tmp_path / "two.jpg").write_bytes(b"fixture")
+    report = validate_project({
+        "title": "Crossfade bounds", "_manifest_dir": str(tmp_path),
+        "transition_seconds": 2,
+        "scenes": [
+            {"image": "one.jpg", "duration_seconds": 2},
+            {"image": "two.jpg", "duration_seconds": 5},
+        ],
+    })
+    assert not report.valid
+    assert any("shorter than every adjacent scene" in error for error in report.errors)
+
+
+def test_crossfade_duration_requires_two_scenes(tmp_path, monkeypatch):
+    from youtube_agent import video_pipeline
+    monkeypatch.setattr(video_pipeline, "inspect_scene_assets", lambda project: {"errors": [], "warnings": []})
+    (tmp_path / "one.jpg").write_bytes(b"fixture")
+    report = validate_project({
+        "title": "One scene", "_manifest_dir": str(tmp_path),
+        "transition_seconds": 0.5,
+        "scenes": [{"image": "one.jpg", "duration_seconds": 5}],
+    })
+    assert any("requires at least two scenes" in error for error in report.errors)
