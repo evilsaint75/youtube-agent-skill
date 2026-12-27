@@ -82,7 +82,9 @@ The MCP server uses ./data/agent3.sqlite3 by default. Override with YOUTUBE_AGEN
 - `local_ai_status` — inspect Ollama, offline TTS, FFmpeg and FFprobe.
 - `draft_video_script` — draft with local Ollama; accepts operator source notes and flags unsupported factual claims for verification.
 - `synthesize_narration` - create a WAV file with Windows System.Speech, macOS Speech or eSpeak NG.
-- `plan_script_scenes` — write a timed scene-plan JSON draft from an approved/reviewed script; visual assets remain operator-supplied.
+- `plan_script_scenes` — write a timed scene-plan JSON draft; set `format_preset` to `long_form`, `shorts` or `square`, or use `custom` with explicit timing options. Optionally pass a saved `channel_style_profile_path` to apply the same visual identity to every scene prompt.
+- `save_channel_style_profile_local` — save a reusable visual identity JSON profile in the project's `.agent3/channel_styles/` folder.
+- `list_channel_style_profiles_local` — list the profiles saved for a project.
 - `align_scene_plan_to_narration` — align scene boundaries approximately to actual narration using an SRT transcript from local Whisper; human review is required.
 - `transcribe_audio_local` - create SRT subtitles using local whisper.cpp; defaults to the installed `base.en` model. On Windows, the binary is read from %LOCALAPPDATA%/YouTubeAgent3/whisper/ and the model from %LOCALAPPDATA%/YouTubeAgent3/models/.
 - `inspect_video_quality` — inspect video/audio streams, sustained black frames and silence.
