@@ -140,29 +140,45 @@ class OllamaLocalTextProvider:
         return content.strip()
 
     def draft_video_script(self, *, topic: str, audience: str,
+                           source_notes: str = "",
                            target_minutes: int = 5,
                            style: str = "documentary") -> str:
-        """Draft a source-aware script; factual claims still require human checking."""
+        """Draft a cautious script; source notes are evidence input, not verified truth."""
         if not topic.strip() or not audience.strip():
             raise ValueError("topic and audience are required.")
+        if not isinstance(source_notes, str):
+            raise TypeError("source_notes must be a string.")
+        if len(source_notes) > 20_000:
+            raise ValueError("source_notes must not exceed 20,000 characters.")
         if not 1 <= target_minutes <= 60:
             raise ValueError("target_minutes must be between 1 and 60.")
         if not style.strip() or len(style) > 80:
             raise ValueError("style must be 1-80 characters.")
+        evidence = source_notes.strip() or (
+            "NO SOURCE NOTES PROVIDED. Use cautious general framing only. Do not name "
+            "specific bridges, places, people, dates, measurements, statistics or quotes. "
+            "Mark every factual claim [VERIFY]. Use generic visual suggestions."
+        )
         prompt = (
             f"Create a {target_minutes}-minute YouTube video script about: {topic}\n"
             f"Intended audience: {audience}\nStyle: {style}\n\n"
+            f"Source notes supplied by the operator (not independently verified):\n{evidence}\n\n"
             "Return these sections: working title, one-sentence promise, opening hook, "
-            "narration with clear scene breaks, suggested visuals for each scene, closing "
-            "and a list of factual claims that need independent source verification. "
-            "Do not invent citations, URLs, quotations, statistics or evidence. Mark any "
-            "uncertain statement [VERIFY]. Keep narration natural when spoken aloud."
+            "narration with clear scene breaks, generic visual suggestions for each scene, "
+            "closing and a checklist of factual claims needing source verification. Use "
+            "only supplied source notes for specific facts. Do not invent citations, URLs, "
+            "quotations, measurements, dates, statistics, named examples or evidence. "
+            "Mark every factual statement not directly supported by supplied notes [VERIFY]. "
+            "Never compare or substitute different types of structures. Keep narration "
+            "natural when spoken aloud."
         )
         return self.generate(
             prompt,
             system=(
-                "You are a careful YouTube scriptwriter. Do not claim to have researched "
-                "or verified facts. Distinguish creative framing from factual claims."
+                "You are a cautious YouTube scriptwriter. You have not researched or "
+                "verified anything. Never fill gaps with plausible-sounding details. If "
+                "source notes are absent, avoid named real-world examples and exact figures; "
+                "flag factual statements for review. Do not invent evidence."
             ),
             max_tokens=min(4096, max(512, target_minutes * 350)),
         )
