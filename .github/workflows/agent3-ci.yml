@@ -1,0 +1,37 @@
+name: YouTube Agent 3.0 CI
+
+on:
+  push:
+    paths:
+      - "agent-3/**"
+      - ".github/workflows/agent3-ci.yml"
+  pull_request:
+    paths:
+      - "agent-3/**"
+      - ".github/workflows/agent3-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent-3/mcp-server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: agent-3/mcp-server/pyproject.toml
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+      - name: Compile
+        run: python -m compileall -q youtube_agent server.py
+      - name: Test
+        run: pytest -q
