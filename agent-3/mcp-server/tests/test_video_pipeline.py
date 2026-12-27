@@ -1,5 +1,7 @@
 import json
+
 from youtube_agent.video_pipeline import load_project, validate_project
+
 
 def test_valid_project_warns_when_rights_not_confirmed(tmp_path):
     (tmp_path / "scene.jpg").write_bytes(b"test fixture")
@@ -21,3 +23,34 @@ def test_rejects_missing_scene_image(tmp_path):
         "scenes": [{"image": "missing.jpg", "duration_seconds": 5}]})
     assert not report.valid
     assert any("not found" in error for error in report.errors)
+
+def test_subtitle_path_must_exist_inside_project(tmp_path):
+    report = validate_project({"title": "Captions", "_manifest_dir": str(tmp_path),
+        "scenes": [{"image": "missing.jpg", "duration_seconds": 2}],
+        "subtitles": "../outside.srt"})
+    assert any("subtitles path escapes" in error for error in report.errors)
+
+def test_missing_subtitle_is_validation_error(tmp_path):
+    report = validate_project({"title": "Captions", "_manifest_dir": str(tmp_path),
+        "scenes": [{"image": "missing.jpg", "duration_seconds": 2}],
+        "subtitles": "captions.srt"})
+    assert any("subtitle file not found" in error for error in report.errors)
+
+def test_approval_readiness_fails_closed_without_rights_captions_or_qa():
+    from youtube_agent.video_pipeline import assess_approval_readiness
+    result = assess_approval_readiness({"rights_confirmed": False}, {"passed": False})
+    assert result["ready"] is False
+    assert len(result["blockers"]) == 3
+
+def test_approval_readiness_passes_only_with_all_gates():
+    from youtube_agent.video_pipeline import assess_approval_readiness
+    result = assess_approval_readiness(
+        {"rights_confirmed": True, "subtitles": "captions.srt"}, {"passed": True})
+    assert result["ready"] is True
+    assert result["blockers"] == []
+
+
+def test_non_boolean_rights_confirmation_is_rejected():
+    report = validate_project({"title": "Invalid rights flag", "rights_confirmed": "false",
+        "_manifest_dir": ".", "scenes": [{"image": "missing.jpg", "duration_seconds": 1}]})
+    assert any("rights_confirmed must be a boolean" in error for error in report.errors)
