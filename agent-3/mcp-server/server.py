@@ -415,13 +415,41 @@ def identify_script_claims(script: str, model: str = DEFAULT_LOCAL_MODEL) -> dic
     return result
 
 
+def _audit_claim_mutation(
+    result: dict[str, Any], *, channel_id: str, claim_id: str,
+    action: str, details: dict[str, Any],
+) -> dict[str, Any]:
+    """Record claim-ledger mutation metadata without copying claim or evidence text."""
+    try:
+        audit_store.append_event(
+            actor="local-operator-unverified",
+            channel_id=channel_id,
+            job_id=None,
+            action=action,
+            outcome="recorded",
+            details={"claim_id": claim_id, **details},
+        )
+    except Exception as exc:
+        result["audit_warning"] = (
+            f"Claim change saved, but audit event could not be recorded: {type(exc).__name__}"
+        )
+    else:
+        result["audit_recorded"] = True
+        result["audit_actor_authenticated"] = False
+    return result
+
+
 @mcp.tool()
 def create_claim(channel_id: str, claim_text: str, idempotency_key: str,
                  project_id: str = "", category: str = "general") -> dict[str, Any]:
     """Record a factual script claim as unverified; no model can mark it supported."""
-    return claim_store.create_claim(
+    result = claim_store.create_claim(
         channel_id=channel_id, claim_text=claim_text,
         idempotency_key=idempotency_key, project_id=project_id, category=category,
+    )
+    return _audit_claim_mutation(
+        result, channel_id=channel_id, claim_id=result["id"],
+        action="claim.create", details={"project_id": project_id, "category": category},
     )
 
 
@@ -432,12 +460,17 @@ def add_claim_evidence(claim_id: str, channel_id: str, source_url: str,
                        published_at: str = "", content_sha256: str = "",
                        locator: str = "") -> dict[str, Any]:
     """Attach operator-supplied source metadata and an excerpt; this tool does not fetch URLs."""
-    return claim_store.add_evidence(
+    result = claim_store.add_evidence(
         claim_id=claim_id, channel_id=channel_id, source_url=source_url,
         source_title=source_title, excerpt=excerpt, relationship=relationship,
         accessed_at=accessed_at, publisher=publisher or None,
         published_at=published_at or None, content_sha256=content_sha256 or None,
         locator=locator or None,
+    )
+    return _audit_claim_mutation(
+        result, channel_id=channel_id, claim_id=claim_id,
+        action="claim.evidence.add",
+        details={"relationship": relationship, "source_url": source_url},
     )
 
 
@@ -450,7 +483,7 @@ def add_claim_evidence_from_snapshot(
 ) -> dict[str, Any]:
     """Attach evidence only when the exact excerpt is present in a local saved text/HTML snapshot."""
     snapshot = load_source_snapshot(snapshot_path, project_root, excerpt)
-    return claim_store.add_evidence(
+    result = claim_store.add_evidence(
         claim_id=claim_id, channel_id=channel_id, source_url=source_url,
         source_title=source_title, excerpt=excerpt, relationship=relationship,
         accessed_at=accessed_at, publisher=publisher or None,
@@ -459,15 +492,26 @@ def add_claim_evidence_from_snapshot(
         snapshot_path=snapshot["snapshot_path"],
         locator=locator or None,
     )
+    return _audit_claim_mutation(
+        result, channel_id=channel_id, claim_id=claim_id,
+        action="claim.evidence.add_snapshot",
+        details={"relationship": relationship, "source_url": source_url,
+                 "snapshot_path": snapshot["snapshot_path"]},
+    )
 
 
 @mcp.tool()
 def review_claim(claim_id: str, channel_id: str, decision: str,
                  reviewer: str, rationale: str) -> dict[str, Any]:
     """Record an explicit human evidence review; evidence is mandatory and contradictions fail closed."""
-    return claim_store.review_claim(
+    result = claim_store.review_claim(
         claim_id=claim_id, channel_id=channel_id, decision=decision,
         reviewer=reviewer, rationale=rationale,
+    )
+    return _audit_claim_mutation(
+        result, channel_id=channel_id, claim_id=claim_id,
+        action="claim.review",
+        details={"decision": decision, "reviewer_unverified": reviewer},
     )
 
 
