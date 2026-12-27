@@ -10,7 +10,7 @@ Faceless video creation is a first-class Agent 3.0 workflow: research, script, e
 4. Create narration with the platform's built-in offline speech (Windows System.Speech or macOS Speech) or the eSpeak NG fallback using `synthesize_narration`.
 5. Run `plan_script_scenes` on the reviewed script to create a timed scene manifest draft and per-scene visual prompts.
 6. Generate individual scene stills with generate_scene_image_local, or generate selected/all scenes sequentially with generate_scene_images_local through ComfyUI. The batch is limited to 30 scenes, skips existing files by default, stops on the first error and records partial progress for safe retry. Alternatively, supply original/rights-cleared images. Review every generated image and its asset sidecar; rights remain unconfirmed until the operator checks the applicable terms and output.
-7. Validate and render with `validate_video_project` and `render_faceless_video` using FFmpeg.
+7. Validate and render with `validate_video_project` and `render_faceless_video` using FFmpeg. For gentle fades between scenes, optionally set `transition_seconds` in the manifest (for example, `0.5`); leave it at `0` or omit it for hard cuts.
 8. Attach the generated SRT as a sidecar or set `burn_subtitles: true` in the project manifest to burn captions into the MP4.
 9. Run `align_scene_plan_to_narration` with the scene plan and Whisper SRT to replace estimated scene timings with approximate audio-derived timings. Review the cuts against the actual narration.
 10. Review the automatic media QA and approval-readiness blockers. Rights must be explicitly confirmed, an SRT must be attached, and QA must pass before the report says the video is ready.
