@@ -1,4 +1,4 @@
-"""Zero-cost local AI providers: Ollama over loopback and eSpeak NG.
+"""Zero-cost local AI providers: Ollama, macOS Speech and eSpeak NG.
 
 No hosted APIs, credentials, telemetry, paid credits or remote fallback are used.
 """
@@ -8,6 +8,7 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,7 @@ class LocalStackStatus:
     ollama_models: tuple[str, ...]
     tts_available: bool
     tts_binary: str | None
+    tts_provider: str | None
     ffmpeg_available: bool
     ffprobe_available: bool
 
@@ -41,6 +43,7 @@ class LocalStackStatus:
             "ollama_models": list(self.ollama_models),
             "tts_available": self.tts_available,
             "tts_binary": self.tts_binary,
+            "tts_provider": self.tts_provider,
             "ffmpeg_available": self.ffmpeg_available,
             "ffprobe_available": self.ffprobe_available,
             "paid_fallback": False,
@@ -79,13 +82,22 @@ def local_stack_status() -> LocalStackStatus:
         ollama_available = True
     except LocalProviderError:
         pass
-    tts = shutil.which("espeak-ng") or shutil.which("espeak")
+    say = shutil.which("say")
+    ffmpeg = shutil.which("ffmpeg")
+    espeak = shutil.which("espeak-ng") or shutil.which("espeak")
+    if say and ffmpeg:
+        tts_binary, tts_provider = say, "macos-say"
+    elif espeak:
+        tts_binary, tts_provider = espeak, "espeak-ng-local"
+    else:
+        tts_binary, tts_provider = None, None
     return LocalStackStatus(
         ollama_available=ollama_available,
         ollama_models=models,
-        tts_available=bool(tts),
-        tts_binary=tts,
-        ffmpeg_available=bool(shutil.which("ffmpeg")),
+        tts_available=tts_binary is not None,
+        tts_binary=tts_binary,
+        tts_provider=tts_provider,
+        ffmpeg_available=bool(ffmpeg),
         ffprobe_available=bool(shutil.which("ffprobe")),
     )
 
@@ -99,18 +111,25 @@ class OllamaLocalTextProvider:
         self.model = model
 
     def generate(self, prompt: str, *, system: str | None = None,
-                 timeout: int = 240) -> str:
+                 timeout: int = 240, max_tokens: int = 1200) -> str:
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt must be a non-empty string.")
         if len(prompt) > MAX_SCRIPT_CHARS:
             raise ValueError(f"prompt exceeds {MAX_SCRIPT_CHARS} characters.")
+        if not 64 <= max_tokens <= 8192:
+            raise ValueError("max_tokens must be between 64 and 8192.")
         messages = []
         if system:
             messages.append({"role": "system", "content": system})
         messages.append({"role": "user", "content": prompt})
         result = _ollama_request(
             "/api/chat",
-            {"model": self.model, "messages": messages, "stream": False},
+            {
+                "model": self.model,
+                "messages": messages,
+                "stream": False,
+                "options": {"num_predict": max_tokens, "num_ctx": 4096},
+            },
             timeout=timeout,
         )
         message = result.get("message")
@@ -144,7 +163,58 @@ class OllamaLocalTextProvider:
                 "You are a careful YouTube scriptwriter. Do not claim to have researched "
                 "or verified facts. Distinguish creative framing from factual claims."
             ),
+            max_tokens=min(4096, max(512, target_minutes * 350)),
         )
+
+
+class MacSayNarrator:
+    """Higher-quality offline speech using the macOS built-in Speech synthesizer."""
+
+    def __init__(self, binary: str | None = None, ffmpeg: str | None = None) -> None:
+        self.binary = binary or shutil.which("say")
+        self.ffmpeg = ffmpeg or shutil.which("ffmpeg")
+        if not self.binary or not self.ffmpeg:
+            raise LocalProviderError("macOS say and FFmpeg are required for this narrator.")
+
+    def synthesize(self, text: str, output_path: str | Path, *,
+                   voice: str = "Daniel", speed: int = 175) -> dict[str, Any]:
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("Narration text must not be empty.")
+        if len(text) > MAX_NARRATION_CHARS:
+            raise ValueError(f"Narration exceeds {MAX_NARRATION_CHARS} characters.")
+        if not re.fullmatch(r"[A-Za-z0-9 _-]{1,40}", voice):
+            raise ValueError("Invalid macOS voice identifier.")
+        if not 80 <= speed <= 450:
+            raise ValueError("speed must be between 80 and 450.")
+        output = Path(output_path).expanduser().resolve()
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="agent3-say-") as temp_dir:
+            temp = Path(temp_dir)
+            source_text = temp / "narration.txt"
+            source_audio = temp / "narration.aiff"
+            source_text.write_text(text, encoding="utf-8")
+            say_result = subprocess.run(
+                [self.binary, "-v", voice, "-r", str(speed), "-f",
+                 str(source_text), "-o", str(source_audio)],
+                capture_output=True, text=True, check=False,
+            )
+            if say_result.returncode != 0 or not source_audio.is_file():
+                raise LocalProviderError(f"macOS Speech failed: {say_result.stderr[-1000:]}")
+            convert = subprocess.run(
+                [self.ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+                 "-i", str(source_audio), "-ar", "48000", "-ac", "2", str(output)],
+                capture_output=True, text=True, check=False,
+            )
+            if convert.returncode != 0 or not output.is_file() or output.stat().st_size == 0:
+                raise LocalProviderError(f"Audio conversion failed: {convert.stderr[-1000:]}")
+        return {
+            "output": str(output),
+            "format": "wav",
+            "provider": "macos-say-local",
+            "voice": voice,
+            "incremental_cost": 0,
+            "characters": len(text),
+        }
 
 
 class EspeakNarrator:
@@ -182,3 +252,25 @@ class EspeakNarrator:
             "incremental_cost": 0,
             "characters": len(text),
         }
+
+
+class LocalNarrator:
+    """Prefer macOS's built-in voice; use eSpeak NG as a portable offline fallback."""
+
+    def __init__(self) -> None:
+        if shutil.which("say") and shutil.which("ffmpeg"):
+            self.provider = MacSayNarrator()
+            self.is_macos = True
+        else:
+            self.provider = EspeakNarrator()
+            self.is_macos = False
+
+    def synthesize(self, text: str, output_path: str | Path, *,
+                   voice: str = "auto", speed: int = 175) -> dict[str, Any]:
+        if self.is_macos:
+            return self.provider.synthesize(
+                text, output_path, voice="Daniel" if voice == "auto" else voice, speed=speed
+            )
+        return self.provider.synthesize(
+            text, output_path, voice="en-gb" if voice == "auto" else voice, speed=speed
+        )
