@@ -118,6 +118,15 @@ class OllamaLocalTextProvider:
             raise ValueError(f"prompt exceeds {MAX_SCRIPT_CHARS} characters.")
         if not 64 <= max_tokens <= 8192:
             raise ValueError("max_tokens must be between 64 and 8192.")
+        installed = _ollama_request("/api/tags", timeout=2).get("models", [])
+        installed_names = {
+            item.get("name") for item in installed if isinstance(item, dict)
+        } if isinstance(installed, list) else set()
+        if self.model not in installed_names:
+            raise LocalProviderError(
+                f"Model {self.model!r} is not installed locally; automatic downloads "
+                "and cloud models are disabled."
+            )
         messages = []
         if system:
             messages.append({"role": "system", "content": system})
