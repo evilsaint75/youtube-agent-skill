@@ -28,7 +28,7 @@ All software listed above is free/open source or included with macOS. Model weig
 The Agent 3.0 development environment uses Python 3.11+ and the Mac's existing FFmpeg and macOS Speech installations. Ollama is a free local runtime. Start it in a terminal when needed:
 
 ```bash
-ollama serve
+OLLAMA_NO_CLOUD=1 OLLAMA_HOST=127.0.0.1:11434 ollama serve
 ```
 
 Check installed models:
@@ -37,7 +37,7 @@ Check installed models:
 ollama list
 ```
 
-The default local script model is `qwen3.5:4b`. If that tag is not present, select an installed model explicitly in the MCP tool call. The server never downloads a model automatically.
+The default local script model is `qwen3.5:4b`. A model must already appear in `ollama list`; the adapter checks the local model list before every generation and rejects anything not installed. The server never downloads a model or uses cloud models.
 
 ## Python setup
 
@@ -66,6 +66,7 @@ The MCP server uses ./data/agent3.sqlite3 by default. Override with YOUTUBE_AGEN
 ## Zero-cost guarantees
 
 - Ollama requests are hard-coded to `http://127.0.0.1:11434`; the adapter does not accept a remote host.
+- The Ollama server is started with `OLLAMA_NO_CLOUD=1`; inference is limited to models already present in the local model list.
 - macOS Speech and eSpeak NG run locally.
 - No provider keys, paid credits, subscriptions, trials, upgrades or hosted fallback are used.
 - Model downloads are never started automatically by Agent 3.0.
