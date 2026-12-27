@@ -14,7 +14,7 @@
 
 ## Phase 2 — Research and editorial
 - [ ] Provider-neutral research interface and source ledger.
-- [ ] Topic scoring, competitor monitoring and series planning.
+- [ ] Topic scoring and series planning (local operator-supplied scoring implemented; automated research and competitor monitoring remain future work).
 - [ ] Script writer with channel style profiles and evidence-linked structured scene plans.
 - [x] Claim ledger MVP: local-model verbatim candidate suggestions, operator-supplied source evidence, provenance hashes, explicit review history and fail-closed contradictory-evidence checks. Automated source retrieval, source-quality scoring and truth assessment remain future work.
 

@@ -163,3 +163,10 @@ The tool returns progress, generated asset metadata and explicit incremental_cos
 ## Per-asset review and rights gate
 
 The project stores a portable SQLite decision ledger in .agent3/asset_reviews.sqlite3. Visual approval and rights attestation are separate records, each bound to the image SHA-256. A changed image invalidates both decisions until reviewed again. Set intended_use in the manifest to monetized_youtube or noncommercial_youtube, then record a matching cleared rights attestation. The renderer may create a draft, but its approval-readiness report requires current visual approval and compatible rights clearance for every scene. Reviewer labels are operator-supplied and not authenticated; the ledger does not interpret licences or verify legal rights. Preserve the .agent3 directory when moving or backing up the project.
+
+## Local editorial planning
+
+- `score_editorial_topic_local(topic_json)` scores an operator-supplied topic using four explicit 0–10 estimates: audience demand (30%), channel fit (30%), evidence readiness (25%) and production feasibility (15%), with a small risk deduction.
+- `plan_editorial_series_local(topics_json, max_per_series)` groups topics by operator-supplied series and ranks each group using the same score. Ties preserve input order.
+
+These are transparent prioritisation aids only. Scores are not measured demand, audience research, trend signals, competitor monitoring, channel analytics or view/revenue forecasts. No external calls are made.
