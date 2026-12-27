@@ -27,7 +27,7 @@
 - [x] Deterministic script-to-scene planner, word-count timing and operator-reviewed visual prompts.
 - [x] Approximate scene-boundary alignment to local Whisper SRT timestamps.
 - [x] Continuous narration timeline and configurable FFmpeg loudness normalisation.
-- [ ] Scene crossfade transitions.
+- [x] Configurable FFmpeg video/audio fade crossfades between scenes; transition overlaps are included in the narration timeline.
 - [x] Offline English speech transcription to SRT using local whisper.cpp and the installed base.en model.
 - [x] SRT sidecar attachment and optional subtitle burn-in using FFmpeg/libass.
 - [ ] Chapters and thumbnail generation.
