@@ -3,6 +3,7 @@
 ## Phase 0 — Architecture and scaffold
 - [x] Define product scope, target users, modular architecture and autonomy policy.
 - [x] Add MCP server scaffold, job store, policy module, tests and CI workflow.
+- [x] Define mandatory zero-cost operating policy and paid-generation denial.
 
 ## Phase 1 — Reliable core
 - [x] Local SQLite job model, idempotent creation and guarded transitions.
@@ -20,8 +21,10 @@
 ## Phase 3 — Faceless production
 - [x] Video project manifest and local asset validation.
 - [x] FFmpeg assembly of still-image scenes with optional narration audio.
-- [ ] Image, video and text-to-speech provider adapters.
-- [ ] Script-to-scene and visual prompt generation.
+- [x] Local Ollama script-drafting adapter (loopback only; no cloud fallback).
+- [x] Offline narration with macOS Speech and eSpeak NG fallback.
+- [ ] Local image/video generation or reusable original graphic templates.
+- [ ] Script-to-scene planner and visual prompt generation.
 - [ ] Continuous narration timeline, transitions and audio normalisation.
 - [ ] Captions, subtitles, chapters and thumbnail generation.
 - [ ] Automated QA: black frames, silence, clipping, aspect ratio and duration.
