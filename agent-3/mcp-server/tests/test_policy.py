@@ -11,10 +11,14 @@ def test_publication_requires_exact_approval():
     assert evaluate_action("publish_public", has_exact_approval=True).decision == Decision.ALLOW
 
 
-def test_paid_generation_requires_budget_and_approval():
-    assert evaluate_action("generate_media", has_exact_approval=True).decision == Decision.REQUIRE_APPROVAL
-    assert evaluate_action("generate_media", within_budget=True).decision == Decision.REQUIRE_APPROVAL
-    assert evaluate_action("generate_media", within_budget=True, has_exact_approval=True).decision == Decision.ALLOW
+def test_paid_generation_is_always_denied():
+    assert evaluate_action("generate_media", has_exact_approval=True).decision == Decision.DENY
+    assert evaluate_action("generate_media", within_budget=True, has_exact_approval=True).decision == Decision.DENY
+
+
+def test_free_generation_requires_verified_allowance():
+    assert evaluate_action("generate_free_media").decision == Decision.DENY
+    assert evaluate_action("generate_free_media", free_quota_available=True).decision == Decision.ALLOW
 
 
 def test_unknown_and_sensitive_actions_fail_closed():
