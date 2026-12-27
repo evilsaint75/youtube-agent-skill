@@ -12,6 +12,7 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
+from youtube_agent.asset_reviews import AssetReviewStore
 from youtube_agent.claim_extractor import build_claim_extraction_prompt, parse_claim_candidates
 from youtube_agent.claims import ClaimLedgerStore, load_source_snapshot
 from youtube_agent.comfyui_local import (
@@ -46,7 +47,7 @@ claim_store = ClaimLedgerStore(DEFAULT_DB)
 def agent3_status() -> dict[str, Any]:
     """Report implemented capabilities and honest implementation boundaries."""
     return {
-        "name": "YouTube Agent 3.0", "version": "0.9.0",
+        "name": "YouTube Agent 3.0", "version": "1.0.0",
         "status": "local_ai_production_slice",
         "implemented": [
             "MCP server and local SQLite work-item persistence",
@@ -67,6 +68,8 @@ def agent3_status() -> dict[str, Any]:
             "local ComfyUI image generation through loopback-only API with per-asset provenance metadata",
             "scene image integrity, decode, aspect-ratio and generated-provenance QA before rendering",
             "local HTML contact sheets for human scene-by-scene visual review",
+            "append-only per-asset human visual review and rights attestations bound to image SHA-256",
+            "stale-review invalidation when scene image bytes change",
             "fail-closed approval-readiness report from rights, captions, claim review and QA",
             "unit tests and GitHub Actions CI workflow",
         ],
@@ -76,6 +79,7 @@ def agent3_status() -> dict[str, Any]:
             "YouTube OAuth, upload, scheduling and public publishing",
             "durable production workers, approval service and UI",
             "production PostgreSQL storage and analytics",
+            "automated legal/licence interpretation or rights verification",
         ],
         "local_stack": local_stack_status().to_dict(),
         "side_effects_enabled": False, "database": str(DEFAULT_DB),
@@ -92,6 +96,54 @@ def create_scene_review_sheet_local(
     The sheet is a review aid only. It does not approve assets or confirm rights.
     """
     return create_scene_review_sheet(project_path, output_path)
+
+
+@mcp.tool()
+def record_scene_review_local(
+    project_path: str, scene_index: int, decision: str, reviewer: str, rationale: str,
+) -> dict[str, Any]:
+    """Append a human visual decision bound to the current image SHA-256."""
+    project_file = Path(project_path).expanduser().resolve()
+    ledger = AssetReviewStore(project_file.parent / ".agent3" / "asset_reviews.sqlite3")
+    return ledger.record_visual_review(
+        project_path=project_file, scene_index=scene_index, decision=decision,
+        reviewer=reviewer, rationale=rationale,
+    )
+
+
+@mcp.tool()
+def record_scene_rights_local(
+    project_path: str, scene_index: int, decision: str, rights_basis: str,
+    permitted_use: str, evidence_description: str, reviewer: str,
+    attribution_required: bool = False, attribution_text: str = "",
+    restrictions: str = "", evidence_reference: str = "",
+) -> dict[str, Any]:
+    """Append a human rights attestation; this does not verify legal rights."""
+    project_file = Path(project_path).expanduser().resolve()
+    ledger = AssetReviewStore(project_file.parent / ".agent3" / "asset_reviews.sqlite3")
+    return ledger.record_rights(
+        project_path=project_file, scene_index=scene_index, decision=decision,
+        rights_basis=rights_basis, permitted_use=permitted_use,
+        evidence_description=evidence_description, reviewer=reviewer,
+        attribution_required=attribution_required, attribution_text=attribution_text,
+        restrictions=restrictions, evidence_reference=evidence_reference,
+    )
+
+
+@mcp.tool()
+def get_scene_review_status_local(project_path: str) -> dict[str, Any]:
+    """Show current per-scene visual and rights decisions, including stale records."""
+    project_file = Path(project_path).expanduser().resolve()
+    ledger = AssetReviewStore(project_file.parent / ".agent3" / "asset_reviews.sqlite3")
+    return ledger.get_status(project_file)
+
+
+@mcp.tool()
+def get_scene_review_history_local(project_path: str, scene_index: int) -> list[dict[str, Any]]:
+    """Return append-only visual and rights decision history for one scene."""
+    project_file = Path(project_path).expanduser().resolve()
+    ledger = AssetReviewStore(project_file.parent / ".agent3" / "asset_reviews.sqlite3")
+    return ledger.history(project_file, scene_index)
 
 
 @mcp.tool()

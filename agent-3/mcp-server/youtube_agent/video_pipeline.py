@@ -124,6 +124,9 @@ def validate_project(project: dict[str, Any]) -> ValidationReport:
         errors.append("burn_subtitles requires a subtitles SRT file")
     if not isinstance(project.get("rights_confirmed", False), bool):
         errors.append("rights_confirmed must be a boolean")
+    intended_use = project.get("intended_use")
+    if intended_use is not None and (not isinstance(intended_use, str) or intended_use not in {"monetized_youtube", "noncommercial_youtube", "personal_only", "unknown"}):
+        errors.append("intended_use must be monetized_youtube, noncommercial_youtube, personal_only or unknown")
     claim_review = project.get("claim_review")
     if claim_review is not None:
         if not isinstance(claim_review, dict):
@@ -151,6 +154,7 @@ def assess_approval_readiness(
     project: dict[str, Any],
     quality_report: dict[str, Any],
     claim_review_status: dict[str, Any] | None = None,
+    asset_review_status: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Fail closed unless rights, captions, claim review and automated media QA pass."""
     blockers: list[str] = []
@@ -163,10 +167,16 @@ def assess_approval_readiness(
             blockers.extend(claim_review_status["blockers"])
         else:
             blockers.append("Factual claims have not passed the claim-ledger review gate")
+    if asset_review_status is None or not asset_review_status.get("ready", False):
+        if asset_review_status and asset_review_status.get("blockers"):
+            blockers.extend(asset_review_status["blockers"])
+        else:
+            blockers.append("Per-scene visual review and rights ledger has not passed")
     if not quality_report.get("passed", False):
         blockers.append("Automated video quality checks did not pass")
     return {"ready": not blockers, "blockers": blockers,
             "claim_review": claim_review_status,
+            "asset_review": asset_review_status,
             "note": "Readiness is advisory and does not publish or approve a video automatically."}
 
 
@@ -270,7 +280,12 @@ def render_project(
     claim_review_status = assess_project_claim_readiness(
         project.get("claim_review"), claim_store
     )
-    readiness = assess_approval_readiness(project, quality, claim_review_status)
+    from youtube_agent.asset_reviews import AssetReviewStore
+    asset_ledger = AssetReviewStore(project_file.parent / ".agent3" / "asset_reviews.sqlite3")
+    asset_review_status = asset_ledger.get_status(project_file)
+    readiness = assess_approval_readiness(
+        project, quality, claim_review_status, asset_review_status
+    )
     return {"output": str(output), "title": project["title"], "scene_count": len(clips),
             "aspect_ratio": project.get("aspect_ratio", "16:9"),
             "rights_confirmed": bool(project.get("rights_confirmed", False)),

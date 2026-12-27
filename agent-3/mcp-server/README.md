@@ -70,6 +70,10 @@ The MCP server uses ./data/agent3.sqlite3 by default. Override with YOUTUBE_AGEN
 
 - inspect_scene_assets_local - inspect scene-image integrity, dimensions, decoding, aspect ratio and generated provenance before rendering.
 - create_scene_review_sheet_local - create a responsive local HTML contact sheet with thumbnails, prompts and rights notes for human review.
+- record_scene_review_local - append a human visual decision tied to the current asset SHA-256.
+- record_scene_rights_local - append a separate rights attestation, evidence note, permitted-use scope and attribution details.
+- get_scene_review_status_local - show per-scene review/rights status and detect stale decisions after image changes.
+- get_scene_review_history_local - retrieve the append-only decision history for a scene.
 
 - `agent3_status` — implemented capabilities, limitations and local provider status.
 - `local_ai_status` — inspect Ollama, offline TTS, FFmpeg and FFprobe.
@@ -133,3 +137,8 @@ Comfy Desktop may show its separate Comfy Agent panel. Comfy Agent chat requests
 generate_scene_images_local(project_path, scene_indices=None, ...) generates selected scenes or all manifest scenes sequentially on the local ComfyUI instance. One run is limited to 30 scenes, processes one image at a time, skips existing image files by default, rejects duplicate output paths, and stops on the first failure. Completed scene records are committed one at a time, so a failure response reports completed/skipped scenes and the failing scene for a safe retry. Re-running with the default skip_existing=true does not regenerate files that already exist. Set skip_existing=false only when intentionally replacing existing assets.
 
 The tool returns progress, generated asset metadata and explicit incremental_cost=0 / hosted_fallback=false. A successful batch is not an editorial approval: every generated asset is still marked for human review and project rights confirmation is reset to false. Generation is deliberately sequential to keep VRAM use bounded on an 8 GB GPU. No batch is started automatically; the operator invokes the MCP tool for the selected project.
+
+
+## Per-asset review and rights gate
+
+The project stores a portable SQLite decision ledger in .agent3/asset_reviews.sqlite3. Visual approval and rights attestation are separate records, each bound to the image SHA-256. A changed image invalidates both decisions until reviewed again. Set intended_use in the manifest to monetized_youtube or noncommercial_youtube, then record a matching cleared rights attestation. The renderer may create a draft, but its approval-readiness report requires current visual approval and compatible rights clearance for every scene. Reviewer labels are operator-supplied and not authenticated; the ledger does not interpret licences or verify legal rights. Preserve the .agent3 directory when moving or backing up the project.

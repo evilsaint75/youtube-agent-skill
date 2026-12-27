@@ -42,13 +42,14 @@ def test_approval_readiness_fails_closed_without_rights_captions_or_qa():
     from youtube_agent.video_pipeline import assess_approval_readiness
     result = assess_approval_readiness({"rights_confirmed": False}, {"passed": False})
     assert result["ready"] is False
-    assert len(result["blockers"]) == 4
+    assert len(result["blockers"]) == 5
 
 def test_approval_readiness_passes_only_with_all_gates():
     from youtube_agent.video_pipeline import assess_approval_readiness
     result = assess_approval_readiness(
         {"rights_confirmed": True, "subtitles": "captions.srt"}, {"passed": True},
-        {"ready": True, "blockers": [], "reviewed_claim_count": 0})
+        {"ready": True, "blockers": [], "reviewed_claim_count": 0},
+        {"ready": True, "blockers": [], "scenes": []})
     assert result["ready"] is True
     assert result["blockers"] == []
 

@@ -110,3 +110,14 @@ The same technical checks run as part of validate_video_project and therefore bl
 create_scene_review_sheet_local(project_path, output_path="scene-review.html") writes a responsive, self-contained HTML review page inside the project directory. It displays local image thumbnails in a grid, with scene numbers, durations/timing, visual prompts, source/rights notes and asset status. Click a thumbnail to open the original local image. Missing or unsafe image paths are shown as placeholders rather than followed. The sheet uses no external scripts, fonts, images, analytics or hosted service and does not change the manifest or image files.
 
 Open the generated HTML file in a browser on the PC. The sheet is a human review aid, not an approval mechanism: it does not save reviewer decisions, establish legal rights or mark any asset as approved. Inspect the image against the narration and check its model licence and source/permission evidence separately.
+
+
+## Per-asset human review and rights ledger (v1.0)
+
+The project-local SQLite ledger at .agent3/asset_reviews.sqlite3 records two separate decisions for each scene image. record_scene_review_local appends a visual decision (approved, rejected or needs_changes) with a reviewer-supplied label and rationale. record_scene_rights_local separately appends a rights attestation (cleared, restricted or uncleared), a rights basis, intended permitted use, evidence description, reviewer, optional evidence reference, attribution requirement/text and restrictions. get_scene_review_status_local reports the current state; get_scene_review_history_local returns the append-only history.
+
+The manifest must set intended_use to monetized_youtube or noncommercial_youtube for a cleared rights record to satisfy the per-asset gate. The rights record's permitted use must match that manifest value. personal_only and unknown are intentionally not accepted for YouTube approval readiness. Visual approval never implies rights clearance, and rights clearance never implies visual approval.
+
+Every record is bound to the image's SHA-256 at the time of review. Replacing or editing the image makes the previous decision stale and blocks readiness until the current bytes are reviewed again. The ledger is portable with the project folder; preserve .agent3 when moving or backing up a project. Reviewer labels are operator-supplied, not authenticated identities.
+
+This ledger captures human attestations and evidence notes only. It does not fetch evidence, interpret licences, authenticate permissions, or determine legal rights. Read the actual model licence and any third-party terms yourself. The renderer can still create a draft MP4, but approval readiness now fails closed unless each scene has a current visual approval and a matching cleared rights record, in addition to the existing project-wide rights flag, claim review, captions and technical QA. Nothing is uploaded or published.
