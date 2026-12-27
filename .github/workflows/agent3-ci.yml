@@ -2,13 +2,7 @@ name: YouTube Agent 3.0 CI
 
 on:
   push:
-    paths:
-      - "agent-3/**"
-      - ".github/workflows/agent3-ci.yml"
   pull_request:
-    paths:
-      - "agent-3/**"
-      - ".github/workflows/agent3-ci.yml"
   workflow_dispatch:
 
 permissions:

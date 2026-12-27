@@ -1,5 +1,9 @@
 # YouTube Agent 3.0
 
+[![Agent 3.0 CI](https://github.com/evilsaint75/youtube-agent-skill/actions/workflows/agent3-ci.yml/badge.svg)](https://github.com/evilsaint75/youtube-agent-skill/actions/workflows/agent3-ci.yml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 **An open-source, local-first YouTube production workflow for individual creators and small teams.**
 
 YouTube Agent 3.0 explores how an AI-assisted creator workflow can run on local hardware, keep evidence and approvals visible, and avoid mandatory paid APIs or cloud-generation credits.
@@ -117,6 +121,7 @@ The repository also retains the original Claude-oriented YouTube skills under [s
 - [Roadmap](agent-3/ROADMAP.md)
 - [Free GitHub-only launch and outreach pack](docs/OUTREACH.md)
 - [Demo video notes](docs/demo-video/README.md)
+- [Release candidate notes](docs/RELEASE_NOTES_v1.0.0-rc.1.md)
 
 ## Licence and independence
 
