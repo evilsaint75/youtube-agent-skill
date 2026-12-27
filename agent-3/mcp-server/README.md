@@ -56,7 +56,7 @@ The MCP server uses ./data/agent3.sqlite3 by default. Override with YOUTUBE_AGEN
 
 - `agent3_status` — implemented capabilities, limitations and local provider status.
 - `local_ai_status` — inspect Ollama, offline TTS, FFmpeg and FFprobe.
-- `draft_video_script` — draft a script with a local Ollama model; factual claims still require source verification.
+- `draft_video_script` — draft with local Ollama; accepts operator source notes and flags unsupported factual claims for verification.
 - `synthesize_narration` — create a WAV file with macOS Speech or eSpeak NG.
 - `create_work_item` — persist a work item; no external action is run.
 - `get_work_item` — retrieve a work item.
