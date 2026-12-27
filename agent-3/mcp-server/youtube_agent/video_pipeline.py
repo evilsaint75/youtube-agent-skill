@@ -295,7 +295,7 @@ def render_project(
         else:
             concat_file = work / "concat.txt"
             concat_file.write_text(
-                "".join("file '" + p.as_posix() + "'\\n" for p in clips), encoding="utf-8"
+                "".join("file '" + p.as_posix() + "'\n" for p in clips), encoding="utf-8"
             )
             result = subprocess.run(
                 [ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_file),
