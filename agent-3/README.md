@@ -1,16 +1,23 @@
 # YouTube Agent 3.0
 
-An open-source, human-supervised operating system for planning, researching, producing, publishing and improving YouTube channels.
+An open-source, provider-neutral YouTube operations agent for individual creators, teams and agencies.
 
-**Audience:** personal use first, then the wider creator community.  
-**License:** MIT (the repository's existing license).  
-**Status:** architecture and scaffold — integrations and unattended execution are not yet implemented.
+**Audience:** both individual creators and professional teams.  
+**Distribution:** open source, self-hostable, provider-neutral.  
+**License:** MIT, subject to the repository's existing license and attribution obligations.  
+**Status:** architecture plus an executable local MCP foundation; not production-ready.
 
-## What 3.0 is
+## Product principles
 
-YouTube Agent 3.0 is a modular agent that coordinates specialist capabilities through explicit tool adapters. It is designed to work with multiple channels and production providers rather than being tied to one vendor.
+1. **Creator-owned:** channel data, credentials and decisions stay under the operator's control.
+2. **Autonomous preparation:** research, drafts, analysis and planning can be automated.
+3. **Gated execution:** public publishing and paid actions require exact permissions and approval.
+4. **Provider-neutral:** swap research, LLM, voice, image, video and hosting providers.
+5. **Evidence-led:** source provenance and claim-level checks are part of the editorial workflow.
+6. **Reliable:** persistent state, idempotency, retries, reconciliation and audit logs.
+7. **Open distribution:** local/self-hosted operation remains a first-class deployment path.
 
-### Core modules
+## Capability map
 
 1. **Research intelligence** — niche discovery, competitor monitoring, topic and outlier analysis, source collection.
 2. **Editorial strategy** — audience definition, idea scoring, series planning and content calendars.
@@ -19,38 +26,34 @@ YouTube Agent 3.0 is a modular agent that coordinates specialist capabilities th
 5. **Growth analytics** — impressions, click-through rate, retention, watch time, subscribers and experiment tracking.
 6. **Autonomy supervisor** — task planning, budgets, approvals, retries, audit logs and human escalation.
 
-## Safety model
-
-- Routine research, drafting, analysis and planning can run automatically.
-- Spending money, enabling paid services, granting account access and public publishing require explicit user-granted permissions and configurable approval gates.
-- Destructive actions, account security changes and channel deletion always require human approval.
-- Never fabricate sources, analytics, quotations, dates or production status.
-- Keep secrets in a secret manager or environment variables; never commit credentials.
-- Every external action must be logged with its inputs, result and actor.
-- Respect YouTube policies, copyright, privacy, disclosure and applicable law.
-
 ## Repository layout
 
 - `ARCHITECTURE.md` — system boundaries and component design.
 - `AGENT_SPEC.md` — behaviour, planning loop and permissions.
 - `AUTONOMY_POLICY.md` — approval matrix and safety rules.
+- `RESEARCH_NOTES.md` — GitHub engineering research and adopted patterns.
+- `DECISIONS.md` — architecture decision records.
 - `ROADMAP.md` — staged implementation plan.
-- `mcp-server/` — initial MCP server scaffold.
+- `mcp-server/` — Python MCP server, local job store, policy module and tests.
 
-The existing Claude skills in `skills/yt-*` remain intact. Agent 3.0 is an additive, provider-neutral architecture; it does not replace or silently change those skills.
+The existing Claude skills in `skills/yt-*` remain intact. Agent 3.0 is an additive architecture.
 
 ## Current implementation status
 
 | Capability | Status |
 |---|---|
-| Architecture and agent specification | Drafted |
-| MCP server scaffold | Initial skeleton |
+| Architecture, agent spec and autonomy policy | Drafted |
+| Research notes and architecture decisions | Added |
+| MCP server with status and work-item tools | Implemented (local scaffold) |
+| SQLite job persistence and idempotency | Implemented (local only) |
+| Guarded job transitions and policy classification | Implemented and unit-tested |
+| GitHub Actions CI workflow | Added; first hosted run not yet verified |
 | Research provider adapters | Not implemented |
 | YouTube OAuth / Data API | Not implemented |
 | YouTube Analytics adapter | Not implemented |
-| Video production adapters | Not implemented |
-| Persistent job queue and scheduler | Not implemented |
-| Approval UI and audit store | Not implemented |
+| Media generation and FFmpeg production | Not implemented |
+| Production approval UI, durable scheduler and workers | Not implemented |
+| PostgreSQL, migrations and multi-tenant security | Not implemented |
 | End-to-end tests | Not implemented |
 
 ## Local development
@@ -60,29 +63,29 @@ The MCP scaffold requires Python 3.11+.
 ```bash
 cd agent-3/mcp-server
 python -m venv .venv
-source .venv/bin/activate  # Windows PowerShell: .venv\\Scripts\\Activate.ps1
-pip install -e .
+source .venv/bin/activate
+pip install -e ".[dev]"
+pytest -q
 python server.py
 ```
 
-This first scaffold only exposes an informational capability tool. It does not connect to YouTube, upload videos, schedule jobs, spend money or perform external actions.
+The server only persists work items locally; it does not connect to YouTube or execute external actions.
 
 ## Integration strategy
 
-Implement providers behind small interfaces, then register them as MCP tools. Initial targets:
-
+Build adapters behind stable interfaces:
 - YouTube Data API v3 and YouTube Analytics API (OAuth 2.0).
 - Research/search providers.
 - Script, image, voice and video generation providers.
-- Durable storage and job queue.
+- Durable workflow engine, database and object storage.
 - Notifications and approval interface.
 
-Provider credentials and OAuth client secrets must be supplied by each operator. No shared credentials are included.
+Credentials and OAuth client secrets must be supplied by each operator. Never commit credentials.
 
 ## Contributing
 
-See [ROADMAP.md](ROADMAP.md) and open an issue before adding a provider or autonomous action. All new actions need tests, documented permissions, cost behaviour and failure handling.
+See [ROADMAP.md](ROADMAP.md), [RESEARCH_NOTES.md](RESEARCH_NOTES.md) and [DECISIONS.md](DECISIONS.md). New external actions need tests, documented permissions, cost behaviour, idempotency and failure handling.
 
 ## Disclaimer
 
-This is independent open-source software and is not affiliated with or endorsed by YouTube or Google. Integration availability and API permissions depend on the operator's accounts and provider terms.
+Independent software, not affiliated with or endorsed by YouTube or Google. API access and capabilities depend on operator accounts and provider terms.
