@@ -1,24 +1,21 @@
 # Agent 3.0 MCP Server
 
-This is the first executable foundation for YouTube Agent 3.0.
+Local MCP foundation for YouTube Agent 3.0, including a first working faceless-video assembly slice.
 
 ## Current capabilities
 
-- MCP server bootstrap.
-- Local SQLite persistence for work items.
-- Idempotent work-item creation.
-- Guarded job-state transitions.
-- Fail-closed classification of action types.
-- Tests and GitHub Actions CI.
+- Local SQLite work-item persistence, idempotency and guarded state transitions.
+- Fail-closed policy classification for unknown, paid, public and sensitive actions.
+- Faceless-video JSON manifest validation.
+- Local FFmpeg assembly of still-image scenes with optional per-scene narration.
+- Unit tests and GitHub Actions CI workflow.
 
-The server can record a plan but **does not execute it**. It does not connect to YouTube, create media, upload, schedule, publish, spend money or run background jobs. Public, paid and sensitive work items are stored as blocked.
+This is not yet a complete autonomous creator. It does not generate images or video, synthesize narration, research topics, write/fact-check scripts, create captions, connect to YouTube, upload, schedule, publish, or run background workers.
 
-## Requirements
+## Requirements and setup
 
 - Python 3.11+
-- Virtual environment
-
-## Run locally
+- FFmpeg installed and available on PATH for rendering
 
 ```bash
 python -m venv .venv
@@ -27,21 +24,21 @@ pip install -e ".[dev]"
 python server.py
 ```
 
-Windows PowerShell:
+The MCP server uses ./data/agent3.sqlite3 by default. Override with YOUTUBE_AGENT_DB. SQLite is local development storage only.
 
-```powershell
-.venv\\Scripts\\Activate.ps1
-```
+## MCP tools
 
-The MCP server uses `./data/agent3.sqlite3` by default. Override with `YOUTUBE_AGENT_DB`. The database is local development storage; do not use it as a shared production database.
+- agent3_status — implemented capabilities and limitations.
+- create_work_item — persist a work item; no external action is run.
+- get_work_item — retrieve a work item.
+- validate_video_project — validate a local JSON video manifest and asset paths.
+- render_faceless_video — assemble a local MP4 using FFmpeg; never uploads or publishes.
 
-## Tools
+## Faceless-video manifest
 
-- `agent3_status` — capability status and limitations.
-- `create_work_item` — persist a JSON work item; no external action is run.
-- `get_work_item` — retrieve a work item by ID.
+See examples/faceless-video-project.json and ../../VIDEO_PRODUCTION.md. A manifest defines a title, aspect ratio, rights-confirmation attestation and ordered scenes. Each scene has an image, duration, optional audio narration and a source note. Asset paths must remain within the manifest directory.
 
-Example work-item kinds include `research`, `analytics_read`, `draft_script`, `draft_metadata`, `draft_thumbnail`, `generate_media`, `upload_private`, `schedule_publication`, `publish_public` and `post_comment`. Unknown kinds are rejected. Paid/public/sensitive kinds are blocked.
+Supported aspect ratios: 16:9, 9:16 and 1:1. Use 16:9 for standard videos and 9:16 for Shorts. The renderer outputs a local MP4. It does not generate the assets; operators must supply original or rights-cleared media. A rights flag is only an operator attestation.
 
 ## Tests
 
@@ -51,4 +48,4 @@ pytest -q
 
 ## Next
 
-Implement a durable worker and approval service, then PostgreSQL/migrations, OAuth and read-only YouTube integrations. Only after reconciliation and end-to-end tests should upload/publishing tools be exposed.
+Add provider contracts for research, script/claim review, TTS and generative visuals; then captions and audiovisual QA. YouTube OAuth, private upload, approval records and publishing reconciliation remain separate later milestones.
