@@ -14,6 +14,8 @@ Faceless video creation is a first-class Agent 3.0 workflow: research, script, e
 8. Attach the generated SRT as a sidecar or set `burn_subtitles: true` in the project manifest to burn captions into the MP4.
 9. Run `align_scene_plan_to_narration` with the scene plan and Whisper SRT to replace estimated scene timings with approximate audio-derived timings. Review the cuts against the actual narration.
 10. Review the automatic media QA and approval-readiness blockers. Rights must be explicitly confirmed, an SRT must be attached, and QA must pass before the report says the video is ready.
+11. Create editable chapter timestamps with `generate_video_chapters_local` using the final SRT; review titles and confirm YouTube's chapter rules before adding them to the description.
+12. Create a 1280x720 thumbnail frame draft with `create_video_thumbnail_local`; choose a representative timestamp, then add any required typography/graphics in an editor. This tool only extracts a frame.
 
 All local generation happens on the operator's own machine. No hosted AI endpoint, paid API, subscription, trial, credit or paid fallback is used.
 
