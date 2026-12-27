@@ -5,15 +5,15 @@
 - [x] Define modular architecture and video lifecycle.
 - [x] Define autonomy tiers and approval policy.
 - [x] Add initial MCP server scaffold.
-- [ ] Add automated linting and test workflow.
+- [x] Add unit tests and GitHub Actions test workflow (first hosted run still to verify).
 
 ## Phase 1 — Reliable core
-- [ ] Persistent channel/project/job models.
+- [x] Initial job model and local SQLite persistence (single-machine development only).
 - [ ] SQLite local development store; PostgreSQL production store.
 - [ ] Durable queue, idempotency and retry policy.
-- [ ] Audit log and approval records.
+- [ ] Durable audit log and exact-scope approval records (policy classification exists; approval service remains pending).
 - [ ] CLI for local setup and diagnostics.
-- [ ] Unit and integration test harness.
+- [x] Initial unit test harness for policy and job-state transitions.
 
 ## Phase 2 — YouTube integration
 - [ ] OAuth 2.0 connection flow with least-privilege scopes.
