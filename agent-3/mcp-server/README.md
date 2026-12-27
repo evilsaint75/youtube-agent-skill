@@ -7,7 +7,7 @@ Local-first MCP foundation for YouTube Agent 3.0.
 - Local SQLite work-item persistence, idempotency and guarded state transitions.
 - Fail-closed zero-cost policy: paid generation is denied and unknown actions fail closed.
 - Local Ollama text generation through the fixed loopback address (127.0.0.1 only).
-- Offline narration using macOS built-in Speech (Daniel, UK English) or eSpeak NG fallback.
+- Offline narration using macOS built-in Speech, Windows System.Speech, or eSpeak NG fallback.
 - Offline speech-to-subtitles with whisper.cpp and a locally stored English model (SRT output).
 - Local video QA for streams, sustained black frames and sustained silence using FFmpeg/FFprobe.
 - Optional SRT sidecar attachment and subtitle burn-in using FFmpeg with libass.
@@ -23,31 +23,34 @@ No hosted LLM, TTS or media API is called by these local tools. There is no paid
 ## Requirements
 
 - Python 3.11+
-- FFmpeg and FFprobe for rendering and Mac speech conversion
+- FFmpeg and FFprobe for rendering and optional audio conversion
 - Ollama installed locally, with a local model already downloaded, for script drafting
-- macOS built-in `say` speech command, or eSpeak NG as an offline fallback
+- macOS built-in `say`, Windows built-in System.Speech, or eSpeak NG as an offline fallback
 - whisper.cpp and an already-downloaded Whisper model for transcription
-- ffmpeg-full (Homebrew) for subtitle burn-in; the regular FFmpeg build may not include libass
+- an FFmpeg build with libass and the subtitles filter for subtitle burn-in
 
-All software listed above is free/open source or included with macOS. Model weights and software licences remain subject to their own terms. Local model inference uses the Mac's own compute; no hosted API is used.
+The local runtimes are free to use or included with the operating system. Model weights and software licences remain subject to their own terms. Inference runs on the operator's own hardware; no hosted API is used.
 
-## Mac setup
+## Local setup
 
-The Agent 3.0 development environment uses Python 3.11+ and the Mac's existing FFmpeg and macOS Speech installations. Ollama is a free local runtime. Start it in a terminal when needed:
+The Agent 3.0 development environment uses Python 3.11+, local FFmpeg/FFprobe, and the operating system's built-in offline speech engine where available. Ollama is an optional free local runtime. On Windows, set the user environment variables OLLAMA_NO_CLOUD=1 and OLLAMA_HOST=127.0.0.1:11434 before starting the Ollama desktop application; on macOS, start it with those variables in the shell.
 
-```bash
-OLLAMA_NO_CLOUD=1 OLLAMA_HOST=127.0.0.1:11434 ollama serve
-```
-
-Check installed models:
-
-```bash
-ollama list
-```
-
-The default local script model is `qwen3.5:4b`. A model must already appear in `ollama list`; the adapter checks the local model list before every generation and rejects anything not installed. The server never downloads a model or uses cloud models.
+Check installed models with ollama list. The default local script model is qwen3.5:4b. A model must already appear in ollama list; the adapter checks the local model list before every generation and rejects anything not installed. Agent 3.0 never downloads a model or calls a cloud model.
 
 ## Python setup
+
+Windows PowerShell:
+
+```powershell
+cd agent-3/mcp-server
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+pytest -q
+python server.py
+```
+
+macOS/Linux:
 
 ```bash
 cd agent-3/mcp-server
@@ -65,10 +68,10 @@ The MCP server uses ./data/agent3.sqlite3 by default. Override with YOUTUBE_AGEN
 - `agent3_status` — implemented capabilities, limitations and local provider status.
 - `local_ai_status` — inspect Ollama, offline TTS, FFmpeg and FFprobe.
 - `draft_video_script` — draft with local Ollama; accepts operator source notes and flags unsupported factual claims for verification.
-- `synthesize_narration` — create a WAV file with macOS Speech or eSpeak NG.
+- `synthesize_narration` - create a WAV file with Windows System.Speech, macOS Speech or eSpeak NG.
 - `plan_script_scenes` — write a timed scene-plan JSON draft from an approved/reviewed script; visual assets remain operator-supplied.
 - `align_scene_plan_to_narration` — align scene boundaries approximately to actual narration using an SRT transcript from local Whisper; human review is required.
-- `transcribe_audio_local` — create SRT subtitles using local whisper.cpp; defaults to the installed `base.en` model on this Mac.
+- `transcribe_audio_local` - create SRT subtitles using local whisper.cpp; defaults to the installed `base.en` model. On Windows, the binary is read from %LOCALAPPDATA%/YouTubeAgent3/whisper/ and the model from %LOCALAPPDATA%/YouTubeAgent3/models/.
 - `inspect_video_quality` — inspect video/audio streams, sustained black frames and silence.
 - `create_work_item` — persist a work item; no external action is run.
 - `get_work_item` — retrieve a work item.
@@ -79,7 +82,7 @@ The MCP server uses ./data/agent3.sqlite3 by default. Override with YOUTUBE_AGEN
 
 - Ollama requests are hard-coded to `http://127.0.0.1:11434`; the adapter does not accept a remote host.
 - The Ollama server is started with `OLLAMA_NO_CLOUD=1`; inference is limited to models already present in the local model list.
-- macOS Speech and eSpeak NG run locally.
+- Windows System.Speech, macOS Speech and eSpeak NG run locally.
 - No provider keys, paid credits, subscriptions, trials, upgrades or hosted fallback are used.
 - Model downloads are never started automatically by Agent 3.0.
 - If Ollama is unavailable, script generation fails with a local-provider error rather than calling a cloud model.
@@ -92,4 +95,4 @@ pytest -q
 
 ## Known limitations
 
-The macOS Daniel voice is the default local narration voice; available voices depend on macOS. eSpeak NG is the portable fallback and sounds more synthetic. The local LLM can draft but does not independently research or fact-check claims. Visual assets remain operator-supplied or independently sourced with rights evidence. Automatic image/video generation, exact forced word alignment, crossfade transitions, comprehensive loudness/clipping and subtitle-timing QA, YouTube OAuth and publishing remain future work. Burn-in requires an FFmpeg build with libass (the Homebrew `ffmpeg-full` formula supplies it). The installed `base.en` speech model is English-only; choose another local Whisper model for other languages.
+The default voice is supplied by the operating system: macOS Speech (Daniel), Windows System.Speech (system default), or eSpeak NG where neither native engine is available. Voice names vary by installed speech packages. eSpeak NG is the portable fallback and sounds more synthetic. The local LLM can draft but does not independently research or fact-check claims. Visual assets remain operator-supplied or independently sourced with rights evidence. Automatic image/video generation, exact forced word alignment, crossfade transitions, comprehensive loudness/clipping and subtitle-timing QA, YouTube OAuth and publishing remain future work. Burn-in requires an FFmpeg build with libass and the subtitles filter. The installed `base.en` speech model is English-only; choose another local Whisper model for other languages.

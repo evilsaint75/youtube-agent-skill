@@ -10,7 +10,7 @@ An open-source, provider-neutral YouTube operations agent for individual creator
 
 ## Zero-cost commitment
 
-Agent 3.0 is designed to run using free/open-source software and hardware the operator already owns. Local Python, Ollama, macOS Speech, eSpeak NG, FFmpeg and FFprobe are the preferred production path. A hosted provider may only be used when the exact feature is verified free, its free quota is available, and it cannot trigger a paid trial, subscription, upgrade or charge. Unknown pricing is treated as unavailable. Exhausted quotas stop the job; they never trigger paid fallback.
+Agent 3.0 is designed to run using free/open-source software and hardware the operator already owns. Local Python, Ollama, Windows System.Speech or macOS Speech, eSpeak NG, FFmpeg and FFprobe are the preferred production path. A hosted provider may only be used when the exact feature is verified free, its free quota is available, and it cannot trigger a paid trial, subscription, upgrade or charge. Unknown pricing is treated as unavailable. Exhausted quotas stop the job; they never trigger paid fallback.
 
 See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) for the binding project rules.
 
@@ -31,13 +31,13 @@ See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) for the binding project rules.
 |---|---|
 | Zero-cost project policy and paid-generation denial | Implemented |
 | MCP server and local SQLite work items | Implemented (local scaffold) |
-| Local Ollama script drafting | Implemented; Qwen 3.5 4B model detected and local inference smoke-tested on Mac |
-| Offline narration | Implemented; macOS Speech and eSpeak NG verified on Mac |
-| Faceless-video manifest validation and FFmpeg assembly | Implemented; end-to-end MP4 smoke test passed on Mac |
+| Local Ollama script drafting | Implemented; Qwen 3.5 4B model detected and GPU inference smoke-tested on the Windows PC |
+| Offline narration | Implemented; Windows System.Speech and macOS Speech verified locally |
+| Faceless-video manifest validation and FFmpeg assembly | Implemented; end-to-end MP4 smoke test passed on Windows |
 | Local AI provider status MCP tool | Implemented |
 | Research adapters and claim-level verification | Not implemented |
-| Automatic visual generation and scene planning | Not implemented |
-| Captions and audiovisual QA | Not implemented |
+| Scene planning | Implemented; automatic visual generation not implemented |
+| Local captions, approximate scene alignment and basic audiovisual QA | Implemented; comprehensive QA and forced alignment remain future work |
 | YouTube OAuth, upload and analytics | Not implemented |
 | Durable production workers and approval UI | Not implemented |
 | Production PostgreSQL and multi-tenant security | Not implemented |
@@ -45,6 +45,19 @@ See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) for the binding project rules.
 ## Local development
 
 The MCP scaffold requires Python 3.11+.
+
+Windows PowerShell:
+
+```powershell
+cd agent-3/mcp-server
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+pytest -q
+python server.py
+```
+
+macOS/Linux:
 
 ```bash
 cd agent-3/mcp-server
@@ -55,7 +68,7 @@ pytest -q
 python server.py
 ```
 
-The local production tools use Ollama for script drafting, macOS Speech or eSpeak NG for offline narration, and FFmpeg for MP4 assembly. Ollama must be started locally and a model must already be installed; Agent 3.0 never downloads models automatically.
+The local production tools use Ollama for script drafting, Windows System.Speech or macOS Speech for offline narration (with eSpeak NG fallback), and FFmpeg for MP4 assembly. Ollama must be started locally and a model must already be installed; Agent 3.0 never downloads models automatically.
 
 ## Integration strategy
 

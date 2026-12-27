@@ -2,12 +2,37 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
-DEFAULT_WHISPER_MODEL = (Path.home() / "Library/Application Support/YouTubeAgent3/models/ggml-base.en.bin")
+
+def default_whisper_model_path() -> Path:
+    """Return the platform-specific default path for the already-downloaded Whisper model."""
+    if sys.platform == "win32":
+        local_app_data = Path(
+            os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")
+        )
+        return local_app_data / "YouTubeAgent3" / "models" / "ggml-base.en.bin"
+    return Path.home() / "Library" / "Application Support" / "YouTubeAgent3" / "models" / "ggml-base.en.bin"
+
+
+DEFAULT_WHISPER_MODEL = default_whisper_model_path()
+
+
+def find_whisper_binary() -> str | None:
+    """Find the bundled local Windows CLI first, then a CLI already on PATH."""
+    if sys.platform == "win32":
+        local_app_data = Path(
+            os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")
+        )
+        bundled = local_app_data / "YouTubeAgent3" / "whisper" / "whisper-cli.exe"
+        if bundled.is_file():
+            return str(bundled)
+    return shutil.which("whisper-cli") or shutil.which("main")
 
 def find_media_binary(name: str) -> str | None:
     """Prefer Homebrew's full FFmpeg build (includes libass subtitles filter)."""
@@ -32,7 +57,7 @@ def _run(args: list[str], *, timeout: int = 180) -> subprocess.CompletedProcess[
 def transcribe_audio(audio_path: str, output_srt_path: str, model_path: str,
                      language: str = "en") -> dict[str, Any]:
     """Transcribe with an already-installed whisper.cpp binary and local model; never download."""
-    binary = shutil.which("whisper-cli") or shutil.which("main")
+    binary = find_whisper_binary()
     if not binary:
         raise LocalMediaError("whisper.cpp is not installed; no transcription engine available locally")
     audio = Path(audio_path).expanduser().resolve()

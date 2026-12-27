@@ -22,7 +22,7 @@
 - [x] Video project manifest and local asset validation.
 - [x] FFmpeg assembly of still-image scenes with optional narration audio.
 - [x] Local Ollama script-drafting adapter (loopback only; no cloud fallback).
-- [x] Offline narration with macOS Speech and eSpeak NG fallback.
+- [x] Offline narration with macOS Speech, Windows System.Speech and eSpeak NG fallback.
 - [ ] Local image/video generation or reusable original graphic templates.
 - [x] Deterministic script-to-scene planner, word-count timing and operator-reviewed visual prompts.
 - [x] Approximate scene-boundary alignment to local Whisper SRT timestamps.

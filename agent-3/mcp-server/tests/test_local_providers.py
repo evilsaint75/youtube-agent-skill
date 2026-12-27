@@ -159,3 +159,59 @@ def test_script_draft_requires_source_notes_or_flags_facts(monkeypatch):
         source_notes="The supplied report describes cable tension and tower loads."
     )
     assert "supplied report describes cable tension" in seen["prompt"]
+
+
+def test_windows_speech_narrator_uses_builtin_powershell_speech(monkeypatch, tmp_path):
+    output = tmp_path / "windows-voice.wav"
+    seen = {}
+
+    def fake_run(args, **kwargs):
+        seen["args"] = args
+        seen["script"] = Path(args[args.index("-File") + 1]).read_text(encoding="utf-8")
+        Path(args[args.index("-OutputPath") + 1]).write_bytes(b"RIFF-local-windows-audio")
+        return SimpleNamespace(returncode=0, stderr="", stdout="")
+
+    monkeypatch.setattr(providers.subprocess, "run", fake_run)
+    result = providers.WindowsSpeechNarrator("powershell.exe").synthesize(
+        "Hello from Windows speech.", output, voice="Microsoft Hazel Desktop", speed=175
+    )
+    assert output.is_file()
+    assert result["provider"] == "windows-speech-local"
+    assert result["incremental_cost"] == 0
+    assert "Add-Type -AssemblyName System.Speech" in seen["script"]
+    assert seen["args"][0] == "powershell.exe"
+    assert seen["args"][seen["args"].index("-Voice") + 1] == "Microsoft Hazel Desktop"
+
+
+def test_windows_speech_narrator_rejects_invalid_speed(tmp_path):
+    with pytest.raises(ValueError):
+        providers.WindowsSpeechNarrator("powershell.exe").synthesize(
+            "Hello", tmp_path / "voice.wav", speed=20
+        )
+
+
+def test_local_stack_status_detects_windows_builtin_speech(monkeypatch):
+    monkeypatch.setattr(providers.sys, "platform", "win32")
+    available = {
+        "powershell.exe": "C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe",
+        "ffmpeg": "C:/tools/ffmpeg.exe",
+        "ffprobe": "C:/tools/ffprobe.exe",
+    }
+    monkeypatch.setattr(providers.shutil, "which", lambda name: available.get(name))
+    monkeypatch.setattr(providers, "_ollama_request", lambda *args, **kwargs: {})
+    status = providers.local_stack_status().to_dict()
+    assert status["tts_available"] is True
+    assert status["tts_provider"] == "windows-speech-local"
+    assert status["incremental_cost"] == 0
+
+
+def test_local_narrator_selects_windows_builtin_voice(monkeypatch):
+    monkeypatch.setattr(providers.sys, "platform", "win32")
+    monkeypatch.setattr(
+        providers.shutil, "which",
+        lambda name: "C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
+        if name in {"powershell.exe", "powershell"} else None,
+    )
+    narrator = providers.LocalNarrator()
+    assert narrator.provider_kind == "windows"
+    assert isinstance(narrator.provider, providers.WindowsSpeechNarrator)

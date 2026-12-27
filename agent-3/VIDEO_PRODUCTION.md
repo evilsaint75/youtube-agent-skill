@@ -7,7 +7,7 @@ Faceless video creation is a first-class Agent 3.0 workflow: research, script, e
 1. Prepare a topic brief and source URLs; research adapters are not yet implemented.
 2. Draft the script with a local Ollama model through the MCP tool `draft_video_script`.
 3. Review factual claims and collect evidence independently. The local model is not a research source.
-4. Create narration with macOS built-in Speech (Daniel, UK English) or the eSpeak NG fallback using `synthesize_narration`.
+4. Create narration with the platform's built-in offline speech (Windows System.Speech or macOS Speech) or the eSpeak NG fallback using `synthesize_narration`.
 5. Run `plan_script_scenes` on the reviewed script to create a timed scene manifest draft and per-scene visual prompts.
 6. Supply original or rights-cleared still images at the planned asset paths and record provenance.
 7. Validate and render with `validate_video_project` and `render_faceless_video` using FFmpeg.
@@ -15,14 +15,14 @@ Faceless video creation is a first-class Agent 3.0 workflow: research, script, e
 9. Run `align_scene_plan_to_narration` with the scene plan and Whisper SRT to replace estimated scene timings with approximate audio-derived timings. Review the cuts against the actual narration.
 10. Review the automatic media QA and approval-readiness blockers. Rights must be explicitly confirmed, an SRT must be attached, and QA must pass before the report says the video is ready.
 
-All local generation happens on the operator's Mac. No hosted AI endpoint, paid API, subscription, trial, credit or paid fallback is used.
+All local generation happens on the operator's own machine. No hosted AI endpoint, paid API, subscription, trial, credit or paid fallback is used.
 
 ## Local AI components
 
 - **Script drafting:** Ollama on `127.0.0.1:11434`, default model `qwen3.5:4b`; no automatic model downloads.
-- **Narration:** macOS Speech (Daniel, UK English) converted to 48 kHz stereo WAV by FFmpeg; eSpeak NG is the fallback.
-- **Assembly and captions:** FFmpeg/FFprobe; Homebrew `ffmpeg-full` adds libass for subtitle burn-in.
-- **Transcription:** local whisper.cpp with an already-downloaded model; the Mac currently uses English `base.en`.
+- **Narration:** Windows System.Speech or macOS Speech; output is normalised/resampled by the video pipeline where configured. eSpeak NG is the portable fallback.
+- **Assembly and captions:** FFmpeg/FFprobe; The selected FFmpeg build must include libass and the subtitles filter for burn-in.
+- **Transcription:** local whisper.cpp with an already-downloaded model; Windows and macOS use the English `base.en`.
 - **Quality gate:** checks streams, dimensions, duration, sustained black frames and silence; readiness fails closed when rights, captions or QA are missing.
 - **State:** Python 3.11+ and local SQLite.
 
@@ -38,7 +38,7 @@ A rights warning is surfaced unless `rights_confirmed` is the boolean `true`; th
 
 ## Still to build
 
-- Caption-to-scene alignment and manual scene-boundary editing.
+- Forced word-level alignment and manual scene-boundary editing.
 - Free local visual generation or templated original graphics.
 - Thumbnail generation and metadata packaging.
 - Approval records and private YouTube upload adapter (subject to free API quotas and explicit approval).
@@ -52,7 +52,7 @@ The MCP tool `plan_script_scenes` writes a JSON draft from a reviewed script. It
 
 ## Narration-aware scene timing
 
-The MCP tool `align_scene_plan_to_narration` accepts a scene-plan JSON file and an SRT produced from the actual narration audio. It maps cumulative script word progress to SRT cue timestamps and writes a new aligned plan. This is deterministic proportional alignment, not forced alignment: it does not compare phonemes or guarantee exact word-to-audio boundaries, and recognition errors or script changes can shift cuts. Review scene boundaries against the audio before rendering. The local end-to-end test used macOS Speech and the already-installed whisper.cpp model; no hosted service or paid credit was used.
+The MCP tool `align_scene_plan_to_narration` accepts a scene-plan JSON file and an SRT produced from the actual narration audio. It maps cumulative script word progress to SRT cue timestamps and writes a new aligned plan. This is deterministic proportional alignment, not forced alignment: it does not compare phonemes or guarantee exact word-to-audio boundaries, and recognition errors or script changes can shift cuts. Review scene boundaries against the audio before rendering. The local end-to-end tests now cover Windows System.Speech, whisper.cpp transcription, scene alignment, FFmpeg rendering and subtitle burn-in; no hosted service or paid credit was used.
 
 
 ## Continuous narration and audio normalisation

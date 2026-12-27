@@ -41,7 +41,7 @@ def agent3_status() -> dict[str, Any]:
             "idempotent work-item creation and guarded state transitions",
             "fail-closed zero-cost action policy",
             "local Ollama script drafting over loopback only",
-            "offline macOS Speech or eSpeak NG narration",
+            "offline macOS Speech, Windows Speech or eSpeak NG narration",
             "faceless-video manifest validation",
             "deterministic script-to-scene timing and visual prompt planning",
             "approximate scene-boundary alignment to local Whisper SRT narration timestamps",
@@ -117,7 +117,7 @@ def align_scene_plan_to_narration(scene_plan_path: str, transcript_srt_path: str
 @mcp.tool()
 def synthesize_narration(text: str, output_path: str,
                          voice: str = "auto", speed: int = 175) -> dict[str, Any]:
-    """Create a WAV file using macOS built-in Speech or offline eSpeak NG."""
+    """Create a WAV file using platform built-in speech or offline eSpeak NG."""
     return LocalNarrator().synthesize(
         text, output_path, voice=voice, speed=speed,
     )
