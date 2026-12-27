@@ -136,7 +136,8 @@ def test_crossfade_filter_chains_video_and_audio_with_correct_offsets():
     assert "xfade=transition=fade:duration=0.500:offset=4.500" in graph
     assert "xfade=transition=fade:duration=0.500:offset=10.000" in graph
     assert graph.count("acrossfade=d=0.500") == 2
-    assert graph.endswith("[a2]anull[aout]")
+    assert "[v2]tpad=stop_mode=clone:stop_duration=1.000[vout]" in graph
+    assert graph.endswith("[a2]apad=pad_dur=1.000[aout]")
 
 
 def test_crossfade_filter_rejects_single_scene_or_zero_duration():
