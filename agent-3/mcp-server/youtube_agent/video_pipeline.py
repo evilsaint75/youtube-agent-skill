@@ -6,6 +6,7 @@ It does not generate media, download assets, or publish to YouTube.
 from __future__ import annotations
 
 import json
+import math
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -68,7 +69,8 @@ def validate_project(project: dict[str, Any]) -> ValidationReport:
         scenes = []
     transition_seconds = project.get("transition_seconds", 0)
     if (not isinstance(transition_seconds, (int, float))
-            or isinstance(transition_seconds, bool) or transition_seconds < 0):
+            or isinstance(transition_seconds, bool) or not math.isfinite(transition_seconds)
+            or transition_seconds < 0):
         errors.append("transition_seconds must be a number greater than or equal to zero")
     elif transition_seconds > 0:
         if not isinstance(scenes, list) or len(scenes) < 2:
@@ -226,8 +228,11 @@ def _build_crossfade_filter(scene_durations: list[float], transition_seconds: fl
             f"c1=tri:c2=tri{next_audio}"
         )
         video_label, audio_label = next_video, next_audio
-    graph.append(f"{video_label}null[vout]")
-    graph.append(f"{audio_label}anull[aout]")
+    pad_duration = transition_seconds * (len(scene_durations) - 1)
+    graph.append(
+        f"{video_label}tpad=stop_mode=clone:stop_duration={pad_duration:.3f}[vout]"
+    )
+    graph.append(f"{audio_label}apad=pad_dur={pad_duration:.3f}[aout]")
     return ";".join(graph)
 
 
@@ -305,7 +310,7 @@ def render_project(
                 raise VideoProjectError(f"FFmpeg concat failed: {result.stderr[-1200:]}")
         narration_audio = project.get("narration_audio")
         if narration_audio:
-            total_duration = sum(float(scene["duration_seconds"]) for scene in project["scenes"]) - transition_seconds * max(0, len(project["scenes"]) - 1)
+            total_duration = sum(float(scene["duration_seconds"]) for scene in project["scenes"])
             muxed = output.with_name(f".{output.stem}.narrated{output.suffix}")
             audio_filter = "loudnorm=I=-16:TP=-1.5:LRA=11" if project.get(
                 "audio_normalization", "loudnorm"
