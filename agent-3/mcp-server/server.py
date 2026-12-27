@@ -30,6 +30,9 @@ from youtube_agent.local_providers import (
     local_stack_status,
 )
 from youtube_agent.publishing_assets import create_thumbnail, generate_chapters
+from youtube_agent.production_profiles import (
+    list_channel_style_profiles, load_channel_style_profile, save_channel_style_profile,
+)
 from youtube_agent.policy import action_tier
 from youtube_agent.scene_alignment import write_aligned_scene_plan
 from youtube_agent.scene_asset_qa import inspect_scene_assets
@@ -58,6 +61,7 @@ def agent3_status() -> dict[str, Any]:
             "offline macOS Speech, Windows Speech or eSpeak NG narration",
             "faceless-video manifest validation",
             "deterministic script-to-scene timing and visual prompt planning",
+            "long-form, Shorts and square format presets with reusable local channel visual styles",
             "approximate scene-boundary alignment to local Whisper SRT narration timestamps",
             "local FFmpeg assembly of still-image scenes with optional narration",
             "local whisper.cpp SRT transcription adapter (installed base.en model)",
@@ -255,15 +259,40 @@ def draft_video_script(topic: str, audience: str, target_minutes: int = 5,
 @mcp.tool()
 def plan_script_scenes(script: str, output_path: str, title: str = "Untitled video",
                       aspect_ratio: str = "16:9", target_scene_seconds: int = 8,
-                      words_per_minute: int = 150) -> dict[str, Any]:
+                      words_per_minute: int = 150, format_preset: str = "custom",
+                      channel_style_profile_path: str = "") -> dict[str, Any]:
     """Create a deterministic timed scene plan and visual prompts from a reviewed script.
 
     This writes a manifest draft only. It does not generate/download images,
     verify facts or rights, render, upload, or publish.
     """
+    style = load_channel_style_profile(channel_style_profile_path) if channel_style_profile_path else None
+    if style:
+        style.pop("name", None)
     return write_scene_plan(script, output_path, title=title, aspect_ratio=aspect_ratio,
                             target_scene_seconds=target_scene_seconds,
-                            words_per_minute=words_per_minute)
+                            words_per_minute=words_per_minute, format_preset=format_preset,
+                            channel_style=style)
+
+
+@mcp.tool()
+def save_channel_style_profile_local(
+    project_path: str, profile_name: str, profile_json: str,
+) -> dict[str, Any]:
+    """Save a reusable local visual identity profile inside the project's .agent3 folder."""
+    try:
+        profile = json.loads(profile_json)
+    except json.JSONDecodeError as exc:
+        raise ValueError("profile_json must be valid JSON") from exc
+    if not isinstance(profile, dict):
+        raise TypeError("profile_json must decode to a JSON object")
+    return save_channel_style_profile(project_path, profile_name, profile)
+
+
+@mcp.tool()
+def list_channel_style_profiles_local(project_path: str) -> list[dict[str, str]]:
+    """List reusable visual style profiles saved in the project's .agent3 folder."""
+    return list_channel_style_profiles(project_path)
 
 
 @mcp.tool()

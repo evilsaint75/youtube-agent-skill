@@ -15,6 +15,7 @@ Local-first MCP foundation for YouTube Agent 3.0.
 - Local 1280x720 JPEG thumbnail frame extraction from rendered video; this creates a frame draft, not designed artwork.
 - Fail-closed approval-readiness report requiring confirmed rights, attached subtitles, supported claim-ledger reviews (or explicit no-factual-claims attestation) and passing media QA; never publishes.
 - Deterministic script-to-scene planning: timed narration beats, visual prompts and asset placeholders.
+- Long-form (16:9), Shorts (9:16) and square (1:1) scene-planning presets, plus reusable local channel visual-style profiles stored under `.agent3/channel_styles/`.
 - Approximate scene timing alignment to real narration using timestamps from a local Whisper SRT.
 - Faceless-video JSON manifest validation.
 - Local ComfyUI still-image generation through loopback-only API; writes PNG assets, updates the manifest and records prompt/model/seed/hash provenance.
@@ -81,7 +82,9 @@ The MCP server uses ./data/agent3.sqlite3 by default. Override with YOUTUBE_AGEN
 - `local_ai_status` — inspect Ollama, offline TTS, FFmpeg and FFprobe.
 - `draft_video_script` — draft with local Ollama; accepts operator source notes and flags unsupported factual claims for verification.
 - `synthesize_narration` - create a WAV file with Windows System.Speech, macOS Speech or eSpeak NG.
-- `plan_script_scenes` — write a timed scene-plan JSON draft from an approved/reviewed script; visual assets remain operator-supplied.
+- `plan_script_scenes` — write a timed scene-plan JSON draft; set `format_preset` to `long_form`, `shorts` or `square`, or use `custom` with explicit timing options. Optionally pass a saved `channel_style_profile_path` to apply the same visual identity to every scene prompt.
+- `save_channel_style_profile_local` — save a reusable visual identity JSON profile in the project's `.agent3/channel_styles/` folder.
+- `list_channel_style_profiles_local` — list the profiles saved for a project.
 - `align_scene_plan_to_narration` — align scene boundaries approximately to actual narration using an SRT transcript from local Whisper; human review is required.
 - `transcribe_audio_local` - create SRT subtitles using local whisper.cpp; defaults to the installed `base.en` model. On Windows, the binary is read from %LOCALAPPDATA%/YouTubeAgent3/whisper/ and the model from %LOCALAPPDATA%/YouTubeAgent3/models/.
 - `inspect_video_quality` — inspect video/audio streams, sustained black frames and silence.
