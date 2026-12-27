@@ -1,6 +1,6 @@
 # YouTube Agent
 
-Open-source tools for building a creator-owned YouTube workflow — from research and planning through production checks. The repository contains the original Claude-oriented YouTube skills and a newer, local-first **YouTube Agent 3.0** prototype.
+Open-source tools for building a creator-owned YouTube workflow â€” from research and planning through production checks. The repository contains the original Claude-oriented YouTube skills and a newer, local-first **YouTube Agent 3.0** prototype.
 
 **Project:** [evilsaint75/youtube-agent-skill](https://github.com/evilsaint75/youtube-agent-skill)  
 **Agent 3.0 status:** active prototype; not production-ready  
@@ -9,7 +9,7 @@ Open-source tools for building a creator-owned YouTube workflow — from researc
 
 ## What is in this repository?
 
-### YouTube Agent 3.0 — local-first production prototype
+### YouTube Agent 3.0 â€” local-first production prototype
 
 Agent 3.0 is designed for individual creators as well as teams and agencies who want a transparent, self-hostable workflow.
 
@@ -27,6 +27,12 @@ Implemented capabilities include:
 - Fail-closed approval-readiness checks and an explicit zero-incremental-spend policy.
 
 **Important limitations:** YouTube OAuth, upload and analytics are not implemented. Automated source retrieval and independent fact verification are not implemented. The asset and rights records capture human attestations; they do not establish legal clearance. The current SQLite/MCP implementation is a prototype, not a multi-user production service.
+
+#### Local generation preview
+
+![Example scene image generated locally through ComfyUI](docs/assets/agent3-local-scene-demo.png)
+
+A real one-scene local-generation smoke-test asset. It is shown as a technical preview only: human review is required and rights are not confirmed. See [demo asset notes](agent-3/DEMO_ASSETS.md) for provenance and limitations.
 
 Start here: [Agent 3.0 overview](agent-3/README.md).
 
