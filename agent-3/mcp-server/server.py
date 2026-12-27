@@ -64,11 +64,11 @@ def local_ai_status() -> dict[str, Any]:
 
 @mcp.tool()
 def draft_video_script(topic: str, audience: str, target_minutes: int = 5,
-                       style: str = "documentary",
+                       style: str = "documentary", source_notes: str = "",
                        model: str = DEFAULT_LOCAL_MODEL) -> dict[str, Any]:
-    """Draft a script with a local Ollama model; no hosted LLM fallback."""
+    """Draft a script with local Ollama; source notes and factual claims need review."""
     text = OllamaLocalTextProvider(model).draft_video_script(
-        topic=topic, audience=audience,
+        topic=topic, audience=audience, source_notes=source_notes,
         target_minutes=target_minutes, style=style,
     )
     return {
