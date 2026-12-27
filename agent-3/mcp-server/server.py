@@ -29,6 +29,7 @@ from youtube_agent.local_providers import (
     OllamaLocalTextProvider,
     local_stack_status,
 )
+from youtube_agent.publishing_assets import create_thumbnail, generate_chapters
 from youtube_agent.policy import action_tier
 from youtube_agent.scene_alignment import write_aligned_scene_plan
 from youtube_agent.scene_asset_qa import inspect_scene_assets
@@ -62,6 +63,8 @@ def agent3_status() -> dict[str, Any]:
             "local whisper.cpp SRT transcription adapter (installed base.en model)",
             "FFmpeg/FFprobe QA for black frames, silence, audio clipping/loudness and optional SRT timing",
             "optional SRT sidecar attachment and subtitle burn-in",
+            "editable YouTube chapter text generated from local SRT subtitles",
+            "local 1280x720 JPEG thumbnail frame extraction from rendered video",
             "local-model factual claim candidate extraction (verbatim only; unsaved and unverified)",
             "source-backed claim ledger with provenance, local source-snapshot excerpt checks and explicit human review",
             "claim-review gate tied to video approval readiness",
@@ -75,6 +78,7 @@ def agent3_status() -> dict[str, Any]:
         ],
         "not_implemented": [
             "local video generation and subjective visual/editorial QA",
+            "designed thumbnail composition, text/layout generation and metadata packaging",
             "automated research, source retrieval and automatic claim truth assessment",
             "YouTube OAuth, upload, scheduling and public publishing",
             "durable production workers, approval service and UI",
