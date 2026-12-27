@@ -43,7 +43,7 @@ A rights warning is surfaced unless `rights_confirmed` is the boolean `true`; th
 
 - Forced word-level alignment and manual scene-boundary editing.
 - Subjective visual/editorial QA and reusable original graphic templates.
-- Thumbnail generation and metadata packaging.
+- Designed thumbnail composition, text/layout generation and metadata packaging.
 - Approval records and private YouTube upload adapter (subject to free API quotas and explicit approval).
 - Cost ledger and quota policy for any optional hosted integrations.
 
