@@ -34,7 +34,8 @@ An open-source, provider-neutral YouTube operations agent for individual creator
 - `RESEARCH_NOTES.md` — GitHub engineering research and adopted patterns.
 - `DECISIONS.md` — architecture decision records.
 - `ROADMAP.md` — staged implementation plan.
-- `mcp-server/` — Python MCP server, local job store, policy module and tests.
+- `VIDEO_PRODUCTION.md` — faceless video workflow, manifest and current rendering boundary.
+- `mcp-server/` — Python MCP server, local job store, policy module, video assembly and tests.
 
 The existing Claude skills in `skills/yt-*` remain intact. Agent 3.0 is an additive architecture.
 
@@ -51,7 +52,8 @@ The existing Claude skills in `skills/yt-*` remain intact. Agent 3.0 is an addit
 | Research provider adapters | Not implemented |
 | YouTube OAuth / Data API | Not implemented |
 | YouTube Analytics adapter | Not implemented |
-| Media generation and FFmpeg production | Not implemented |
+| Faceless-video manifest validation and local FFmpeg assembly | Implemented (operator-supplied stills/audio) |
+| AI media generation and text-to-speech | Not implemented |
 | Production approval UI, durable scheduler and workers | Not implemented |
 | PostgreSQL, migrations and multi-tenant security | Not implemented |
 | End-to-end tests | Not implemented |
@@ -69,7 +71,7 @@ pytest -q
 python server.py
 ```
 
-The server only persists work items locally; it does not connect to YouTube or execute external actions.
+The server persists work items locally and can assemble local MP4s from operator-supplied assets using FFmpeg. It does not generate media or connect to YouTube.
 
 ## Integration strategy
 
