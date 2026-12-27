@@ -1,0 +1,22 @@
+from youtube_agent.policy import Decision, evaluate_action
+
+
+def test_read_and_draft_actions_are_allowed():
+    assert evaluate_action("research").decision == Decision.ALLOW
+    assert evaluate_action("draft_script").decision == Decision.ALLOW
+
+
+def test_publication_requires_exact_approval():
+    assert evaluate_action("publish_public").decision == Decision.REQUIRE_APPROVAL
+    assert evaluate_action("publish_public", has_exact_approval=True).decision == Decision.ALLOW
+
+
+def test_paid_generation_requires_budget_and_approval():
+    assert evaluate_action("generate_media", has_exact_approval=True).decision == Decision.REQUIRE_APPROVAL
+    assert evaluate_action("generate_media", within_budget=True).decision == Decision.REQUIRE_APPROVAL
+    assert evaluate_action("generate_media", within_budget=True, has_exact_approval=True).decision == Decision.ALLOW
+
+
+def test_unknown_and_sensitive_actions_fail_closed():
+    assert evaluate_action("invent_action").decision == Decision.DENY
+    assert evaluate_action("delete_video", has_exact_approval=True).decision == Decision.DENY
