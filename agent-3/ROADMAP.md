@@ -34,7 +34,7 @@
 - [x] Initial FFmpeg/FFprobe QA: stream presence, dimensions, duration, sustained black frames and silence.
 - [x] Extended technical QA: clipping/near-clipping, integrated loudness and peak ceilings, plus SRT syntax, cue order, overlap and video-duration checks. Semantic caption-to-speech verification remains future work.
 - [x] Per-asset visual review and rights-attestation ledger with append-only history and SHA-256 stale-record invalidation; automated legal/licence interpretation remains out of scope.
-- [ ] Long-form and Shorts presets with reusable channel styles.
+- [x] Long-form (16:9), Shorts (9:16) and square (1:1) planning presets, plus reusable project-local channel visual-style profiles applied to scene prompts.
 
 ## Phase 4 — YouTube integration
 - [ ] OAuth 2.0 with least-privilege scopes and token isolation.
