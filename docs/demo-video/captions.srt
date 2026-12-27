@@ -1,0 +1,23 @@
+1
+00:00:00,000 --> 00:00:20,204
+Meet YouTube Agent 3.0: an open-source, local-first production workflow for creators and small teams. The goal is simple: keep the tools, files and decisions under your control, using local software instead of mandatory paid AI services.
+
+2
+00:00:20,554 --> 00:00:40,572
+Start with a script. Agent 3.0 can split it into a structured scene plan, estimate timings, and align those timings approximately against a locally generated narration transcript. The result is a draft manifest for an operator to inspect.
+
+3
+00:00:40,922 --> 00:01:02,780
+For visuals, the local ComfyUI adapter can generate scene images on your own PC. It records model and image provenance, checks technical integrity, and keeps every new asset marked for human review. The example shown here is a test asset; its rights are not confirmed.
+
+4
+00:01:03,130 --> 00:01:22,173
+The production path can create offline narration, transcribe it with whisper dot C P, produce subtitle files, and assemble the video with F F mpeg. Continuous narration can be normalised, and subtitles can be burned into the rendered draft.
+
+5
+00:01:22,523 --> 00:01:51,349
+Before a draft is considered ready, Agent 3.0 checks the review records. Claims need human evidence review. Visual assets need separate human review and rights decisions. If an asset changes, its hash changes and the earlier decision becomes stale. These records are human attestations, not legal clearance or independent fact verification.
+
+6
+00:01:51,699 --> 00:02:23,044
+Agent 3.0 is an active prototype, not an autonomous YouTube uploader. Upload, OAuth, analytics, automated source retrieval and independent fact verification are not implemented. The project is open source, and feedback on the architecture, tests and creator workflow is welcome. Find it at github dot com slash evilsaint seventy five slash youtube dash agent dash skill.

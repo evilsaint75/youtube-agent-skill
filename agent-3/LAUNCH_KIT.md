@@ -75,3 +75,8 @@ I’d especially value feedback on architecture, local deployment, test coverage
 ## Channel and publishing note
 
 Only publish to accounts that are actually owned/authorised for this project. The currently connected Buffer Instagram channel is named `velaplanners`; do not use it for this project unless its owner confirms it is the intended channel. Do not buy Buffer credits or upgrade a plan for this campaign.
+
+
+## Recorded local demo
+
+The first narrated local demo is available at [docs/demo-video/youtube-agent-3-demo.mp4](../docs/demo-video/youtube-agent-3-demo.mp4). It is a designed feature overview, not a live screen recording; see its README for exact scope and limitations.

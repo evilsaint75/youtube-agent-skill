@@ -34,7 +34,7 @@ Implemented capabilities include:
 
 A real one-scene local-generation smoke-test asset. It is shown as a technical preview only: human review is required and rights are not confirmed. See [demo asset notes](agent-3/DEMO_ASSETS.md) for provenance and limitations.
 
-Start here: [Agent 3.0 overview](agent-3/README.md).
+Watch the [YouTube Agent 3.0 demonstration video](docs/demo-video/youtube-agent-3-demo.mp4) (139 seconds), with [video notes and scope](docs/demo-video/README.md).`n`nStart here: [Agent 3.0 overview](agent-3/README.md).
 
 ### Original YouTube skills
 
