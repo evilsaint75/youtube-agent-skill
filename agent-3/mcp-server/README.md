@@ -11,6 +11,8 @@ Local-first MCP foundation for YouTube Agent 3.0.
 - Offline speech-to-subtitles with whisper.cpp and a locally stored English model (SRT output).
 - Local video QA for stream integrity, sustained black frames/silence, clipped or near-clipped audio, integrated loudness/peak levels, and optional SRT cue timing against the rendered duration.
 - Optional SRT sidecar attachment and subtitle burn-in using FFmpeg with libass.
+- Editable YouTube chapter text generated from local SRT captions; heuristic titles require human editing.
+- Local 1280x720 JPEG thumbnail frame extraction from rendered video; this creates a frame draft, not designed artwork.
 - Fail-closed approval-readiness report requiring confirmed rights, attached subtitles, supported claim-ledger reviews (or explicit no-factual-claims attestation) and passing media QA; never publishes.
 - Deterministic script-to-scene planning: timed narration beats, visual prompts and asset placeholders.
 - Approximate scene timing alignment to real narration using timestamps from a local Whisper SRT.
