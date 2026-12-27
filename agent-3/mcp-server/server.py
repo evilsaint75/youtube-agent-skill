@@ -20,6 +20,7 @@ from youtube_agent.local_providers import (
     local_stack_status,
 )
 from youtube_agent.policy import action_tier
+from youtube_agent.scene_planner import write_scene_plan
 from youtube_agent.store import JobStore
 from youtube_agent.video_pipeline import load_project, render_project, validate_project
 
@@ -41,6 +42,7 @@ def agent3_status() -> dict[str, Any]:
             "local Ollama script drafting over loopback only",
             "offline macOS Speech or eSpeak NG narration",
             "faceless-video manifest validation",
+            "deterministic script-to-scene timing and visual prompt planning",
             "local FFmpeg assembly of still-image scenes with optional narration",
             "local whisper.cpp SRT transcription adapter (installed base.en model)",
             "automated black-frame and silence QA via FFmpeg/FFprobe",
@@ -83,6 +85,20 @@ def draft_video_script(topic: str, audience: str, target_minutes: int = 5,
         "hosted_fallback": False,
         "fact_check_required": True,
     }
+
+
+@mcp.tool()
+def plan_script_scenes(script: str, output_path: str, title: str = "Untitled video",
+                      aspect_ratio: str = "16:9", target_scene_seconds: int = 8,
+                      words_per_minute: int = 150) -> dict[str, Any]:
+    """Create a deterministic timed scene plan and visual prompts from a reviewed script.
+
+    This writes a manifest draft only. It does not generate/download images,
+    verify facts or rights, render, upload, or publish.
+    """
+    return write_scene_plan(script, output_path, title=title, aspect_ratio=aspect_ratio,
+                            target_scene_seconds=target_scene_seconds,
+                            words_per_minute=words_per_minute)
 
 
 @mcp.tool()

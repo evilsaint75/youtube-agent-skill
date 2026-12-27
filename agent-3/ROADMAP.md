@@ -15,7 +15,7 @@
 ## Phase 2 — Research and editorial
 - [ ] Provider-neutral research interface and source ledger.
 - [ ] Topic scoring, competitor monitoring and series planning.
-- [ ] Script writer with channel style profiles and structured scene plans.
+- [ ] Script writer with channel style profiles and evidence-linked structured scene plans.
 - [ ] Claim ledger, citation checks and editorial QA.
 
 ## Phase 3 — Faceless production
@@ -24,7 +24,7 @@
 - [x] Local Ollama script-drafting adapter (loopback only; no cloud fallback).
 - [x] Offline narration with macOS Speech and eSpeak NG fallback.
 - [ ] Local image/video generation or reusable original graphic templates.
-- [ ] Script-to-scene planner and visual prompt generation.
+- [x] Deterministic script-to-scene planner, word-count timing and operator-reviewed visual prompts.
 - [ ] Continuous narration timeline, transitions and audio normalisation.
 - [x] Offline English speech transcription to SRT using local whisper.cpp and the installed base.en model.
 - [x] SRT sidecar attachment and optional subtitle burn-in using FFmpeg/libass.

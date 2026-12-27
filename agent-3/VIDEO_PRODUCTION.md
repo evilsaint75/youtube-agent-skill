@@ -8,10 +8,11 @@ Faceless video creation is a first-class Agent 3.0 workflow: research, script, e
 2. Draft the script with a local Ollama model through the MCP tool `draft_video_script`.
 3. Review factual claims and collect evidence independently. The local model is not a research source.
 4. Create narration with macOS built-in Speech (Daniel, UK English) or the eSpeak NG fallback using `synthesize_narration`.
-5. Add original or rights-cleared still images to a project manifest.
-6. Validate and render with `validate_video_project` and `render_faceless_video` using FFmpeg.
-7. Attach the generated SRT as a sidecar or set `burn_subtitles: true` in the project manifest to burn captions into the MP4.
-8. Review the automatic media QA and approval-readiness blockers. Rights must be explicitly confirmed, an SRT must be attached, and QA must pass before the report says the video is ready.
+5. Run `plan_script_scenes` on the reviewed script to create a timed scene manifest draft and per-scene visual prompts.
+6. Supply original or rights-cleared still images at the planned asset paths and record provenance.
+7. Validate and render with `validate_video_project` and `render_faceless_video` using FFmpeg.
+8. Attach the generated SRT as a sidecar or set `burn_subtitles: true` in the project manifest to burn captions into the MP4.
+9. Review the automatic media QA and approval-readiness blockers. Rights must be explicitly confirmed, an SRT must be attached, and QA must pass before the report says the video is ready.
 
 All local generation happens on the operator's Mac. No hosted AI endpoint, paid API, subscription, trial, credit or paid fallback is used.
 
@@ -36,10 +37,14 @@ A rights warning is surfaced unless `rights_confirmed` is the boolean `true`; th
 
 ## Still to build
 
-- Script-to-scene planner and caption alignment improvements.
+- Caption-to-scene alignment and manual scene-boundary editing.
 - Free local visual generation or templated original graphics.
 - Thumbnail generation and metadata packaging.
 - Approval records and private YouTube upload adapter (subject to free API quotas and explicit approval).
 - Cost ledger and quota policy for any optional hosted integrations.
 
 Never assume an asset is safe to use because it was found online. Record licence/permission evidence with every project.
+
+## Script-to-scene planning
+
+The MCP tool `plan_script_scenes` writes a JSON draft from a reviewed script. It groups sentences into narration beats, estimates durations using a configurable words-per-minute rate, assigns sequential start/end times, and supplies a visual prompt plus an expected still-image path for each scene. Timing is an estimate: operators should compare it with the actual narration waveform and adjust durations. The planner does not create or download images, infer sources, verify factual claims or rights, or mark rights as confirmed. The generated manifest is a planning artifact; it still needs operator-supplied assets and review before rendering.
