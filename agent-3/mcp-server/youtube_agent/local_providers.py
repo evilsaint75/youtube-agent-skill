@@ -1,0 +1,184 @@
+"""Zero-cost local AI providers: Ollama over loopback and eSpeak NG.
+
+No hosted APIs, credentials, telemetry, paid credits or remote fallback are used.
+"""
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
+OLLAMA_BASE_URL = "http://127.0.0.1:11434"
+DEFAULT_LOCAL_MODEL = "qwen3.5:4b"
+MAX_SCRIPT_CHARS = 50_000
+MAX_NARRATION_CHARS = 30_000
+
+
+class LocalProviderError(RuntimeError):
+    """A local provider is unavailable or failed."""
+
+
+@dataclass(frozen=True)
+class LocalStackStatus:
+    ollama_available: bool
+    ollama_models: tuple[str, ...]
+    tts_available: bool
+    tts_binary: str | None
+    ffmpeg_available: bool
+    ffprobe_available: bool
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "mode": "local_only",
+            "incremental_cost": 0,
+            "ollama_available": self.ollama_available,
+            "ollama_models": list(self.ollama_models),
+            "tts_available": self.tts_available,
+            "tts_binary": self.tts_binary,
+            "ffmpeg_available": self.ffmpeg_available,
+            "ffprobe_available": self.ffprobe_available,
+            "paid_fallback": False,
+            "hosted_provider_calls": False,
+        }
+
+
+def _ollama_request(path: str, payload: dict[str, Any] | None = None,
+                    timeout: int = 120) -> dict[str, Any]:
+    """Call only the fixed loopback Ollama endpoint; never a remote host."""
+    url = f"{OLLAMA_BASE_URL}{path}"
+    data = json.dumps(payload).encode("utf-8") if payload is not None else None
+    request = Request(url, data=data, headers={"Content-Type": "application/json"})
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except (OSError, URLError, TimeoutError, json.JSONDecodeError) as exc:
+        raise LocalProviderError(f"Local Ollama request failed: {exc}") from exc
+    if not isinstance(result, dict):
+        raise LocalProviderError("Local Ollama returned an unexpected response.")
+    return result
+
+
+def local_stack_status() -> LocalStackStatus:
+    """Inspect local-only tools without starting services or downloading models."""
+    ollama_available = False
+    models: tuple[str, ...] = ()
+    try:
+        result = _ollama_request("/api/tags", timeout=2)
+        entries = result.get("models", [])
+        if isinstance(entries, list):
+            models = tuple(
+                item["name"] for item in entries
+                if isinstance(item, dict) and isinstance(item.get("name"), str)
+            )
+        ollama_available = True
+    except LocalProviderError:
+        pass
+    tts = shutil.which("espeak-ng") or shutil.which("espeak")
+    return LocalStackStatus(
+        ollama_available=ollama_available,
+        ollama_models=models,
+        tts_available=bool(tts),
+        tts_binary=tts,
+        ffmpeg_available=bool(shutil.which("ffmpeg")),
+        ffprobe_available=bool(shutil.which("ffprobe")),
+    )
+
+
+class OllamaLocalTextProvider:
+    """Text generation through a locally running Ollama server."""
+
+    def __init__(self, model: str = DEFAULT_LOCAL_MODEL) -> None:
+        if not re.fullmatch(r"[A-Za-z0-9._:-]{1,100}", model):
+            raise ValueError("Invalid local model name.")
+        self.model = model
+
+    def generate(self, prompt: str, *, system: str | None = None,
+                 timeout: int = 240) -> str:
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("prompt must be a non-empty string.")
+        if len(prompt) > MAX_SCRIPT_CHARS:
+            raise ValueError(f"prompt exceeds {MAX_SCRIPT_CHARS} characters.")
+        messages = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        messages.append({"role": "user", "content": prompt})
+        result = _ollama_request(
+            "/api/chat",
+            {"model": self.model, "messages": messages, "stream": False},
+            timeout=timeout,
+        )
+        message = result.get("message")
+        content = message.get("content") if isinstance(message, dict) else None
+        if not isinstance(content, str) or not content.strip():
+            raise LocalProviderError("Local model returned no text.")
+        return content.strip()
+
+    def draft_video_script(self, *, topic: str, audience: str,
+                           target_minutes: int = 5,
+                           style: str = "documentary") -> str:
+        """Draft a source-aware script; factual claims still require human checking."""
+        if not topic.strip() or not audience.strip():
+            raise ValueError("topic and audience are required.")
+        if not 1 <= target_minutes <= 60:
+            raise ValueError("target_minutes must be between 1 and 60.")
+        if not style.strip() or len(style) > 80:
+            raise ValueError("style must be 1-80 characters.")
+        prompt = (
+            f"Create a {target_minutes}-minute YouTube video script about: {topic}\n"
+            f"Intended audience: {audience}\nStyle: {style}\n\n"
+            "Return these sections: working title, one-sentence promise, opening hook, "
+            "narration with clear scene breaks, suggested visuals for each scene, closing "
+            "and a list of factual claims that need independent source verification. "
+            "Do not invent citations, URLs, quotations, statistics or evidence. Mark any "
+            "uncertain statement [VERIFY]. Keep narration natural when spoken aloud."
+        )
+        return self.generate(
+            prompt,
+            system=(
+                "You are a careful YouTube scriptwriter. Do not claim to have researched "
+                "or verified facts. Distinguish creative framing from factual claims."
+            ),
+        )
+
+
+class EspeakNarrator:
+    """Offline text-to-speech using the locally installed eSpeak NG executable."""
+
+    def __init__(self, binary: str | None = None) -> None:
+        self.binary = binary or shutil.which("espeak-ng") or shutil.which("espeak")
+        if not self.binary:
+            raise LocalProviderError("eSpeak NG is not installed or not on PATH.")
+
+    def synthesize(self, text: str, output_path: str | Path, *,
+                   voice: str = "en-gb", speed: int = 155) -> dict[str, Any]:
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("Narration text must not be empty.")
+        if len(text) > MAX_NARRATION_CHARS:
+            raise ValueError(f"Narration exceeds {MAX_NARRATION_CHARS} characters.")
+        if not re.fullmatch(r"[A-Za-z0-9+_-]{1,32}", voice):
+            raise ValueError("Invalid eSpeak voice identifier.")
+        if not 80 <= speed <= 450:
+            raise ValueError("speed must be between 80 and 450 words per minute.")
+        output = Path(output_path).expanduser().resolve()
+        output.parent.mkdir(parents=True, exist_ok=True)
+        result = subprocess.run(
+            [self.binary, "-v", voice, "-s", str(speed), "-w", str(output), text],
+            capture_output=True, text=True, check=False,
+        )
+        if result.returncode != 0:
+            raise LocalProviderError(f"eSpeak NG failed: {result.stderr[-1000:]}")
+        if not output.is_file() or output.stat().st_size == 0:
+            raise LocalProviderError("eSpeak NG did not create an audio file.")
+        return {
+            "output": str(output),
+            "format": "wav",
+            "provider": "espeak-ng-local",
+            "incremental_cost": 0,
+            "characters": len(text),
+        }
