@@ -4,12 +4,15 @@ Assembles operator-supplied, rights-cleared stills and narration into an MP4.
 It does not generate media, download assets, or publish to YouTube.
 """
 from __future__ import annotations
+
 import json
 import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from youtube_agent.local_media import find_media_binary
 
 SUPPORTED_ASPECT_RATIOS = {"16:9": (1920, 1080), "9:16": (1080, 1920), "1:1": (1080, 1080)}
 
@@ -81,18 +84,56 @@ def validate_project(project: dict[str, Any]) -> ValidationReport:
             warnings.append(f"scene {index}: add source_note / rights provenance before publishing")
     if total:
         warnings.append(f"Estimated runtime: {int(total // 60)}m {int(total % 60)}s")
-    if not project.get("rights_confirmed", False):
+    subtitles = project.get("subtitles")
+    if subtitles is not None:
+        if not isinstance(subtitles, str) or not subtitles.strip():
+            errors.append("subtitles must be a relative SRT file path")
+        else:
+            subtitle_path = (base / subtitles).resolve()
+            if not subtitle_path.is_relative_to(base):
+                errors.append("subtitles path escapes the project directory")
+            elif not subtitle_path.is_file():
+                errors.append(f"subtitle file not found: {subtitles}")
+            elif subtitle_path.suffix.lower() != ".srt":
+                errors.append("subtitles must reference an .srt file")
+    if not isinstance(project.get("burn_subtitles", False), bool):
+        errors.append("burn_subtitles must be a boolean")
+    if project.get("burn_subtitles", False) and not subtitles:
+        errors.append("burn_subtitles requires a subtitles SRT file")
+    if not isinstance(project.get("rights_confirmed", False), bool):
+        errors.append("rights_confirmed must be a boolean")
+    if project.get("rights_confirmed") is not True:
         warnings.append("Rights are not confirmed; do not publish until every asset is cleared.")
     return ValidationReport(not errors, tuple(errors), tuple(warnings))
 
+def assess_approval_readiness(project: dict[str, Any], quality_report: dict[str, Any]) -> dict[str, Any]:
+    """Fail closed unless rights, captions and automated media QA are all satisfied."""
+    blockers: list[str] = []
+    if project.get("rights_confirmed") is not True:
+        blockers.append("Rights have not been confirmed by the operator")
+    if not project.get("subtitles"):
+        blockers.append("No subtitle file is attached")
+    if not quality_report.get("passed", False):
+        blockers.append("Automated video quality checks did not pass")
+    return {"ready": not blockers, "blockers": blockers,
+            "note": "Readiness is advisory and does not publish or approve a video automatically."}
+
+
+def _subtitle_filter_path(path: Path) -> str:
+    """Escape a local path for FFmpeg's subtitles filter argument."""
+    value = path.as_posix()
+    for char in ("\\", ":", "'", ",", "[", "]"):
+        value = value.replace(char, "\\" + char)
+    return value
+
 def render_project(project_path: str | Path, output_path: str | Path) -> dict[str, Any]:
-    """Render still-image scenes with optional per-scene narration via FFmpeg."""
+    """Render scenes, attach or burn SRT subtitles, and run automated media QA."""
     project_file = Path(project_path).expanduser().resolve()
     project = load_project(project_file)
     report = validate_project(project)
     if not report.valid:
         raise VideoProjectError("; ".join(report.errors))
-    ffmpeg = shutil.which("ffmpeg")
+    ffmpeg = find_media_binary("ffmpeg")
     if not ffmpeg:
         raise VideoProjectError("FFmpeg was not found. Install FFmpeg and retry.")
     base = Path(project["_manifest_dir"])
@@ -132,9 +173,33 @@ def render_project(project_path: str | Path, output_path: str | Path) -> dict[st
             capture_output=True, text=True, check=False)
         if result.returncode:
             raise VideoProjectError(f"FFmpeg concat failed: {result.stderr[-1200:]}")
+        subtitle_sidecar: str | None = None
+        if project.get("subtitles"):
+            subtitle_source = (base / project["subtitles"]).resolve()
+            sidecar = output.with_suffix(".srt")
+            if subtitle_source != sidecar:
+                shutil.copy2(subtitle_source, sidecar)
+            subtitle_sidecar = str(sidecar)
+            if project.get("burn_subtitles", False):
+                burned = output.with_name(f"{output.stem}.subtitled{output.suffix}")
+                subtitle_filter = f"subtitles=filename='{_subtitle_filter_path(sidecar)}'"
+                burn_result = subprocess.run(
+                    [ffmpeg, "-y", "-i", str(output), "-vf", subtitle_filter,
+                     "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+                     "-c:a", "copy", "-movflags", "+faststart", str(burned)],
+                    capture_output=True, text=True, check=False)
+                if burn_result.returncode:
+                    raise VideoProjectError(f"Subtitle burn-in failed: {burn_result.stderr[-1200:]}")
+                burned.replace(output)
     finally:
         shutil.rmtree(work, ignore_errors=True)
+    from youtube_agent.local_media import inspect_video
+    quality = inspect_video(str(output))
+    readiness = assess_approval_readiness(project, quality)
     return {"output": str(output), "title": project["title"], "scene_count": len(clips),
             "aspect_ratio": project.get("aspect_ratio", "16:9"),
             "rights_confirmed": bool(project.get("rights_confirmed", False)),
-            "validation": report.to_dict(), "published": False}
+            "subtitle_sidecar": subtitle_sidecar if project.get("subtitles") else None,
+            "subtitles_burned_in": bool(project.get("subtitles") and project.get("burn_subtitles", False)),
+            "validation": report.to_dict(), "quality_check": quality,
+            "approval_readiness": readiness, "published": False}
