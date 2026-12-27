@@ -26,8 +26,8 @@
 - [ ] Local image/video generation or reusable original graphic templates.
 - [ ] Script-to-scene planner and visual prompt generation.
 - [ ] Continuous narration timeline, transitions and audio normalisation.
-- [ ] Captions, subtitles, chapters and thumbnail generation.
-- [ ] Automated QA: black frames, silence, clipping, aspect ratio and duration.
+- [x] Offline English speech transcription to SRT using local whisper.cpp and the installed base.en model.\n- [ ] Subtitle styling/burn-in, chapters and thumbnail generation.
+- [x] Initial FFmpeg/FFprobe QA: stream presence, dimensions, duration, sustained black frames and silence.\n- [ ] Extended QA: clipping, aspect-ratio presets, loudness targets and subtitle timing checks.
 - [ ] Rights/provenance ledger and asset licence evidence.
 - [ ] Long-form and Shorts presets with reusable channel styles.
 
