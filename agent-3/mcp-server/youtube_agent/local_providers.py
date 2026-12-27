@@ -128,6 +128,7 @@ class OllamaLocalTextProvider:
                 "model": self.model,
                 "messages": messages,
                 "stream": False,
+                "think": False,
                 "options": {"num_predict": max_tokens, "num_ctx": 4096},
             },
             timeout=timeout,
