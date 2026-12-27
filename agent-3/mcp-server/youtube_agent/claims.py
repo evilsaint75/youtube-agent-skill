@@ -10,7 +10,7 @@ import re
 import sqlite3
 from contextlib import contextmanager
 from html.parser import HTMLParser
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -98,6 +98,10 @@ def load_source_snapshot(
     """Read a local text/HTML source snapshot and verify an excerpt occurs in it."""
     excerpt = _text(excerpt, "excerpt", 4000)
     root = Path(project_root).expanduser().resolve()
+    raw_snapshot_path = str(snapshot_path)
+    windows_path = PureWindowsPath(raw_snapshot_path)
+    if windows_path.is_absolute() or windows_path.drive:
+        raise ClaimLedgerError("source snapshot path escapes the project directory")
     path = Path(snapshot_path).expanduser()
     if not path.is_absolute():
         path = root / path

@@ -14,7 +14,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 from uuid import uuid4
 
@@ -109,7 +109,8 @@ def _safe_project_asset_path(project_root: str | Path, relative_path: str) -> Pa
     if not isinstance(relative_path, str) or not relative_path.strip():
         raise ComfyLocalError("output_path must be a non-empty relative path")
     relative = Path(relative_path)
-    if relative.is_absolute() or ".." in relative.parts:
+    windows_path = PureWindowsPath(relative_path)
+    if relative.is_absolute() or windows_path.is_absolute() or windows_path.drive or ".." in relative.parts or ".." in windows_path.parts:
         raise ComfyLocalError("output_path must remain inside the project directory")
     output = (root / relative).resolve()
     if not output.is_relative_to(root):

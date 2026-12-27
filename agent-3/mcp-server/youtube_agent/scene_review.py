@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import html
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 from urllib.parse import quote
 
@@ -31,7 +31,15 @@ def create_scene_review_sheet(
         raise SceneReviewError("Review sheets are limited to 100 scenes")
     root = manifest_path.parent
     relative_output = Path(output_path)
-    if relative_output.is_absolute() or not str(output_path).strip() or ".." in relative_output.parts:
+    windows_output = PureWindowsPath(str(output_path))
+    if (
+        relative_output.is_absolute()
+        or windows_output.is_absolute()
+        or windows_output.drive
+        or not str(output_path).strip()
+        or ".." in relative_output.parts
+        or ".." in windows_output.parts
+    ):
         raise SceneReviewError("output_path must be a relative path inside the project directory")
     output = (root / relative_output).resolve()
     if not output.is_relative_to(root) or output.suffix.lower() not in {".html", ".htm"}:
