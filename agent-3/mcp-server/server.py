@@ -16,6 +16,7 @@ from youtube_agent.asset_reviews import AssetReviewStore
 from youtube_agent.audit import AuditApprovalStore
 from youtube_agent.claim_extractor import build_claim_extraction_prompt, parse_claim_candidates
 from youtube_agent.claims import ClaimLedgerStore, load_source_snapshot
+from youtube_agent.editorial import plan_series, score_topic
 from youtube_agent.comfyui_local import (
     DEFAULT_CHECKPOINT,
     ComfyLocalError,
@@ -338,6 +339,26 @@ def inspect_video_quality(video_path: str, black_threshold: float = 0.10,
                          silence_threshold_db=silence_threshold_db,
                          silence_min_duration=silence_min_duration,
                          subtitle_path=subtitle_path or None)
+
+
+@mcp.tool()
+def score_editorial_topic_local(topic_json: str) -> dict[str, Any]:
+    """Score operator-supplied topic signals; does not fetch audience or trend data."""
+    try:
+        topic = json.loads(topic_json)
+    except json.JSONDecodeError as exc:
+        raise ValueError("topic_json must be valid JSON") from exc
+    return score_topic(topic)
+
+
+@mcp.tool()
+def plan_editorial_series_local(topics_json: str, max_per_series: int = 10) -> dict[str, Any]:
+    """Rank operator-supplied topics within named series using transparent local scores."""
+    try:
+        topics = json.loads(topics_json)
+    except json.JSONDecodeError as exc:
+        raise ValueError("topics_json must be valid JSON") from exc
+    return plan_series(topics, max_per_series=max_per_series)
 
 
 @mcp.tool()
