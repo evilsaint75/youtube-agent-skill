@@ -276,7 +276,10 @@ def render_project(
     finally:
         shutil.rmtree(work, ignore_errors=True)
     from youtube_agent.local_media import inspect_video
-    quality = inspect_video(str(output))
+    quality = (
+        inspect_video(str(output), subtitle_path=subtitle_sidecar)
+        if subtitle_sidecar else inspect_video(str(output))
+    )
     claim_review_status = assess_project_claim_readiness(
         project.get("claim_review"), claim_store
     )

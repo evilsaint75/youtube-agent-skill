@@ -41,7 +41,7 @@ The zero-spend policy means the project will not initiate paid trials, subscript
 | Narration timing | Approximate alignment against local Whisper SRT |
 | Local visual generation | ComfyUI adapter with provenance sidecars |
 | Video assembly | FFmpeg, continuous narration, loudness normalisation and subtitles |
-| Technical media checks | FFprobe/FFmpeg asset and video QA |
+| Technical media checks | FFprobe/FFmpeg asset, picture, audio loudness/clipping and subtitle-timing QA |
 | Factual claim records | Source-backed claim ledger and human evidence review |
 | Asset review | Per-asset visual and rights decisions bound to SHA-256 |
 | Review workflow | Local HTML scene contact sheet and fail-closed readiness report |
