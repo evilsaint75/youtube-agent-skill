@@ -103,3 +103,28 @@ def test_espeak_narrator_rejects_invalid_speed(tmp_path):
         providers.EspeakNarrator("/usr/bin/espeak-ng").synthesize(
             "Hello", tmp_path / "voice.wav", speed=20
         )
+
+
+def test_script_draft_requires_source_notes_or_flags_facts(monkeypatch):
+    provider = providers.OllamaLocalTextProvider()
+    seen = {}
+
+    def fake_generate(prompt, **kwargs):
+        seen["prompt"] = prompt
+        seen["kwargs"] = kwargs
+        return "Draft script"
+
+    monkeypatch.setattr(provider, "generate", fake_generate)
+    result = provider.draft_video_script(
+        topic="Suspension bridges", audience="general viewers", target_minutes=1
+    )
+    assert result == "Draft script"
+    assert "NO SOURCE NOTES PROVIDED" in seen["prompt"]
+    assert "Mark every factual statement" in seen["prompt"]
+    assert seen["kwargs"]["max_tokens"] == 512
+
+    provider.draft_video_script(
+        topic="Suspension bridges", audience="general viewers",
+        source_notes="The supplied report describes cable tension and tower loads."
+    )
+    assert "supplied report describes cable tension" in seen["prompt"]
