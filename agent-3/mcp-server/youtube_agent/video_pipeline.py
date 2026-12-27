@@ -62,6 +62,10 @@ def validate_project(project: dict[str, Any]) -> ValidationReport:
     normalization = project.get("audio_normalization", "loudnorm")
     if normalization not in {"loudnorm", "none"}:
         errors.append("audio_normalization must be 'loudnorm' or 'none'")
+    scenes = project.get("scenes")
+    if not isinstance(scenes, list) or not scenes:
+        errors.append("scenes must be a non-empty array")
+        scenes = []
     transition_seconds = project.get("transition_seconds", 0)
     if (not isinstance(transition_seconds, (int, float))
             or isinstance(transition_seconds, bool) or transition_seconds < 0):
@@ -79,10 +83,6 @@ def validate_project(project: dict[str, Any]) -> ValidationReport:
                     and any(transition_seconds >= min(scene_durations[i], scene_durations[i + 1])
                             for i in range(len(scene_durations) - 1))):
                 errors.append("transition_seconds must be shorter than every adjacent scene")
-    scenes = project.get("scenes")
-    if not isinstance(scenes, list) or not scenes:
-        errors.append("scenes must be a non-empty array")
-        scenes = []
     asset_qa = inspect_scene_assets(project)
     errors.extend(asset_qa["errors"])
     warnings.extend(asset_qa["warnings"])
