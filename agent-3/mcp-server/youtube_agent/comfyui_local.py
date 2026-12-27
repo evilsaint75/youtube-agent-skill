@@ -426,3 +426,133 @@ def generate_manifest_scene_image(
     result["aspect_ratio"] = aspect_ratio
     result["rights_confirmed"] = False
     return result
+
+
+def generate_manifest_scene_images(
+    *, project_path: str | Path, scene_indices: list[int] | None = None,
+    checkpoint: str = DEFAULT_CHECKPOINT, negative_prompt: str = (
+        "text, watermark, logo, subtitles, low quality, blurry, distorted anatomy"
+    ),
+    width: int | None = None, height: int | None = None, steps: int = 20,
+    cfg: float = 7.0, timeout_seconds_per_scene: int = 600,
+    skip_existing: bool = True,
+) -> dict[str, Any]:
+    """Generate selected or all scene stills sequentially, stopping safely on error.
+
+    Completed scenes are committed to the manifest one at a time. If a later
+    scene fails, earlier completed assets remain recorded and the response
+    reports the exact partial state for a safe retry.
+    """
+    manifest_path = Path(project_path).expanduser().resolve()
+    if not manifest_path.is_file() or manifest_path.suffix.lower() != ".json":
+        raise ComfyLocalError("project_path must point to an existing JSON manifest")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ComfyLocalError(f"Could not read project manifest: {exc}") from exc
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("scenes"), list):
+        raise ComfyLocalError("Project manifest must contain a scenes array")
+    scenes = manifest["scenes"]
+    if not scenes:
+        raise ComfyLocalError("Project manifest contains no scenes")
+    if len(scenes) > 30:
+        raise ComfyLocalError("Batch generation is limited to 30 scenes per run")
+    if not isinstance(skip_existing, bool):
+        raise ComfyLocalError("skip_existing must be a boolean")
+
+    if scene_indices is None:
+        selected = list(range(1, len(scenes) + 1))
+    else:
+        if not isinstance(scene_indices, list) or not scene_indices:
+            raise ComfyLocalError("scene_indices must be a non-empty list or omitted for all scenes")
+        if len(scene_indices) > 30 or any(
+            isinstance(index, bool) or not isinstance(index, int)
+            or not 1 <= index <= len(scenes) for index in scene_indices
+        ):
+            raise ComfyLocalError("Every scene index must be a valid 1-based scene number")
+        if len(set(scene_indices)) != len(scene_indices):
+            raise ComfyLocalError("scene_indices must not contain duplicates")
+        selected = list(scene_indices)
+
+    output_paths: list[str] = []
+    for index in selected:
+        scene = scenes[index - 1]
+        if not isinstance(scene, dict):
+            raise ComfyLocalError(f"Scene {index} must be an object")
+        image = scene.get("image") or f"assets/scene_{index:03d}.png"
+        if not isinstance(image, str) or not image.strip():
+            raise ComfyLocalError(f"Scene {index} image path must be non-empty text")
+        relative = Path(image)
+        if relative.is_absolute() or ".." in relative.parts:
+            raise ComfyLocalError(f"Scene {index} image path escapes the project")
+        normalized = relative.with_suffix(".png").as_posix().casefold()
+        if normalized in output_paths:
+            raise ComfyLocalError("Selected scenes must not share an image output path")
+        output_paths.append(normalized)
+
+    completed: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []
+    failed: dict[str, Any] | None = None
+    for index in selected:
+        # Re-read the manifest because the single-scene operation atomically updates it.
+        current = json.loads(manifest_path.read_text(encoding="utf-8"))
+        scene = current["scenes"][index - 1]
+        if not isinstance(scene, dict):
+            failed = {"scene_index": index, "error": "Selected scene must be an object"}
+            break
+        existing = scene.get("image")
+        if skip_existing and isinstance(existing, str) and existing.strip():
+            existing_path = Path(existing)
+            if existing_path.is_absolute() or ".." in existing_path.parts:
+                failed = {"scene_index": index, "error": "Existing scene path escapes the project"}
+                break
+            resolved = (manifest_path.parent / existing_path).resolve()
+            if not resolved.is_relative_to(manifest_path.parent):
+                failed = {"scene_index": index, "error": "Existing scene path escapes the project"}
+                break
+            if resolved.is_file():
+                skipped.append({
+                    "scene_index": index,
+                    "image": existing,
+                    "reason": "image_file_already_exists",
+                })
+                continue
+        try:
+            result = generate_manifest_scene_image(
+                project_path=manifest_path,
+                scene_index=index,
+                checkpoint=checkpoint,
+                negative_prompt=negative_prompt,
+                width=width,
+                height=height,
+                steps=steps,
+                cfg=cfg,
+                timeout_seconds=timeout_seconds_per_scene,
+            )
+            completed.append(result)
+        except (ComfyLocalError, OSError, ValueError) as exc:
+            failed = {"scene_index": index, "error": str(exc)}
+            break
+
+    final_manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    total = len(selected)
+    finished = len(completed) + len(skipped)
+    return {
+        "status": "failed" if failed and not completed else (
+            "partial" if failed else "completed"
+        ),
+        "project_path": str(manifest_path),
+        "selected_scene_indices": selected,
+        "scene_count": len(final_manifest["scenes"]),
+        "completed_count": len(completed),
+        "skipped_count": len(skipped),
+        "failed_scene": failed,
+        "results": completed,
+        "skipped": skipped,
+        "progress": {"finished": finished, "selected": total},
+        "incremental_cost": 0,
+        "hosted_fallback": False,
+        "rights_confirmed": final_manifest.get("rights_confirmed") is True,
+        "human_review_required": True,
+        "note": "Every generated asset requires operator review; image generation never confirms rights.",
+    }

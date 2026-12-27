@@ -19,6 +19,7 @@ from youtube_agent.comfyui_local import (
     ComfyLocalError,
     comfy_local_status,
     generate_manifest_scene_image,
+    generate_manifest_scene_images,
 )
 from youtube_agent.local_media import DEFAULT_WHISPER_MODEL, inspect_video, transcribe_audio
 from youtube_agent.local_providers import (
@@ -43,7 +44,7 @@ claim_store = ClaimLedgerStore(DEFAULT_DB)
 def agent3_status() -> dict[str, Any]:
     """Report implemented capabilities and honest implementation boundaries."""
     return {
-        "name": "YouTube Agent 3.0", "version": "0.6.0",
+        "name": "YouTube Agent 3.0", "version": "0.7.0",
         "status": "local_ai_production_slice",
         "implemented": [
             "MCP server and local SQLite work-item persistence",
@@ -108,6 +109,38 @@ def generate_scene_image_local(
         project_path=project_path, scene_index=scene_index, prompt=prompt,
         checkpoint=checkpoint, width=width, height=height, seed=seed,
         steps=steps, cfg=cfg, timeout_seconds=timeout_seconds,
+    )
+
+
+@mcp.tool()
+def generate_scene_images_local(
+    project_path: str,
+    scene_indices: list[int] | None = None,
+    checkpoint: str = DEFAULT_CHECKPOINT,
+    width: int | None = None,
+    height: int | None = None,
+    steps: int = 20,
+    cfg: float = 7.0,
+    timeout_seconds_per_scene: int = 600,
+    skip_existing: bool = True,
+) -> dict[str, Any]:
+    """Generate selected or all scene images sequentially using local ComfyUI only.
+
+    Omit scene_indices to process all scenes (maximum 30). Existing files are
+    skipped by default. Processing stops on the first failure and reports
+    completed/skipped scenes so the operator can safely retry. No cloud or
+    paid fallback is used; all assets require human rights review.
+    """
+    return generate_manifest_scene_images(
+        project_path=project_path,
+        scene_indices=scene_indices,
+        checkpoint=checkpoint,
+        width=width,
+        height=height,
+        steps=steps,
+        cfg=cfg,
+        timeout_seconds_per_scene=timeout_seconds_per_scene,
+        skip_existing=skip_existing,
     )
 
 

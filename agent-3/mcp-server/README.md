@@ -97,10 +97,10 @@ pytest -q
 
 ## Known limitations
 
-The default voice is supplied by the operating system: macOS Speech (Daniel), Windows System.Speech (system default), or eSpeak NG where neither native engine is available. Voice names vary by installed speech packages. eSpeak NG is the portable fallback and sounds more synthetic. The local LLM can draft but does not independently research or fact-check claims. Visual assets can be generated one scene at a time through local ComfyUI or supplied independently with rights evidence. Automated full-project image batches, local video generation, exact forced word alignment, crossfade transitions, comprehensive loudness/clipping and subtitle-timing QA, YouTube OAuth and publishing remain future work. Burn-in requires an FFmpeg build with libass and the subtitles filter. The installed `base.en` speech model is English-only; choose another local Whisper model for other languages.
+The default voice is supplied by the operating system: macOS Speech (Daniel), Windows System.Speech (system default), or eSpeak NG where neither native engine is available. Voice names vary by installed speech packages. eSpeak NG is the portable fallback and sounds more synthetic. The local LLM can draft but does not independently research or fact-check claims. Visual assets can be generated individually or in a bounded sequential batch through local ComfyUI, or supplied independently with rights evidence. Local video generation, exact forced word alignment, crossfade transitions, comprehensive loudness/clipping and subtitle-timing QA, YouTube OAuth and publishing remain future work. Burn-in requires an FFmpeg build with libass and the subtitles filter. The installed `base.en` speech model is English-only; choose another local Whisper model for other languages.
 
 
-## Source-backed claim ledger (v0.6.0)
+## Source-backed claim ledger (v0.7.0)
 
 - `identify_script_claims(script, model)`: local Ollama candidate suggestions. Returns only exact script substrings, does not persist them, and does not verify them. The candidate list may be incomplete.
 - `create_claim(channel_id, claim_text, idempotency_key, project_id, category)`: saves a claim as unverified with channel/project scope.
@@ -122,3 +122,10 @@ Generated assets remain marked generated_local_review_required; rights_confirmed
 
 
 Comfy Desktop may show its separate Comfy Agent panel. Comfy Agent chat requests use Comfy's online services and consume Comfy Credits; Agent 3.0 does not call that feature. Do not use Comfy Agent chat or Partner Nodes for this zero-spend workflow. The local image adapter calls only the local ComfyUI workflow API.
+
+
+## Bounded local scene-image batches
+
+generate_scene_images_local(project_path, scene_indices=None, ...) generates selected scenes or all manifest scenes sequentially on the local ComfyUI instance. One run is limited to 30 scenes, processes one image at a time, skips existing image files by default, rejects duplicate output paths, and stops on the first failure. Completed scene records are committed one at a time, so a failure response reports completed/skipped scenes and the failing scene for a safe retry. Re-running with the default skip_existing=true does not regenerate files that already exist. Set skip_existing=false only when intentionally replacing existing assets.
+
+The tool returns progress, generated asset metadata and explicit incremental_cost=0 / hosted_fallback=false. A successful batch is not an editorial approval: every generated asset is still marked for human review and project rights confirmation is reset to false. Generation is deliberately sequential to keep VRAM use bounded on an 8 GB GPU. No batch is started automatically; the operator invokes the MCP tool for the selected project.

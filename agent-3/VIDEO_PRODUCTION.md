@@ -9,7 +9,7 @@ Faceless video creation is a first-class Agent 3.0 workflow: research, script, e
 3. Review factual claims and collect evidence independently. The local model is not a research source.
 4. Create narration with the platform's built-in offline speech (Windows System.Speech or macOS Speech) or the eSpeak NG fallback using `synthesize_narration`.
 5. Run `plan_script_scenes` on the reviewed script to create a timed scene manifest draft and per-scene visual prompts.
-6. Generate individual scene stills locally with generate_scene_image_local through ComfyUI, or supply original/rights-cleared images. Review every generated image and its asset sidecar; rights remain unconfirmed until the operator checks the applicable terms and output.
+6. Generate individual scene stills with generate_scene_image_local, or generate selected/all scenes sequentially with generate_scene_images_local through ComfyUI. The batch is limited to 30 scenes, skips existing files by default, stops on the first error and records partial progress for safe retry. Alternatively, supply original/rights-cleared images. Review every generated image and its asset sidecar; rights remain unconfirmed until the operator checks the applicable terms and output.
 7. Validate and render with `validate_video_project` and `render_faceless_video` using FFmpeg.
 8. Attach the generated SRT as a sidecar or set `burn_subtitles: true` in the project manifest to burn captions into the MP4.
 9. Run `align_scene_plan_to_narration` with the scene plan and Whisper SRT to replace estimated scene timings with approximate audio-derived timings. Review the cuts against the actual narration.
@@ -40,7 +40,7 @@ A rights warning is surfaced unless `rights_confirmed` is the boolean `true`; th
 ## Still to build
 
 - Forced word-level alignment and manual scene-boundary editing.
-- Free local visual generation or templated original graphics.
+- Automated image QA and reusable original graphic templates.
 - Thumbnail generation and metadata packaging.
 - Approval records and private YouTube upload adapter (subject to free API quotas and explicit approval).
 - Cost ledger and quota policy for any optional hosted integrations.
@@ -90,7 +90,7 @@ ComfyUI Desktop runs locally on the PC at http://127.0.0.1:8188. Agent 3.0 calls
 
 The model is labelled CreativeML OpenRAIL-M, a licence with use-based restrictions and conditions; it is not an unrestricted permissive software licence. Read the actual licence and model card before commercial use or redistribution. The model licence does not guarantee that a particular output is free of third-party rights, accurate, or suitable for a particular use. Agent 3.0 therefore writes a .asset.json provenance sidecar, marks each generated asset for human review, and never sets rights_confirmed to true.
 
-local_image_status checks the local ComfyUI version, GPU memory and available checkpoint. generate_scene_image_local(project_path, scene_index, ...) generates one scene image, uses the manifest's visual prompt by default, saves a PNG in the project, updates that scene's manifest entry and records prompt, seed, dimensions, checkpoint, model licence, timestamp and image hash. Default sizes follow the project ratio: 768x432 (16:9), 432x768 (9:16), or 512x512 (1:1). The model is deliberately restricted to the installed, licence-tracked checkpoint. Other models are rejected until their provenance and licence are registered.
+local_image_status checks the local ComfyUI version, GPU memory and available checkpoint. generate_scene_image_local(project_path, scene_index, ...) generates one scene image, uses the manifest's visual prompt by default, saves a PNG in the project, updates that scene's manifest entry and records prompt, seed, dimensions, checkpoint, model licence, timestamp and image hash. generate_scene_images_local(project_path, scene_indices=None, ...) runs a bounded sequential batch of up to 30 selected or all scenes. It skips existing files by default, rejects duplicate output paths and stops on the first failure while reporting completed/skipped scenes and the failed scene. It is not run automatically. Default sizes follow the project ratio: 768x432 (16:9), 432x768 (9:16), or 512x512 (1:1). The model is deliberately restricted to the installed, licence-tracked checkpoint. Other models are rejected until their provenance and licence are registered.
 
 The PC has an NVIDIA RTX 3060 Ti with 8 GB VRAM. The 768x432 and 512x512 workflows were successfully generated locally. No paid service, credits or Comfy Cloud were used. ComfyUI's automatic backend updates have been disabled. The launch configuration also disables paid Partner Nodes on the next restart; the currently running instance is unchanged until then. Agent 3.0 does not automatically download checkpoints.
 
