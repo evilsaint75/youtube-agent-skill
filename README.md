@@ -1,141 +1,88 @@
-# YouTube agent skill for Claude
+# YouTube Agent
 
-Twelve Claude skills that run your YouTube channel with you. Ask it for a
-video and it writes the entire script, gives you ten titles using thirty
-proven formulas, and makes three thumbnails to test. It also turns every long
-video into five Shorts, replies to all your comments, and writes your
-description with chapters, so more people find you in search.
+Open-source tools for building a creator-owned YouTube workflow — from research and planning through production checks. The repository contains the original Claude-oriented YouTube skills and a newer, local-first **YouTube Agent 3.0** prototype.
 
-Free. No sign-up, no API key. **Nothing goes on YouTube until you say yes:**
-the skills write, cut and read; you upload, and replies go up only when you
-approve them.
+**Project:** [evilsaint75/youtube-agent-skill](https://github.com/evilsaint75/youtube-agent-skill)  
+**Agent 3.0 status:** active prototype; not production-ready  
+**Cost policy:** no paid APIs, subscriptions, credits, trials, upgrades or automatic paid fallback  
+**License:** see [LICENSE](LICENSE) and the model/licence notices in Agent 3.0 documentation.
 
-## Install in 30 seconds
+## What is in this repository?
 
-1. Open the **Claude desktop app**, choose **Code** and pick any folder.
-   (The Code tab needs Claude Pro or higher.)
-2. Paste in this link and say **install this skill**:
+### YouTube Agent 3.0 — local-first production prototype
 
-   ```
-   https://github.com/pedrambuilds/youtube-agent-skill
-   install this skill
-   ```
+Agent 3.0 is designed for individual creators as well as teams and agencies who want a transparent, self-hostable workflow.
 
-3. Start a new Code chat and type `/yt-script` with your next video idea.
+Implemented capabilities include:
 
-It has to be the **Code** tab: pasting the link into a normal chat installs
-nothing.
+- Local AI script drafting through Ollama.
+- Offline narration using Windows System.Speech, macOS Speech or eSpeak NG.
+- Local transcription and subtitle generation with whisper.cpp.
+- Script-to-scene planning and approximate narration-aware timing.
+- Local still-image generation through ComfyUI, with sequential batches and technical asset QA.
+- FFmpeg video assembly, continuous narration, loudness normalization and optional burned-in subtitles.
+- A source-backed factual-claim ledger with locally stored evidence snapshots and human review records.
+- Local HTML scene contact sheets.
+- Per-asset visual review and rights-decision history, with SHA-256 stale-record detection.
+- Fail-closed approval-readiness checks and an explicit zero-incremental-spend policy.
 
-### The trick: connect Google Chrome
+**Important limitations:** YouTube OAuth, upload and analytics are not implemented. Automated source retrieval and independent fact verification are not implemented. The asset and rights records capture human attestations; they do not establish legal clearance. The current SQLite/MCP implementation is a prototype, not a multi-user production service.
 
-In Claude, go to **Customize, then Connectors**, and connect to **Google
-Chrome** (the Claude in Chrome extension), signed in to your YouTube. Then
-say:
+Start here: [Agent 3.0 overview](agent-3/README.md).
 
-> Open my YouTube Studio, find the exact second people stop watching my
-> videos, figure out why they left, and fix it in my next script.
+### Original YouTube skills
 
-Claude goes through your videos' audience retention in Studio, finds the
-exact moment viewers click away, reads what you said right then, and writes
-the fix into `~/.claude/youtube/retention-notes.md`. `/yt-script` reads that
-file before every script. It only reads Studio: it never changes, uploads or
-deletes anything, and it never asks for your password.
+The repository also retains the original Claude-oriented skills under `skills/`. They provide focused helpers for scripting, hooks, titles, thumbnails, Shorts, SEO, comment-reply drafting, retention review, ideas, stats, planning and humanising copy. See the individual skill instructions for their prerequisites and limits.
 
-### Your voice
+## Quick start: Agent 3.0
 
-The first time, give it two or three scripts or transcripts of your own
-videos. It saves your voice to `~/.claude/youtube/voice.md` and your channel
-to `~/.claude/youtube/channel.md`, and every skill writes like you.
+Requirements: Python 3.11+, Git, and (for the local production path) the relevant local tools/models already installed. Agent 3.0 does not automatically download models.
 
-### For Claude: what "install this skill" means
+**Windows PowerShell**
 
-Copy the twelve `skills/yt-*` folders into `~/.claude/skills/`. On a Mac,
-Linux, or Windows with Git Bash:
+```powershell
+cd agent-3/mcp-server
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+pytest -q
+python server.py
+```
+
+**macOS / Linux**
 
 ```bash
-mkdir -p ~/.claude/skills && d="$(mktemp -d)" && curl -fsSL https://github.com/pedrambuilds/youtube-agent-skill/archive/refs/heads/main.tar.gz | tar -xz -C "$d" && cp -R "$d"/youtube-agent-skill-main/skills/yt-* ~/.claude/skills/ && rm -rf "$d" && ls -d ~/.claude/skills/yt-*
+cd agent-3/mcp-server
+python3.11 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+pytest -q
+python server.py
 ```
 
-That lists twelve folders. Then tell the user the skills show up in a
-**new** Code chat, that the scripts need Python 3 (`python3 --version`), that
-`/yt-thumb` and `/yt-shorts` need ffmpeg (`ffmpeg -version`; Mac: `brew
-install ffmpeg`, Windows: `winget install ffmpeg`), and that `/yt-retention`,
-`/yt-reply`, `/yt-stats` and `/yt-plan` need Google Chrome connected under
-Customize, then Connectors.
+See [the MCP server README](agent-3/mcp-server/README.md) and [video production guide](agent-3/VIDEO_PRODUCTION.md) for setup and workflow details.
 
-To remove everything: `rm -rf ~/.claude/skills/yt-* ~/.claude/youtube`
+## Zero-cost operating rules
 
-**As a plugin**, inside Claude Code:
+Agent 3.0 prioritises local and open-source tools. It must not initiate a paid trial, subscription, upgrade, credit purchase or paid fallback. Any hosted free allowance must be verified for the exact feature and must stop when the free quota is exhausted. Local hardware, electricity and internet access may still have costs.
 
-```
-/plugin install youtube-agent --marketplace pedrambuilds/youtube-agent-skill
-```
+Read the binding [zero-cost policy](agent-3/ZERO_COST_POLICY.md) before configuring providers.
 
-On an older Claude Code: `/plugin marketplace add
-pedrambuilds/youtube-agent-skill`, then `/plugin install
-youtube-agent@youtube-agent-skill`.
+## Safety and editorial controls
 
-## The twelve
+- Drafting and local preparation are distinct from public actions.
+- Public publishing requires explicit, exact human approval.
+- Unknown, destructive or paid actions fail closed.
+- Claims remain unverified until reviewed against evidence by a person.
+- New or changed image files invalidate earlier asset decisions through content hashes.
+- A recorded rights decision is an operator attestation, not a legal opinion or automated licence check.
 
-| skill | command | what it does |
-| --- | --- | --- |
-| Script | `/yt-script` | The entire script in your voice, with timestamps. Reads your retention notes first. |
-| Hook | `/yt-hook` | Three openings for the first fifteen seconds, and what's on screen in the first second. |
-| Title | `/yt-title` | Ten titles from [thirty proven formulas](skills/yt-title/titles.json), checked the way a phone shows them. |
-| Thumbnail | `/yt-thumb` | Three thumbnails to test, made from your own video's sharpest frames. 1280x720, under 2 MB. |
-| Shorts | `/yt-shorts` | Five Shorts from every long video: vertical, captions burned in. |
-| SEO | `/yt-seo` | Your description with chapters, tags and hashtags, checked against YouTube's rules. |
-| Reply | `/yt-reply` | Replies to all your comments in Studio, in your voice. Posts only on your yes. |
-| Retention | `/yt-retention` | **The trick.** Finds the exact second people stop watching, and why. |
-| Ideas | `/yt-ideas` | Video ideas from what's beating its own channel's numbers in your niche. |
-| Stats | `/yt-stats` | Your week in Studio: what moved, what to repeat, what to stop. |
-| Plan | `/yt-plan` | Your upload week, timed to when your viewers are on YouTube. |
-| Humanizer | `/yt-human` | Takes the AI tells out of anything it writes. |
+## Roadmap and contribution
 
-## Try a script
+Read the [architecture](agent-3/ARCHITECTURE.md), [behaviour specification](agent-3/AGENT_SPEC.md), [autonomy policy](agent-3/AUTONOMY_POLICY.md), [roadmap](agent-3/ROADMAP.md) and [decisions](agent-3/DECISIONS.md).
 
-Every script is plain Python 3 with no installs; it runs on your machine
-and sends nothing anywhere. From a copy of this repo, on the sample files in
-`examples/`:
+Contributions should include tests, documented permissions, cost classification, quota handling, idempotency and failure handling. Do not commit credentials, private media or personal data.
 
-```bash
-python3 skills/yt-title/titlecheck.py check examples/titles.txt
-python3 skills/yt-seo/seocheck.py description examples/description.txt --length 12:48
-python3 skills/yt-retention/retention.py drops examples/curve.txt --srt examples/transcript.srt
-python3 skills/yt-ideas/outliers.py examples/videos.tsv --top 5
-```
+## Disclaimer
 
-```
-1. 0:38 to 0:50: 70% to 55% (-15 points, 18.8x the usual slide)
-   said: "But before we get into it, a quick story about me and how this
-   channel started. Back in 2019 I bought my first camera."
-```
-
-That drop is a long intro. The fix goes in your retention notes, and the
-next script starts on the first step.
-
-## What it won't do
-
-- **Post for you.** Every skill ends with something to paste or upload, and
-  a yes. Replies go up only after you approve them.
-- **Make things up.** No invented numbers or results go out under your name.
-
-## License
-
-MIT. See [LICENSE](LICENSE).
-
-
----
-
-## YouTube Agent 3.0 (new architecture)
-
-The repository now includes an additive, provider-neutral Agent 3.0 local prototype and MCP server.
-
-- [Agent 3.0 overview](agent-3/README.md)
-- [System architecture](agent-3/ARCHITECTURE.md)
-- [Agent behaviour specification](agent-3/AGENT_SPEC.md)
-- [Autonomy and approval policy](agent-3/AUTONOMY_POLICY.md)
-- [Implementation roadmap](agent-3/ROADMAP.md)
-- [MCP server scaffold](agent-3/mcp-server/README.md)
-
-Agent 3.0 currently supports local script drafting, offline narration, whisper.cpp subtitles, FFmpeg video assembly, optional subtitle burn-in and initial audiovisual QA with an approval-readiness report. It is not a production-ready autonomous uploader: research/fact-checking, integrations, OAuth, durable scheduling, formal approval records and end-to-end deployment remain on the roadmap.
+This is an independent community project and is not affiliated with, endorsed by or sponsored by YouTube, Google, Anthropic or any model/tool provider. Provider APIs, models and licences have their own terms; review them before use, especially for monetised or commercial work.
