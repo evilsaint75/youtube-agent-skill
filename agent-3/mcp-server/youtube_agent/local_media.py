@@ -9,6 +9,14 @@ from typing import Any
 
 DEFAULT_WHISPER_MODEL = (Path.home() / "Library/Application Support/YouTubeAgent3/models/ggml-base.en.bin")
 
+def find_media_binary(name: str) -> str | None:
+    """Prefer Homebrew's full FFmpeg build (includes libass subtitles filter)."""
+    full = Path("/opt/homebrew/opt/ffmpeg-full/bin") / name
+    if full.is_file():
+        return str(full)
+    return shutil.which(name)
+
+
 class LocalMediaError(RuntimeError):
     """Local media tool or input failed."""
 
@@ -53,7 +61,7 @@ def inspect_video(video_path: str, *, black_threshold: float = 0.10,
                   silence_min_duration: float = 2.0) -> dict[str, Any]:
     """Probe streams and detect sustained black frames/silence; findings require human review."""
     video = Path(video_path).expanduser().resolve()
-    ffprobe, ffmpeg = shutil.which("ffprobe"), shutil.which("ffmpeg")
+    ffprobe, ffmpeg = find_media_binary("ffprobe"), find_media_binary("ffmpeg")
     if not ffprobe or not ffmpeg:
         raise LocalMediaError("FFmpeg and FFprobe are required for local video QA")
     if not video.is_file():
