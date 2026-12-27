@@ -123,3 +123,19 @@ next script starts on the first step.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+
+---
+
+## YouTube Agent 3.0 (new architecture)
+
+The repository now includes an additive, provider-neutral Agent 3.0 architecture and initial MCP server scaffold.
+
+- [Agent 3.0 overview](agent-3/README.md)
+- [System architecture](agent-3/ARCHITECTURE.md)
+- [Agent behaviour specification](agent-3/AGENT_SPEC.md)
+- [Autonomy and approval policy](agent-3/AUTONOMY_POLICY.md)
+- [Implementation roadmap](agent-3/ROADMAP.md)
+- [MCP server scaffold](agent-3/mcp-server/README.md)
+
+Agent 3.0 is currently an architecture/scaffold, not a production-ready autonomous uploader. Integrations, OAuth, persistent scheduling, approval enforcement and end-to-end tests remain on the roadmap.
