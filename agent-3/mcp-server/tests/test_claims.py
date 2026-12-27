@@ -168,3 +168,36 @@ def test_evidence_timestamps_must_include_timezone(store):
         _evidence(store, claim["id"], accessed_at="2026-12-27T10:00:00")
     with pytest.raises(ClaimLedgerError, match="timezone offset"):
         _evidence(store, claim["id"], published_at="2025-01-02T10:00:00")
+
+
+def test_project_claim_readiness_requires_explicit_no_claims_or_supported_records(store):
+    from youtube_agent.claims import assess_project_claim_readiness
+
+    config = {
+        "channel_id": "channel-a", "project_id": "video-001",
+        "claim_ids": [], "no_factual_claims_confirmed": True,
+    }
+    assert assess_project_claim_readiness(config, store)["ready"] is True
+    config["no_factual_claims_confirmed"] = False
+    assert assess_project_claim_readiness(config, store)["ready"] is False
+
+
+def test_project_claim_readiness_checks_project_and_supported_assessment(store):
+    from youtube_agent.claims import assess_project_claim_readiness
+
+    claim = _claim(store)
+    config = {
+        "channel_id": "channel-a", "project_id": "video-001",
+        "claim_ids": [claim["id"]],
+    }
+    assert assess_project_claim_readiness(config, store)["ready"] is False
+    _evidence(store, claim["id"])
+    store.review_claim(
+        claim_id=claim["id"], channel_id="channel-a", decision="supported",
+        reviewer="operator", rationale="Evidence inspected and matched.",
+    )
+    assert assess_project_claim_readiness(config, store)["ready"] is True
+    config["project_id"] = "another-project"
+    result = assess_project_claim_readiness(config, store)
+    assert result["ready"] is False
+    assert any("different project" in item for item in result["blockers"])

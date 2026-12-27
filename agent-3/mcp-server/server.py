@@ -262,10 +262,10 @@ def validate_video_project(project_path: str) -> dict[str, Any]:
 def render_faceless_video(project_path: str, output_path: str) -> dict[str, Any]:
     """Render a local MP4, attach/burn optional SRT subtitles, then run media QA.
 
-    Approval readiness fails closed unless operator-confirmed rights, subtitles,
+    Approval readiness fails closed unless rights, subtitles, claim-ledger review,
     and automated QA pass. This does not publish, upload, or verify rights.
     """
-    return render_project(project_path, output_path)
+    return render_project(project_path, output_path, claim_store=claim_store)
 
 
 if __name__ == "__main__":

@@ -3,7 +3,24 @@
   "aspect_ratio": "16:9",
   "rights_confirmed": false,
   "scenes": [
-    {"image": "assets/ancient-city.jpg", "audio": "assets/scene-01-voiceover.wav", "duration_seconds": 18, "source_note": "Replace with image source and licence."},
-    {"image": "assets/aqueduct-detail.jpg", "audio": "assets/scene-02-voiceover.wav", "duration_seconds": 22, "source_note": "Replace with image source and licence."}
-  ]
+    {
+      "image": "assets/ancient-city.jpg",
+      "audio": "assets/scene-01-voiceover.wav",
+      "duration_seconds": 18,
+      "source_note": "Replace with image source and licence."
+    },
+    {
+      "image": "assets/aqueduct-detail.jpg",
+      "audio": "assets/scene-02-voiceover.wav",
+      "duration_seconds": 22,
+      "source_note": "Replace with image source and licence."
+    }
+  ],
+  "claim_review": {
+    "channel_id": "YOUR_CHANNEL_ID",
+    "project_id": "ancient-water-001",
+    "claim_ids": [
+      "CLAIM_ID_FROM_LEDGER"
+    ]
+  }
 }

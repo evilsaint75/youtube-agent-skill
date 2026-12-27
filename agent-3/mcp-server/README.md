@@ -11,7 +11,7 @@ Local-first MCP foundation for YouTube Agent 3.0.
 - Offline speech-to-subtitles with whisper.cpp and a locally stored English model (SRT output).
 - Local video QA for streams, sustained black frames and sustained silence using FFmpeg/FFprobe.
 - Optional SRT sidecar attachment and subtitle burn-in using FFmpeg with libass.
-- Fail-closed approval-readiness report requiring confirmed rights, attached subtitles and passing media QA; never publishes.
+- Fail-closed approval-readiness report requiring confirmed rights, attached subtitles, supported claim-ledger reviews (or explicit no-factual-claims attestation) and passing media QA; never publishes.
 - Deterministic script-to-scene planning: timed narration beats, visual prompts and asset placeholders.
 - Approximate scene timing alignment to real narration using timestamps from a local Whisper SRT.
 - Faceless-video JSON manifest validation.
@@ -107,3 +107,6 @@ The default voice is supplied by the operating system: macOS Speech (Daniel), Wi
 - `get_claim` and `list_claims`: read claims, evidence provenance and review history.
 
 The source URL, publisher, dates, excerpt and reviewer label are supplied by the operator and are not independently authenticated. The source hash is optional and only meaningful if calculated from a preserved source snapshot. The reviewer label is not an authenticated identity. These tools provide an auditable editorial record, not an automated fact checker, source retriever, legal review or permission system. Claims remain unverified until a human reviews their captured evidence. No network, paid service or cloud model is used by this feature.
+
+
+For approval readiness, each manifest must include a \`claim_review\` object with channel/project scope and claim IDs. All declared claims must be supported in the ledger. An explicit \`no_factual_claims_confirmed: true\` with an empty claim list is available for scripts that contain no factual claims. Missing claim review blocks readiness. The manifest cannot assert that a claim is supported; the renderer reads the SQLite ledger directly.

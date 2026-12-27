@@ -340,3 +340,67 @@ class ClaimLedgerStore:
         query += " ORDER BY created_at"
         with self._connect() as db:
             return [self._claim_dict(r) for r in db.execute(query, params).fetchall()]
+
+
+def assess_project_claim_readiness(
+    claim_review: Any, claim_store: ClaimLedgerStore | None,
+) -> dict[str, Any]:
+    """Check that every declared project claim has a supported human review."""
+    blockers: list[str] = []
+    if not isinstance(claim_review, dict):
+        return {"ready": False, "blockers": ["No claim_review ledger reference is attached"]}
+
+    try:
+        channel_id = _text(claim_review.get("channel_id"), "claim_review.channel_id", 200)
+        project_id = _text(claim_review.get("project_id"), "claim_review.project_id", 200)
+    except ClaimLedgerError as exc:
+        return {"ready": False, "blockers": [str(exc)]}
+
+    claim_ids = claim_review.get("claim_ids")
+    if not isinstance(claim_ids, list) or len(claim_ids) > 500:
+        return {"ready": False, "blockers": ["claim_review.claim_ids must be an array of at most 500 IDs"]}
+    if any(not isinstance(item, str) or not item.strip() for item in claim_ids):
+        return {"ready": False, "blockers": ["claim_review contains an invalid claim ID"]}
+    if len(set(claim_ids)) != len(claim_ids):
+        return {"ready": False, "blockers": ["claim_review contains duplicate claim IDs"]}
+
+    no_claims = claim_review.get("no_factual_claims_confirmed") is True
+    if not claim_ids:
+        if no_claims:
+            return {
+                "ready": True,
+                "blockers": [],
+                "reviewed_claim_count": 0,
+                "note": "Operator attested that the script contains no factual claims.",
+            }
+        return {
+            "ready": False,
+            "blockers": ["No claim IDs are attached; explicitly attest that the script has no factual claims if applicable"],
+        }
+    if no_claims:
+        blockers.append("no_factual_claims_confirmed cannot be true when claim IDs are attached")
+    if claim_store is None:
+        return {
+            "ready": False,
+            "blockers": ["Claim ledger is unavailable; claims cannot be checked"],
+            "reviewed_claim_count": 0,
+        }
+
+    for claim_id in claim_ids:
+        claim = claim_store.get_claim(claim_id, channel_id)
+        if claim is None:
+            blockers.append(f"Claim {claim_id} was not found in the declared channel")
+            continue
+        if claim.get("project_id") != project_id:
+            blockers.append(f"Claim {claim_id} belongs to a different project")
+        if claim.get("assessment") != "supported":
+            blockers.append(
+                f"Claim {claim_id} is {claim.get('assessment', 'unknown')}, not supported"
+            )
+    return {
+        "ready": not blockers,
+        "blockers": blockers,
+        "reviewed_claim_count": len(claim_ids) - sum(
+            1 for blocker in blockers if "not found" in blocker
+        ),
+    }

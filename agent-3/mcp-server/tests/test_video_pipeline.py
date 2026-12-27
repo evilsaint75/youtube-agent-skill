@@ -40,12 +40,13 @@ def test_approval_readiness_fails_closed_without_rights_captions_or_qa():
     from youtube_agent.video_pipeline import assess_approval_readiness
     result = assess_approval_readiness({"rights_confirmed": False}, {"passed": False})
     assert result["ready"] is False
-    assert len(result["blockers"]) == 3
+    assert len(result["blockers"]) == 4
 
 def test_approval_readiness_passes_only_with_all_gates():
     from youtube_agent.video_pipeline import assess_approval_readiness
     result = assess_approval_readiness(
-        {"rights_confirmed": True, "subtitles": "captions.srt"}, {"passed": True})
+        {"rights_confirmed": True, "subtitles": "captions.srt"}, {"passed": True},
+        {"ready": True, "blockers": [], "reviewed_claim_count": 0})
     assert result["ready"] is True
     assert result["blockers"] == []
 
@@ -93,3 +94,20 @@ def test_global_narration_manifest_defaults_to_loudnorm(tmp_path):
         "scenes": [{"image": "missing.jpg", "duration_seconds": 3}],
     })
     assert not any("audio_normalization" in error for error in report.errors)
+
+
+def test_approval_readiness_fails_without_claim_review():
+    from youtube_agent.video_pipeline import assess_approval_readiness
+    result = assess_approval_readiness(
+        {"rights_confirmed": True, "subtitles": "captions.srt"}, {"passed": True})
+    assert result["ready"] is False
+    assert any("claim-ledger" in blocker for blocker in result["blockers"])
+
+
+def test_claim_review_manifest_requires_explicit_scope_and_ids():
+    report = validate_project({
+        "title": "Claim review", "_manifest_dir": ".",
+        "claim_review": {"channel_id": "", "project_id": "p", "claim_ids": ["c"]},
+        "scenes": [{"image": "missing.jpg", "duration_seconds": 1}],
+    })
+    assert any("claim_review.channel_id" in error for error in report.errors)

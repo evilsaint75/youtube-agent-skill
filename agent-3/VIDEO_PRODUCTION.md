@@ -69,3 +69,10 @@ Use `create_claim` to save each selected statement under a channel and project. 
 `review_claim` records an explicit review decision, reviewer label and rationale. A supported decision requires at least one supporting excerpt and no unresolved contradicting excerpt; a contradicted decision has the inverse requirement. Evidence must exist before any review. Adding new evidence after a decision resets the assessment to `needs_review`. The reviewer label is supplied by the caller and is not an authenticated identity, so this is an editorial record, not an access-control or approval service.
 
 The ledger distinguishes evidence assessment from truth. A source excerpt can be misread, outdated, unreliable or unrelated; no automated source-quality or truth determination is made. Claims and evidence are scoped to a channel, and claims may additionally be scoped to a project. All records are stored in the existing local SQLite database. No network retrieval, hosted AI, credits, uploads or publication are involved.
+
+
+## Claim-review gate in project manifests
+
+The video renderer now checks the claim ledger when calculating approval readiness. Add a \`claim_review\` object to the manifest with \`channel_id\`, \`project_id\` and the exact \`claim_ids\` used by that project. Every listed claim must exist in that channel/project and have a human-recorded \`supported\` assessment. Missing, contradicted, inconclusive or newly changed claims block readiness. The renderer reads the same SQLite ledger used by the MCP tools; it does not trust a status copied into the manifest.
+
+If the script genuinely contains no factual claims, an operator may instead supply an empty \`claim_ids\` list and set \`no_factual_claims_confirmed: true\`. This is an explicit operator attestation, not automated detection. Omitting the claim-review object blocks readiness. This gate only checks claims that the operator has declared; it cannot prove the candidate extractor found every factual statement. It is a stronger editorial checkpoint, not a guarantee of truth.

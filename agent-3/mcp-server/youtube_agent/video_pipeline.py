@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from youtube_agent.claims import assess_project_claim_readiness
 from youtube_agent.local_media import find_media_binary
 
 SUPPORTED_ASPECT_RATIOS = {"16:9": (1920, 1080), "9:16": (1080, 1920), "1:1": (1080, 1080)}
@@ -119,20 +120,49 @@ def validate_project(project: dict[str, Any]) -> ValidationReport:
         errors.append("burn_subtitles requires a subtitles SRT file")
     if not isinstance(project.get("rights_confirmed", False), bool):
         errors.append("rights_confirmed must be a boolean")
+    claim_review = project.get("claim_review")
+    if claim_review is not None:
+        if not isinstance(claim_review, dict):
+            errors.append("claim_review must be an object")
+        else:
+            for field in ("channel_id", "project_id"):
+                if not isinstance(claim_review.get(field), str) or not claim_review[field].strip():
+                    errors.append(f"claim_review.{field} must be a non-empty string")
+            claim_ids = claim_review.get("claim_ids")
+            if not isinstance(claim_ids, list) or any(
+                not isinstance(item, str) or not item.strip() for item in claim_ids
+            ):
+                errors.append("claim_review.claim_ids must be an array of non-empty strings")
+            elif len(set(claim_ids)) != len(claim_ids):
+                errors.append("claim_review.claim_ids must not contain duplicates")
+            if "no_factual_claims_confirmed" in claim_review and not isinstance(
+                claim_review["no_factual_claims_confirmed"], bool
+            ):
+                errors.append("claim_review.no_factual_claims_confirmed must be a boolean")
     if project.get("rights_confirmed") is not True:
         warnings.append("Rights are not confirmed; do not publish until every asset is cleared.")
     return ValidationReport(not errors, tuple(errors), tuple(warnings))
 
-def assess_approval_readiness(project: dict[str, Any], quality_report: dict[str, Any]) -> dict[str, Any]:
-    """Fail closed unless rights, captions and automated media QA are all satisfied."""
+def assess_approval_readiness(
+    project: dict[str, Any],
+    quality_report: dict[str, Any],
+    claim_review_status: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Fail closed unless rights, captions, claim review and automated media QA pass."""
     blockers: list[str] = []
     if project.get("rights_confirmed") is not True:
         blockers.append("Rights have not been confirmed by the operator")
     if not project.get("subtitles"):
         blockers.append("No subtitle file is attached")
+    if claim_review_status is None or not claim_review_status.get("ready", False):
+        if claim_review_status and claim_review_status.get("blockers"):
+            blockers.extend(claim_review_status["blockers"])
+        else:
+            blockers.append("Factual claims have not passed the claim-ledger review gate")
     if not quality_report.get("passed", False):
         blockers.append("Automated video quality checks did not pass")
     return {"ready": not blockers, "blockers": blockers,
+            "claim_review": claim_review_status,
             "note": "Readiness is advisory and does not publish or approve a video automatically."}
 
 
@@ -143,7 +173,11 @@ def _subtitle_filter_path(path: Path) -> str:
         value = value.replace(char, "\\" + char)
     return value
 
-def render_project(project_path: str | Path, output_path: str | Path) -> dict[str, Any]:
+def render_project(
+    project_path: str | Path,
+    output_path: str | Path,
+    claim_store: Any | None = None,
+) -> dict[str, Any]:
     """Render scenes, attach or burn SRT subtitles, and run automated media QA."""
     project_file = Path(project_path).expanduser().resolve()
     project = load_project(project_file)
@@ -229,7 +263,10 @@ def render_project(project_path: str | Path, output_path: str | Path) -> dict[st
         shutil.rmtree(work, ignore_errors=True)
     from youtube_agent.local_media import inspect_video
     quality = inspect_video(str(output))
-    readiness = assess_approval_readiness(project, quality)
+    claim_review_status = assess_project_claim_readiness(
+        project.get("claim_review"), claim_store
+    )
+    readiness = assess_approval_readiness(project, quality, claim_review_status)
     return {"output": str(output), "title": project["title"], "scene_count": len(clips),
             "aspect_ratio": project.get("aspect_ratio", "16:9"),
             "rights_confirmed": bool(project.get("rights_confirmed", False)),
