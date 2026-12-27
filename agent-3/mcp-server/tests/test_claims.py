@@ -1,0 +1,170 @@
+"""Tests for the source-backed factual claim ledger."""
+import hashlib
+
+import pytest
+
+from youtube_agent.claims import ClaimLedgerError, ClaimLedgerStore
+
+
+def _claim(store, **overrides):
+    values = {
+        "channel_id": "channel-a",
+        "project_id": "video-001",
+        "claim_text": "The river flows through three countries.",
+        "idempotency_key": "claim-001",
+        "category": "geography",
+    }
+    values.update(overrides)
+    return store.create_claim(**values)
+
+
+def _evidence(store, claim_id, **overrides):
+    values = {
+        "claim_id": claim_id,
+        "channel_id": "channel-a",
+        "source_url": "https://example.org/report",
+        "source_title": "River report",
+        "publisher": "Example Institute",
+        "published_at": "2025-01-02T10:00:00+00:00",
+        "accessed_at": "2026-12-27T10:00:00+00:00",
+        "excerpt": "The river crosses three national borders.",
+        "relationship": "supports",
+        "content_sha256": hashlib.sha256(b"source snapshot").hexdigest(),
+        "locator": "Section 2, paragraph 4",
+    }
+    values.update(overrides)
+    return store.add_evidence(**values)
+
+
+@pytest.fixture
+def store(tmp_path):
+    return ClaimLedgerStore(tmp_path / "claims.sqlite3")
+
+
+def test_claim_creation_is_idempotent_and_initially_unverified(store):
+    first = _claim(store)
+    second = _claim(store)
+    assert first["id"] == second["id"]
+    assert first["assessment"] == "unverified"
+    assert store.list_claims(channel_id="channel-a", project_id="video-001") == [first]
+
+
+def test_idempotency_key_cannot_be_reused_for_different_claim(store):
+    _claim(store)
+    with pytest.raises(ClaimLedgerError, match="different claim content"):
+        _claim(store, claim_text="A different statement.")
+
+
+def test_claim_idempotency_checks_category_and_project(store):
+    _claim(store)
+    with pytest.raises(ClaimLedgerError):
+        _claim(store, category="history")
+    with pytest.raises(ClaimLedgerError):
+        _claim(store, project_id="video-002")
+
+
+@pytest.mark.parametrize("url", [
+    "file:///etc/passwd",
+    "javascript:alert(1)",
+    "https://user:password@example.org/report",
+    "//example.org/report",
+    "https://",
+])
+def test_evidence_rejects_unsafe_or_invalid_urls(store, url):
+    claim = _claim(store)
+    with pytest.raises(ClaimLedgerError):
+        _evidence(store, claim["id"], source_url=url)
+
+
+def test_evidence_requires_existing_claim_in_same_channel(store):
+    claim = _claim(store)
+    with pytest.raises(ClaimLedgerError, match="not found in this channel"):
+        _evidence(store, claim["id"], channel_id="other-channel")
+
+
+def test_evidence_records_hash_and_operator_supplied_provenance(store):
+    claim = _claim(store)
+    evidence = _evidence(store, claim["id"])
+    assert evidence["provenance"] == "operator_supplied"
+    assert evidence["excerpt_sha256"] == hashlib.sha256(
+        b"The river crosses three national borders."
+    ).hexdigest()
+    assert evidence["content_sha256"] == hashlib.sha256(b"source snapshot").hexdigest()
+
+
+def test_source_url_cannot_be_reused_with_different_snapshot_metadata(store):
+    claim = _claim(store)
+    _evidence(store, claim["id"])
+    with pytest.raises(ClaimLedgerError, match="different source metadata"):
+        _evidence(store, claim["id"], content_sha256=hashlib.sha256(b"changed").hexdigest())
+
+
+def test_review_is_blocked_without_evidence(store):
+    claim = _claim(store)
+    with pytest.raises(ClaimLedgerError, match="until evidence is attached"):
+        store.review_claim(
+            claim_id=claim["id"], channel_id="channel-a", decision="supported",
+            reviewer="operator", rationale="No source attached.",
+        )
+
+
+def test_supported_review_requires_supporting_and_no_contradicting_evidence(store):
+    claim = _claim(store)
+    _evidence(store, claim["id"])
+    _evidence(
+        store, claim["id"], source_url="https://example.org/counter-report",
+        source_title="Counter report", relationship="contradicts",
+    )
+    with pytest.raises(ClaimLedgerError, match="no unresolved contradicting"):
+        store.review_claim(
+            claim_id=claim["id"], channel_id="channel-a", decision="supported",
+            reviewer="operator", rationale="Conflicting evidence exists.",
+        )
+
+
+def test_human_review_is_recorded_and_visible_in_claim(store):
+    claim = _claim(store)
+    _evidence(store, claim["id"])
+    review = store.review_claim(
+        claim_id=claim["id"], channel_id="channel-a", decision="supported",
+        reviewer="editor@example.test", rationale="Compared the cited passage with the claim.",
+    )
+    result = store.get_claim(claim["id"], "channel-a")
+    assert result["assessment"] == "supported"
+    assert result["latest_review"]["id"] == review["id"]
+    assert len(result["review_history"]) == 1
+    assert len(result["evidence"]) == 1
+
+
+def test_new_evidence_invalidates_previous_assessment(store):
+    claim = _claim(store)
+    _evidence(store, claim["id"])
+    store.review_claim(
+        claim_id=claim["id"], channel_id="channel-a", decision="supported",
+        reviewer="operator", rationale="Initial evidence review.",
+    )
+    _evidence(
+        store, claim["id"], source_url="https://example.org/new-evidence",
+        source_title="New evidence", relationship="context",
+    )
+    assert store.get_claim(claim["id"], "channel-a")["assessment"] == "needs_review"
+
+
+def test_claims_are_scoped_by_channel_and_project(store):
+    claim = _claim(store)
+    assert store.get_claim(claim["id"], "another-channel") is None
+    assert store.list_claims(channel_id="another-channel") == []
+    assert store.list_claims(channel_id="channel-a", project_id="other-project") == []
+
+
+def test_invalid_assessment_filter_is_rejected(store):
+    with pytest.raises(ClaimLedgerError, match="invalid assessment"):
+        store.list_claims(channel_id="channel-a", assessment="approved")
+
+
+def test_evidence_timestamps_must_include_timezone(store):
+    claim = _claim(store)
+    with pytest.raises(ClaimLedgerError, match="timezone offset"):
+        _evidence(store, claim["id"], accessed_at="2026-12-27T10:00:00")
+    with pytest.raises(ClaimLedgerError, match="timezone offset"):
+        _evidence(store, claim["id"], published_at="2025-01-02T10:00:00")

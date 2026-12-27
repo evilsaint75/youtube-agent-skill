@@ -16,7 +16,7 @@
 - [ ] Provider-neutral research interface and source ledger.
 - [ ] Topic scoring, competitor monitoring and series planning.
 - [ ] Script writer with channel style profiles and evidence-linked structured scene plans.
-- [ ] Claim ledger, citation checks and editorial QA.
+- [x] Claim ledger MVP: local-model verbatim candidate suggestions, operator-supplied source evidence, provenance hashes, explicit review history and fail-closed contradictory-evidence checks. Automated source retrieval, source-quality scoring and truth assessment remain future work.
 
 ## Phase 3 — Faceless production
 - [x] Video project manifest and local asset validation.

@@ -35,7 +35,8 @@ See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) for the binding project rules.
 | Offline narration | Implemented; Windows System.Speech and macOS Speech verified locally |
 | Faceless-video manifest validation and FFmpeg assembly | Implemented; end-to-end MP4 smoke test passed on Windows |
 | Local AI provider status MCP tool | Implemented |
-| Research adapters and claim-level verification | Not implemented |
+| Local claim candidate extraction and source-backed claim ledger | Implemented; candidates are unsaved/unverified, evidence is operator-supplied and review is human-recorded |
+| Automated research, source retrieval and independent claim truth verification | Not implemented |
 | Scene planning | Implemented; automatic visual generation not implemented |
 | Local captions, approximate scene alignment and basic audiovisual QA | Implemented; comprehensive QA and forced alignment remain future work |
 | YouTube OAuth, upload and analytics | Not implemented |
@@ -68,7 +69,7 @@ pytest -q
 python server.py
 ```
 
-The local production tools use Ollama for script drafting, Windows System.Speech or macOS Speech for offline narration (with eSpeak NG fallback), and FFmpeg for MP4 assembly. Ollama must be started locally and a model must already be installed; Agent 3.0 never downloads models automatically.
+The local production tools use Ollama for script drafting and verbatim factual-claim candidate suggestions, Windows System.Speech or macOS Speech for offline narration (with eSpeak NG fallback), and FFmpeg for MP4 assembly. Claim suggestions are not saved or verified; the SQLite claim ledger stores operator-supplied evidence and explicit editorial review records. Ollama must be started locally and a model must already be installed; Agent 3.0 never downloads models automatically.
 
 ## Integration strategy
 

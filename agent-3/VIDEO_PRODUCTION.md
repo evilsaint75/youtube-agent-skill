@@ -58,3 +58,14 @@ The MCP tool `align_scene_plan_to_narration` accepts a scene-plan JSON file and 
 ## Continuous narration and audio normalisation
 
 A project manifest may set narration_audio to one audio file relative to the manifest directory. The renderer assembles the visual scenes with silent audio, then muxes the continuous narration track across the full scene timeline. audio_normalization accepts loudnorm (default, FFmpeg target -16 LUFS / -1.5 dBTP / 11 LU LRA) or none. Audio is resampled to 48 kHz stereo AAC. The narration is padded or trimmed to the scene timeline duration. Global narration and per-scene audio tracks cannot be combined in the same manifest; choose one mode. The input path is validated to exist inside the project directory. This is a deterministic render-time level treatment, not a guarantee that every listening environment or platform will perceive identical loudness. Review the final mix. Crossfade transitions remain future work.
+
+
+## Source-backed claim ledger
+
+The MCP tool `identify_script_claims` uses the installed local Ollama model to suggest factual claim candidates. It returns only exact verbatim sentences that also occur in the supplied script. This is an incomplete candidate-finding aid: it can miss factual statements and must not be treated as exhaustive. Candidate extraction does not save, source, approve or verify claims.
+
+Use `create_claim` to save each selected statement under a channel and project. The ledger starts every claim as unverified. `add_claim_evidence` records operator-supplied source metadata, an excerpt, its relationship to the claim (supports, contradicts or context), an optional locator and optional SHA-256 hash of a captured source snapshot. The tool does not fetch the URL or authenticate the excerpt; the operator must preserve and inspect the underlying source. URLs are restricted to HTTP(S), and source excerpts are hashed for change detection.
+
+`review_claim` records an explicit review decision, reviewer label and rationale. A supported decision requires at least one supporting excerpt and no unresolved contradicting excerpt; a contradicted decision has the inverse requirement. Evidence must exist before any review. Adding new evidence after a decision resets the assessment to `needs_review`. The reviewer label is supplied by the caller and is not an authenticated identity, so this is an editorial record, not an access-control or approval service.
+
+The ledger distinguishes evidence assessment from truth. A source excerpt can be misread, outdated, unreliable or unrelated; no automated source-quality or truth determination is made. Claims and evidence are scoped to a channel, and claims may additionally be scoped to a project. All records are stored in the existing local SQLite database. No network retrieval, hosted AI, credits, uploads or publication are involved.

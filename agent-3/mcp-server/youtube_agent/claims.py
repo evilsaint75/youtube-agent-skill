@@ -1,0 +1,342 @@
+"""Source-backed factual claim ledger.
+
+Stores operator-supplied source provenance and human review decisions. It does
+not fetch URLs, validate source credibility, or automatically determine truth.
+"""
+from __future__ import annotations
+
+import hashlib
+import re
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlsplit
+from uuid import uuid4
+
+from .domain import utc_now
+
+RELATIONSHIPS = {"supports", "contradicts", "context"}
+DECISIONS = {"supported", "contradicted", "inconclusive", "needs_review"}
+_SHA256 = re.compile(r"^[0-9a-fA-F]{64}$")
+
+
+class ClaimLedgerError(ValueError):
+    """Invalid claim-ledger input or state."""
+
+
+def _text(value: str, field: str, limit: int) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ClaimLedgerError(f"{field} is required")
+    value = value.strip()
+    if len(value) > limit:
+        raise ClaimLedgerError(f"{field} must be {limit} characters or fewer")
+    return value
+
+
+def _url(value: str) -> str:
+    value = _text(value, "source_url", 2048)
+    parsed = urlsplit(value)
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
+        raise ClaimLedgerError("source_url must be an absolute HTTP or HTTPS URL")
+    if parsed.username or parsed.password:
+        raise ClaimLedgerError("source_url must not contain embedded credentials")
+    try:
+        _ = parsed.port
+    except ValueError as exc:
+        raise ClaimLedgerError("source_url contains an invalid port") from exc
+    return value
+
+
+def _timestamp(value: str | None, field: str, required: bool = False) -> str | None:
+    if value is None or value == "":
+        if required:
+            raise ClaimLedgerError(f"{field} is required")
+        return None
+    value = _text(value, field, 64)
+    from datetime import datetime
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise ClaimLedgerError(f"{field} must be an ISO-8601 date/time") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ClaimLedgerError(f"{field} must include a timezone offset")
+    return value
+
+
+class ClaimLedgerStore:
+    """SQLite-backed claims, source records, evidence links and human review log."""
+
+    def __init__(self, database: str | Path):
+        self.database = str(database)
+        Path(self.database).parent.mkdir(parents=True, exist_ok=True)
+        self._initialise()
+
+    @contextmanager
+    def _connect(self):
+        db = sqlite3.connect(self.database, timeout=10)
+        try:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys = ON")
+            yield db
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+    def _initialise(self) -> None:
+        with self._connect() as db:
+            db.execute("PRAGMA journal_mode = WAL")
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS claims (
+                    id TEXT PRIMARY KEY,
+                    channel_id TEXT NOT NULL,
+                    project_id TEXT NOT NULL DEFAULT '',
+                    claim_text TEXT NOT NULL,
+                    category TEXT NOT NULL DEFAULT 'general',
+                    assessment TEXT NOT NULL DEFAULT 'unverified'
+                        CHECK (assessment IN ('unverified','supported','contradicted','inconclusive','needs_review')),
+                    idempotency_key TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    UNIQUE(channel_id, idempotency_key)
+                );
+                CREATE TABLE IF NOT EXISTS claim_sources (
+                    id TEXT PRIMARY KEY,
+                    channel_id TEXT NOT NULL,
+                    url TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    publisher TEXT,
+                    published_at TEXT,
+                    accessed_at TEXT NOT NULL,
+                    content_sha256 TEXT,
+                    provenance TEXT NOT NULL DEFAULT 'operator_supplied'
+                        CHECK (provenance IN ('operator_supplied','agent_retrieved')),
+                    created_at TEXT NOT NULL,
+                    UNIQUE(channel_id, url)
+                );
+                CREATE TABLE IF NOT EXISTS claim_evidence (
+                    id TEXT PRIMARY KEY,
+                    claim_id TEXT NOT NULL REFERENCES claims(id),
+                    source_id TEXT NOT NULL REFERENCES claim_sources(id),
+                    relationship TEXT NOT NULL CHECK (relationship IN ('supports','contradicts','context')),
+                    excerpt TEXT NOT NULL,
+                    locator TEXT,
+                    excerpt_sha256 TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(claim_id, source_id, relationship, excerpt_sha256)
+                );
+                CREATE TABLE IF NOT EXISTS claim_reviews (
+                    id TEXT PRIMARY KEY,
+                    claim_id TEXT NOT NULL REFERENCES claims(id),
+                    decision TEXT NOT NULL CHECK (decision IN ('supported','contradicted','inconclusive','needs_review')),
+                    reviewer TEXT NOT NULL,
+                    rationale TEXT NOT NULL,
+                    evidence_count INTEGER NOT NULL CHECK (evidence_count > 0),
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_claims_channel_status
+                    ON claims(channel_id, assessment, created_at);
+                CREATE INDEX IF NOT EXISTS idx_claim_evidence_claim
+                    ON claim_evidence(claim_id, created_at);
+            """)
+
+    @staticmethod
+    def _claim_dict(row: sqlite3.Row) -> dict[str, Any]:
+        result = dict(row)
+        result["latest_review"] = None
+        return result
+
+    def create_claim(
+        self, *, channel_id: str, claim_text: str, idempotency_key: str,
+        project_id: str = "", category: str = "general",
+    ) -> dict[str, Any]:
+        channel_id = _text(channel_id, "channel_id", 200)
+        claim_text = _text(claim_text, "claim_text", 2000)
+        idempotency_key = _text(idempotency_key, "idempotency_key", 200)
+        project_id = _text(project_id, "project_id", 200) if project_id else ""
+        category = _text(category, "category", 80)
+        now, claim_id = utc_now(), str(uuid4())
+        with self._connect() as db:
+            db.execute(
+                """INSERT OR IGNORE INTO claims
+                   (id,channel_id,project_id,claim_text,category,assessment,idempotency_key,created_at,updated_at)
+                   VALUES (?,?,?,?,?,'unverified',?,?,?)""",
+                (claim_id, channel_id, project_id, claim_text, category, idempotency_key, now, now),
+            )
+            row = db.execute(
+                "SELECT * FROM claims WHERE channel_id=? AND idempotency_key=?",
+                (channel_id, idempotency_key),
+            ).fetchone()
+            if (
+                row["claim_text"] != claim_text
+                or row["project_id"] != project_id
+                or row["category"] != category
+            ):
+                raise ClaimLedgerError("idempotency_key already exists for different claim content")
+            return self._claim_dict(row)
+
+    def add_evidence(
+        self, *, claim_id: str, channel_id: str, source_url: str,
+        source_title: str, excerpt: str, relationship: str,
+        publisher: str | None = None, published_at: str | None = None,
+        accessed_at: str, content_sha256: str | None = None,
+        locator: str | None = None,
+    ) -> dict[str, Any]:
+        claim_id = _text(claim_id, "claim_id", 64)
+        channel_id = _text(channel_id, "channel_id", 200)
+        source_url = _url(source_url)
+        source_title = _text(source_title, "source_title", 500)
+        excerpt = _text(excerpt, "excerpt", 4000)
+        if relationship not in RELATIONSHIPS:
+            raise ClaimLedgerError(f"relationship must be one of {sorted(RELATIONSHIPS)}")
+        accessed_at = _timestamp(accessed_at, "accessed_at", required=True)
+        published_at = _timestamp(published_at, "published_at")
+        if content_sha256 is not None and not _SHA256.fullmatch(content_sha256):
+            raise ClaimLedgerError("content_sha256 must be a 64-character SHA-256 hex digest")
+        publisher = _text(publisher, "publisher", 300) if publisher else None
+        locator = _text(locator, "locator", 500) if locator else None
+        excerpt_hash = hashlib.sha256(excerpt.encode("utf-8")).hexdigest()
+        source_id, evidence_id, now = str(uuid4()), str(uuid4()), utc_now()
+        with self._connect() as db:
+            claim = db.execute(
+                "SELECT id FROM claims WHERE id=? AND channel_id=?", (claim_id, channel_id)
+            ).fetchone()
+            if claim is None:
+                raise ClaimLedgerError("claim not found in this channel")
+            db.execute(
+                """INSERT OR IGNORE INTO claim_sources
+                   (id,channel_id,url,title,publisher,published_at,accessed_at,content_sha256,provenance,created_at)
+                   VALUES (?,?,?,?,?,?,?,?,'operator_supplied',?)""",
+                (source_id, channel_id, source_url, source_title, publisher,
+                 published_at, accessed_at, content_sha256, now),
+            )
+            source = db.execute(
+                "SELECT * FROM claim_sources WHERE channel_id=? AND url=?",
+                (channel_id, source_url),
+            ).fetchone()
+            if (
+                source["title"] != source_title
+                or source["publisher"] != publisher
+                or source["published_at"] != published_at
+                or source["content_sha256"] != content_sha256
+            ):
+                raise ClaimLedgerError(
+                    "This URL is already recorded with different source metadata or content hash"
+                )
+            inserted = db.execute(
+                """INSERT OR IGNORE INTO claim_evidence
+                   (id,claim_id,source_id,relationship,excerpt,locator,excerpt_sha256,created_at)
+                   VALUES (?,?,?,?,?,?,?,?)""",
+                (evidence_id, claim_id, source["id"], relationship, excerpt,
+                 locator, excerpt_hash, now),
+            )
+            if inserted.rowcount:
+                db.execute(
+                    "UPDATE claims SET assessment='needs_review',updated_at=? WHERE id=?",
+                    (now, claim_id),
+                )
+            row = db.execute(
+                """SELECT e.*,s.url,s.title AS source_title,s.publisher,s.published_at,
+                          s.accessed_at,s.content_sha256,s.provenance
+                   FROM claim_evidence e JOIN claim_sources s ON s.id=e.source_id
+                   WHERE e.claim_id=? AND e.source_id=? AND e.relationship=? AND e.excerpt_sha256=?""",
+                (claim_id, source["id"], relationship, excerpt_hash),
+            ).fetchone()
+            return dict(row)
+
+    def review_claim(
+        self, *, claim_id: str, channel_id: str, decision: str,
+        reviewer: str, rationale: str,
+    ) -> dict[str, Any]:
+        if decision not in DECISIONS:
+            raise ClaimLedgerError(f"decision must be one of {sorted(DECISIONS)}")
+        reviewer = _text(reviewer, "reviewer", 200)
+        rationale = _text(rationale, "rationale", 2000)
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            claim = db.execute(
+                "SELECT * FROM claims WHERE id=? AND channel_id=?",
+                (claim_id, channel_id),
+            ).fetchone()
+            if claim is None:
+                raise ClaimLedgerError("claim not found in this channel")
+            counts = {
+                row["relationship"]: row["n"]
+                for row in db.execute(
+                    "SELECT relationship,COUNT(*) AS n FROM claim_evidence WHERE claim_id=? GROUP BY relationship",
+                    (claim_id,),
+                ).fetchall()
+            }
+            total = sum(counts.values())
+            if total == 0:
+                raise ClaimLedgerError("A claim cannot be reviewed until evidence is attached")
+            if decision == "supported" and (counts.get("supports", 0) == 0 or counts.get("contradicts", 0) > 0):
+                raise ClaimLedgerError("Supported decision requires supporting evidence and no unresolved contradicting evidence")
+            if decision == "contradicted" and (counts.get("contradicts", 0) == 0 or counts.get("supports", 0) > 0):
+                raise ClaimLedgerError("Contradicted decision requires contradicting evidence and no unresolved supporting evidence")
+            now = utc_now()
+            review_id = str(uuid4())
+            db.execute(
+                """INSERT INTO claim_reviews
+                   (id,claim_id,decision,reviewer,rationale,evidence_count,created_at)
+                   VALUES (?,?,?,?,?,?,?)""",
+                (review_id, claim_id, decision, reviewer, rationale, total, now),
+            )
+            db.execute(
+                "UPDATE claims SET assessment=?,updated_at=? WHERE id=?",
+                (decision, now, claim_id),
+            )
+            return dict(db.execute(
+                "SELECT * FROM claim_reviews WHERE id=?", (review_id,)
+            ).fetchone())
+
+    def get_claim(self, claim_id: str, channel_id: str) -> dict[str, Any] | None:
+        claim_id = _text(claim_id, "claim_id", 64)
+        channel_id = _text(channel_id, "channel_id", 200)
+        with self._connect() as db:
+            row = db.execute(
+                "SELECT * FROM claims WHERE id=? AND channel_id=?", (claim_id, channel_id)
+            ).fetchone()
+            if row is None:
+                return None
+            result = self._claim_dict(row)
+            result["evidence"] = [dict(r) for r in db.execute(
+                """SELECT e.*,s.url,s.title AS source_title,s.publisher,s.published_at,
+                          s.accessed_at,s.content_sha256,s.provenance
+                   FROM claim_evidence e JOIN claim_sources s ON s.id=e.source_id
+                   WHERE e.claim_id=? ORDER BY e.created_at""", (claim_id,)
+            )]
+            review = db.execute(
+                "SELECT * FROM claim_reviews WHERE claim_id=? ORDER BY created_at DESC LIMIT 1",
+                (claim_id,),
+            ).fetchone()
+            result["latest_review"] = dict(review) if review else None
+            result["review_history"] = [dict(r) for r in db.execute(
+                "SELECT * FROM claim_reviews WHERE claim_id=? ORDER BY created_at",
+                (claim_id,),
+            )]
+            return result
+
+    def list_claims(
+        self, *, channel_id: str, project_id: str = "", assessment: str | None = None,
+    ) -> list[dict[str, Any]]:
+        channel_id = _text(channel_id, "channel_id", 200)
+        project_id = _text(project_id, "project_id", 200) if project_id else ""
+        if assessment is not None and assessment not in {
+            "unverified", "supported", "contradicted", "inconclusive", "needs_review"
+        }:
+            raise ClaimLedgerError("invalid assessment filter")
+        query = "SELECT * FROM claims WHERE channel_id=?"
+        params: list[Any] = [channel_id]
+        if project_id:
+            query += " AND project_id=?"
+            params.append(project_id)
+        if assessment:
+            query += " AND assessment=?"
+            params.append(assessment)
+        query += " ORDER BY created_at"
+        with self._connect() as db:
+            return [self._claim_dict(r) for r in db.execute(query, params).fetchall()]

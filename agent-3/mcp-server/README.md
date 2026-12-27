@@ -96,3 +96,14 @@ pytest -q
 ## Known limitations
 
 The default voice is supplied by the operating system: macOS Speech (Daniel), Windows System.Speech (system default), or eSpeak NG where neither native engine is available. Voice names vary by installed speech packages. eSpeak NG is the portable fallback and sounds more synthetic. The local LLM can draft but does not independently research or fact-check claims. Visual assets remain operator-supplied or independently sourced with rights evidence. Automatic image/video generation, exact forced word alignment, crossfade transitions, comprehensive loudness/clipping and subtitle-timing QA, YouTube OAuth and publishing remain future work. Burn-in requires an FFmpeg build with libass and the subtitles filter. The installed `base.en` speech model is English-only; choose another local Whisper model for other languages.
+
+
+## Source-backed claim ledger (v0.5.0)
+
+- `identify_script_claims(script, model)`: local Ollama candidate suggestions. Returns only exact script substrings, does not persist them, and does not verify them. The candidate list may be incomplete.
+- `create_claim(channel_id, claim_text, idempotency_key, project_id, category)`: saves a claim as unverified with channel/project scope.
+- `add_claim_evidence(...)`: stores operator-supplied HTTP(S) source metadata, excerpt, relationship, locator and optional source snapshot SHA-256. No URL is fetched and no source is authenticated.
+- `review_claim(...)`: appends a human review decision and rationale. Evidence is mandatory; unresolved opposing evidence blocks supported/contradicted decisions. New evidence resets the assessment to needs_review.
+- `get_claim` and `list_claims`: read claims, evidence provenance and review history.
+
+The source URL, publisher, dates, excerpt and reviewer label are supplied by the operator and are not independently authenticated. The source hash is optional and only meaningful if calculated from a preserved source snapshot. The reviewer label is not an authenticated identity. These tools provide an auditable editorial record, not an automated fact checker, source retriever, legal review or permission system. Claims remain unverified until a human reviews their captured evidence. No network, paid service or cloud model is used by this feature.
