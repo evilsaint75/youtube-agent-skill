@@ -1,31 +1,54 @@
-# Agent 3.0 MCP Server (scaffold)
+# Agent 3.0 MCP Server
 
-This folder contains the first MCP server skeleton for YouTube Agent 3.0.
+This is the first executable foundation for YouTube Agent 3.0.
 
-It currently exposes only an informational tool. It does **not** connect to YouTube or external providers and cannot upload, publish, spend money or schedule work.
+## Current capabilities
+
+- MCP server bootstrap.
+- Local SQLite persistence for work items.
+- Idempotent work-item creation.
+- Guarded job-state transitions.
+- Fail-closed classification of action types.
+- Tests and GitHub Actions CI.
+
+The server can record a plan but **does not execute it**. It does not connect to YouTube, create media, upload, schedule, publish, spend money or run background jobs. Public, paid and sensitive work items are stored as blocked.
 
 ## Requirements
 
 - Python 3.11+
-- A virtual environment
+- Virtual environment
 
 ## Run locally
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-pip install -e .
+pip install -e ".[dev]"
 python server.py
 ```
 
-On Windows PowerShell activate with `.venv\\Scripts\\Activate.ps1`.
+Windows PowerShell:
 
-## Next implementation steps
+```powershell
+.venv\\Scripts\\Activate.ps1
+```
 
-1. Add typed domain models for Channel, Project, Job, Source, Claim, Asset and Approval.
-2. Add a persistent store and audit log.
-3. Add the policy engine before registering write-capable tools.
-4. Add YouTube OAuth and read-only tools first.
-5. Add upload as private/unlisted only, then explicit publish approval.
+The MCP server uses `./data/agent3.sqlite3` by default. Override with `YOUTUBE_AGENT_DB`. The database is local development storage; do not use it as a shared production database.
 
-For hosted ChatGPT use, deploy a secured MCP endpoint with authentication and follow the current client requirements. Do not expose a local development server publicly.
+## Tools
+
+- `agent3_status` — capability status and limitations.
+- `create_work_item` — persist a JSON work item; no external action is run.
+- `get_work_item` — retrieve a work item by ID.
+
+Example work-item kinds include `research`, `analytics_read`, `draft_script`, `draft_metadata`, `draft_thumbnail`, `generate_media`, `upload_private`, `schedule_publication`, `publish_public` and `post_comment`. Unknown kinds are rejected. Paid/public/sensitive kinds are blocked.
+
+## Tests
+
+```bash
+pytest -q
+```
+
+## Next
+
+Implement a durable worker and approval service, then PostgreSQL/migrations, OAuth and read-only YouTube integrations. Only after reconciliation and end-to-end tests should upload/publishing tools be exposed.
