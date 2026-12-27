@@ -93,3 +93,5 @@ Contributions should include tests, documented permissions, cost classification,
 ## Disclaimer
 
 This is an independent community project and is not affiliated with, endorsed by or sponsored by YouTube, Google, Anthropic or any model/tool provider. Provider APIs, models and licences have their own terms; review them before use, especially for monetised or commercial work.
+
+Promotion: [free outreach pack, Dev.to article, Show HN draft and community checklist](docs/OUTREACH.md).
