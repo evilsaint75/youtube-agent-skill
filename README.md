@@ -1,57 +1,68 @@
-# YouTube Agent
+# YouTube Agent 3.0
 
-Open-source tools for building a creator-owned YouTube workflow â€” from research and planning through production checks. The repository contains the original Claude-oriented YouTube skills and a newer, local-first **YouTube Agent 3.0** prototype.
+**An open-source, local-first YouTube production workflow for individual creators and small teams.**
 
-**Project:** [evilsaint75/youtube-agent-skill](https://github.com/evilsaint75/youtube-agent-skill)  
-**Agent 3.0 status:** active prototype; not production-ready  
-**Cost policy:** no paid APIs, subscriptions, credits, trials, upgrades or automatic paid fallback  
-**License:** see [LICENSE](LICENSE) and the model/licence notices in Agent 3.0 documentation.
+YouTube Agent 3.0 explores how an AI-assisted creator workflow can run on local hardware, keep evidence and approvals visible, and avoid mandatory paid APIs or cloud-generation credits.
 
-## What is in this repository?
+<p align="center">
+  <a href="docs/demo-video/youtube-agent-3-demo.mp4"><strong>Watch the narrated overview (2m 19s)</strong></a>
+  ·
+  <a href="docs/demo-video/live-workflow-demo.mp4"><strong>Watch the live local workflow (30s)</strong></a>
+</p>
 
-### YouTube Agent 3.0 â€” local-first production prototype
+![Locally generated sample scene](docs/assets/agent3-local-scene-demo.png)
 
-Agent 3.0 is designed for individual creators as well as teams and agencies who want a transparent, self-hostable workflow.
+> **Project status:** active prototype — not production-ready. The demos show specific working local steps, not a finished autonomous YouTube uploader.
 
-Implemented capabilities include:
+## Why this project?
 
-- Local AI script drafting through Ollama.
-- Offline narration using Windows System.Speech, macOS Speech or eSpeak NG.
-- Local transcription and subtitle generation with whisper.cpp.
-- Script-to-scene planning and approximate narration-aware timing.
-- Local still-image generation through ComfyUI, with sequential batches and technical asset QA.
-- FFmpeg video assembly, continuous narration, loudness normalization and optional burned-in subtitles.
-- A source-backed factual-claim ledger with locally stored evidence snapshots and human review records.
-- Local HTML scene contact sheets.
-- Per-asset visual review and rights-decision history, with SHA-256 stale-record detection.
-- Fail-closed approval-readiness checks and an explicit zero-incremental-spend policy.
+Creator workflows often depend on several hosted services, recurring subscriptions and opaque automation. Agent 3.0 takes a different direction:
 
-**Important limitations:** YouTube OAuth, upload and analytics are not implemented. Automated source retrieval and independent fact verification are not implemented. The asset and rights records capture human attestations; they do not establish legal clearance. The current SQLite/MCP implementation is a prototype, not a multi-user production service.
+- **Local-first:** use local models and tools where available.
+- **Self-hostable:** keep project files and evidence on your own machine.
+- **Human-governed:** distinguish drafts, technical checks, human reviews and public actions.
+- **Fail-closed:** missing evidence, stale reviews, unknown actions and paid fallbacks do not silently pass.
+- **Provider-neutral:** keep the workflow logic separate from individual local tools.
 
-#### Local generation preview
+The zero-spend policy means the project will not initiate paid trials, subscriptions, upgrades, credit purchases or automatic paid fallbacks. Hardware, electricity and internet access may still have costs.
 
-![Example scene image generated locally through ComfyUI](docs/assets/agent3-local-scene-demo.png)
+## What works today?
 
-A real one-scene local-generation smoke-test asset. It is shown as a technical preview only: human review is required and rights are not confirmed. See [demo asset notes](agent-3/DEMO_ASSETS.md) for provenance and limitations.
+| Capability | Current implementation |
+|---|---|
+| Local AI-assisted drafting | Ollama adapter |
+| Offline narration | Windows System.Speech, macOS Speech, or eSpeak NG |
+| Local transcription | whisper.cpp |
+| Script-to-scene planning | Deterministic scene manifest generation |
+| Narration timing | Approximate alignment against local Whisper SRT |
+| Local visual generation | ComfyUI adapter with provenance sidecars |
+| Video assembly | FFmpeg, continuous narration, loudness normalisation and subtitles |
+| Technical media checks | FFprobe/FFmpeg asset and video QA |
+| Factual claim records | Source-backed claim ledger and human evidence review |
+| Asset review | Per-asset visual and rights decisions bound to SHA-256 |
+| Review workflow | Local HTML scene contact sheet and fail-closed readiness report |
 
-Watch the [YouTube Agent 3.0 demonstration video](docs/demo-video/youtube-agent-3-demo.mp4) (139 seconds), with [video notes and scope](docs/demo-video/README.md).
-Watch the [live local workflow recording](docs/demo-video/live-workflow-demo.mp4) showing the actual Windows run, including planning, offline narration, Whisper transcription, alignment and technical QA.`n`nStart here: [Agent 3.0 overview](agent-3/README.md).
+See the [Agent 3.0 overview](agent-3/README.md), [architecture](agent-3/ARCHITECTURE.md), [video production guide](agent-3/VIDEO_PRODUCTION.md) and [roadmap](agent-3/ROADMAP.md).
 
-### Original YouTube skills
+## Watch the demos
 
-The repository also retains the original Claude-oriented skills under `skills/`. They provide focused helpers for scripting, hooks, titles, thumbnails, Shorts, SEO, comment-reply drafting, retention review, ideas, stats, planning and humanising copy. See the individual skill instructions for their prerequisites and limits.
+1. **[Narrated overview](docs/demo-video/youtube-agent-3-demo.mp4)** — a feature and architecture walkthrough. See the [video notes](docs/demo-video/README.md).
+2. **[Live local workflow](docs/demo-video/live-workflow-demo.mp4)** — a short recording of a real local run covering planning, offline narration, transcription, approximate alignment and technical QA.
 
-## Quick start: Agent 3.0
+The sample generated image in this README is a technical preview. It still requires human review; its presence does not mean its rights are cleared. Review the [demo asset provenance and licence notes](agent-3/DEMO_ASSETS.md).
 
-Requirements: Python 3.11+, Git, and (for the local production path) the relevant local tools/models already installed. Agent 3.0 does not automatically download models.
+## Quick start
+
+Requirements: Python 3.11+, Git, and the relevant local tools/models for whichever workflow steps you want to run. Agent 3.0 does not automatically download large models.
 
 **Windows PowerShell**
 
 ```powershell
-cd agent-3/mcp-server
+git clone https://github.com/evilsaint75/youtube-agent-skill.git
+cd youtube-agent-skill/agent-3/mcp-server
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -e ".[dev]"
+python -m pip install -e ".[dev]"
 pytest -q
 python server.py
 ```
@@ -59,39 +70,56 @@ python server.py
 **macOS / Linux**
 
 ```bash
-cd agent-3/mcp-server
+git clone https://github.com/evilsaint75/youtube-agent-skill.git
+cd youtube-agent-skill/agent-3/mcp-server
 python3.11 -m venv .venv
 source .venv/bin/activate
-pip install -e ".[dev]"
+python -m pip install -e ".[dev]"
 pytest -q
 python server.py
 ```
 
-See [the MCP server README](agent-3/mcp-server/README.md) and [video production guide](agent-3/VIDEO_PRODUCTION.md) for setup and workflow details.
+For local production setup, follow the [MCP server README](agent-3/mcp-server/README.md) and [video production guide](agent-3/VIDEO_PRODUCTION.md). Install only the local providers you intend to use.
 
-## Zero-cost operating rules
+## Important limitations
 
-Agent 3.0 prioritises local and open-source tools. It must not initiate a paid trial, subscription, upgrade, credit purchase or paid fallback. Any hosted free allowance must be verified for the exact feature and must stop when the free quota is exhausted. Local hardware, electricity and internet access may still have costs.
+This project is a prototype. In particular:
 
-Read the binding [zero-cost policy](agent-3/ZERO_COST_POLICY.md) before configuring providers.
+- YouTube OAuth, uploading and publishing are **not implemented**.
+- YouTube analytics integration is **not implemented**.
+- Automatic web research/source retrieval and independent fact verification are **not implemented**.
+- Claim evidence is operator-supplied and must be assessed by a person.
+- Asset rights records are human attestations, not legal advice or legal clearance.
+- Generated image models have their own licences and use restrictions; check them before commercial or monetised use.
+- The current SQLite/MCP implementation is not a production multi-user service.
 
-## Safety and editorial controls
+## Safety and cost rules
 
-- Drafting and local preparation are distinct from public actions.
-- Public publishing requires explicit, exact human approval.
+- No paid API, paid trial, subscription, upgrade, credit purchase or automatic paid fallback.
+- If a free quota is exhausted, stop rather than silently switching to a paid route.
+- Public actions require explicit human approval.
 - Unknown, destructive or paid actions fail closed.
-- Claims remain unverified until reviewed against evidence by a person.
-- New or changed image files invalidate earlier asset decisions through content hashes.
-- A recorded rights decision is an operator attestation, not a legal opinion or automated licence check.
+- Unreviewed claims and assets do not become approved by default.
+- A changed asset invalidates prior SHA-256-bound review decisions.
 
-## Roadmap and contribution
+Read the [zero-cost policy](agent-3/ZERO_COST_POLICY.md) and [autonomy policy](agent-3/AUTONOMY_POLICY.md) before configuring the system.
 
-Read the [architecture](agent-3/ARCHITECTURE.md), [behaviour specification](agent-3/AGENT_SPEC.md), [autonomy policy](agent-3/AUTONOMY_POLICY.md), [roadmap](agent-3/ROADMAP.md) and [decisions](agent-3/DECISIONS.md).
+## Contributing
 
-Contributions should include tests, documented permissions, cost classification, quota handling, idempotency and failure handling. Do not commit credentials, private media or personal data.
+Bug reports, reproducible test cases, documentation improvements and carefully scoped provider adapters are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [contribution roadmap](agent-3/ROADMAP.md).
 
-## Disclaimer
+The repository also retains the original Claude-oriented YouTube skills under [skills/](skills/). Agent 3.0 is a separate, newer prototype in [agent-3/](agent-3/).
 
-This is an independent community project and is not affiliated with, endorsed by or sponsored by YouTube, Google, Anthropic or any model/tool provider. Provider APIs, models and licences have their own terms; review them before use, especially for monetised or commercial work.
+## Project links
 
-Promotion: [free outreach pack, Dev.to article, Show HN draft and community checklist](docs/OUTREACH.md).
+- [Agent 3.0 documentation](agent-3/README.md)
+- [Architecture](agent-3/ARCHITECTURE.md)
+- [Roadmap](agent-3/ROADMAP.md)
+- [Free GitHub-only launch and outreach pack](docs/OUTREACH.md)
+- [Demo video notes](docs/demo-video/README.md)
+
+## Licence and independence
+
+See [LICENSE](LICENSE). Individual models, tools and generated assets may have separate terms and restrictions; review them independently.
+
+This is an independent community project and is not affiliated with, endorsed by or sponsored by YouTube, Google, Anthropic, or any model/tool provider.

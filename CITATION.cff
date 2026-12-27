@@ -1,0 +1,8 @@
+cff-version: 1.2.0
+message: "If you use this software in research or a project, please cite the repository."
+title: "YouTube Agent 3.0"
+type: software
+authors:
+  - name: "Evil Saint"
+    alias: "evilsaint75"
+repository-code: "https://github.com/evilsaint75/youtube-agent-skill"
