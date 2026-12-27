@@ -1,4 +1,4 @@
-"""Fail-closed policy checks for consequential actions."""
+"""Fail-closed policy checks for consequential actions and zero-cost operation."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -17,16 +17,16 @@ class PolicyResult:
     reason: str
 
 
-# Public publishing and paid generation are deliberately not auto-approved
-# by this initial release. Sensitive/destructive actions are always denied
-# to the automated executor and must be performed by the owner out of band.
+# Paid generation is intentionally not an executable tier in the zero-cost
+# edition. Free/local generation is governed separately by cost_policy.py.
 ACTION_TIERS: dict[str, str] = {
     "research": "read_only",
     "analytics_read": "read_only",
     "draft_script": "draft",
     "draft_metadata": "draft",
     "draft_thumbnail": "draft",
-    "generate_media": "metered",
+    "generate_media": "paid",
+    "generate_free_media": "free_quota",
     "upload_private": "public",
     "schedule_publication": "public",
     "publish_public": "public",
@@ -41,8 +41,9 @@ def evaluate_action(
     *,
     has_exact_approval: bool = False,
     within_budget: bool = False,
+    free_quota_available: bool = False,
 ) -> PolicyResult:
-    """Evaluate an action. Unknown actions are denied (fail closed)."""
+    """Evaluate an action. Unknown and paid actions are denied (fail closed)."""
     tier = ACTION_TIERS.get(action)
     if tier is None:
         return PolicyResult(Decision.DENY, "Unknown action; policy fails closed.")
@@ -51,12 +52,12 @@ def evaluate_action(
         return PolicyResult(Decision.ALLOW, "Read-only action.")
     if tier == "draft":
         return PolicyResult(Decision.ALLOW, "Draft-only action; no external side effect.")
-    if tier == "metered":
-        if not within_budget:
-            return PolicyResult(Decision.REQUIRE_APPROVAL, "Paid generation requires an explicit budget and approval.")
-        if not has_exact_approval:
-            return PolicyResult(Decision.REQUIRE_APPROVAL, "Paid generation requires approval for this exact job and cost.")
-        return PolicyResult(Decision.ALLOW, "Exact paid-generation approval and budget are present.")
+    if tier == "paid":
+        return PolicyResult(Decision.DENY, "Paid generation is disabled by the zero-cost policy.")
+    if tier == "free_quota":
+        if not free_quota_available:
+            return PolicyResult(Decision.DENY, "No verified free allowance is available.")
+        return PolicyResult(Decision.ALLOW, "Verified free allowance; no payment or upgrade permitted.")
     if tier == "public":
         if not has_exact_approval:
             return PolicyResult(Decision.REQUIRE_APPROVAL, "External/public action requires exact human approval.")
