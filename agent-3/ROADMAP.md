@@ -9,7 +9,7 @@
 - [x] Local SQLite job model, idempotent creation and guarded transitions.
 - [ ] PostgreSQL production store, migrations and tenant isolation.
 - [ ] Durable queue, retry policy and worker heartbeats.
-- [ ] Durable audit log and exact-scope approval service.
+- [x] Local append-only audit log and expiring exact-scope approval store (channel/job/action/scope-hash bound); production identity, distributed storage and tamper-evident export remain future work.
 - [ ] CLI, deployment configuration and operational diagnostics.
 
 ## Phase 2 — Research and editorial
