@@ -62,6 +62,23 @@ def validate_project(project: dict[str, Any]) -> ValidationReport:
     normalization = project.get("audio_normalization", "loudnorm")
     if normalization not in {"loudnorm", "none"}:
         errors.append("audio_normalization must be 'loudnorm' or 'none'")
+    transition_seconds = project.get("transition_seconds", 0)
+    if (not isinstance(transition_seconds, (int, float))
+            or isinstance(transition_seconds, bool) or transition_seconds < 0):
+        errors.append("transition_seconds must be a number greater than or equal to zero")
+    elif transition_seconds > 0:
+        if not isinstance(scenes, list) or len(scenes) < 2:
+            errors.append("transition_seconds requires at least two scenes")
+        else:
+            scene_durations = [
+                scene.get("duration_seconds") for scene in scenes if isinstance(scene, dict)
+            ]
+            if (len(scene_durations) == len(scenes)
+                    and all(isinstance(value, (int, float)) and not isinstance(value, bool)
+                            and value > 0 for value in scene_durations)
+                    and any(transition_seconds >= min(scene_durations[i], scene_durations[i + 1])
+                            for i in range(len(scene_durations) - 1))):
+                errors.append("transition_seconds must be shorter than every adjacent scene")
     scenes = project.get("scenes")
     if not isinstance(scenes, list) or not scenes:
         errors.append("scenes must be a non-empty array")
@@ -187,6 +204,33 @@ def _subtitle_filter_path(path: Path) -> str:
         value = value.replace(char, "\\" + char)
     return value
 
+def _build_crossfade_filter(scene_durations: list[float], transition_seconds: float) -> str:
+    """Build chained video and audio crossfades for equally encoded scene clips."""
+    if len(scene_durations) < 2 or transition_seconds <= 0:
+        raise ValueError("Crossfades require at least two scenes and a positive duration")
+    video_label = "[0:v]"
+    audio_label = "[0:a]"
+    graph: list[str] = []
+    elapsed = 0.0
+    for index, _scene_duration in enumerate(scene_durations[1:], start=1):
+        elapsed += scene_durations[index - 1]
+        offset = elapsed - transition_seconds * index
+        next_video = f"[v{index}]"
+        next_audio = f"[a{index}]"
+        graph.append(
+            f"{video_label}[{index}:v]xfade=transition=fade:"
+            f"duration={transition_seconds:.3f}:offset={offset:.3f}{next_video}"
+        )
+        graph.append(
+            f"{audio_label}[{index}:a]acrossfade=d={transition_seconds:.3f}:"
+            f"c1=tri:c2=tri{next_audio}"
+        )
+        video_label, audio_label = next_video, next_audio
+    graph.append(f"{video_label}null[vout]")
+    graph.append(f"{audio_label}anull[aout]")
+    return ";".join(graph)
+
+
 def render_project(
     project_path: str | Path,
     output_path: str | Path,
@@ -230,17 +274,38 @@ def render_project(
             if result.returncode:
                 raise VideoProjectError(f"FFmpeg failed on scene {index}: {result.stderr[-1200:]}")
             clips.append(clip)
-        concat_file = work / "concat.txt"
-        concat_file.write_text("".join(f"file '{p.as_posix()}'\n" for p in clips), encoding="utf-8")
-        result = subprocess.run(
-            [ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_file),
-             "-c", "copy", "-movflags", "+faststart", str(output)],
-            capture_output=True, text=True, check=False)
-        if result.returncode:
-            raise VideoProjectError(f"FFmpeg concat failed: {result.stderr[-1200:]}")
+        transition_seconds = float(project.get("transition_seconds", 0))
+        if transition_seconds > 0:
+            transition_args = [ffmpeg, "-y"]
+            for clip in clips:
+                transition_args += ["-i", str(clip)]
+            durations = [float(scene["duration_seconds"]) for scene in project["scenes"]]
+            transition_args += [
+                "-filter_complex", _build_crossfade_filter(durations, transition_seconds),
+                "-map", "[vout]", "-map", "[aout]", "-c:v", "libx264",
+                "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+                "-movflags", "+faststart", str(output),
+            ]
+            result = subprocess.run(transition_args, capture_output=True, text=True, check=False)
+            if result.returncode:
+                raise VideoProjectError(
+                    f"FFmpeg crossfade render failed: {result.stderr[-1200:]}"
+                )
+        else:
+            concat_file = work / "concat.txt"
+            concat_file.write_text(
+                "".join("file '" + p.as_posix() + "'\\n" for p in clips), encoding="utf-8"
+            )
+            result = subprocess.run(
+                [ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_file),
+                 "-c", "copy", "-movflags", "+faststart", str(output)],
+                capture_output=True, text=True, check=False)
+            if result.returncode:
+                raise VideoProjectError(f"FFmpeg concat failed: {result.stderr[-1200:]}")
         narration_audio = project.get("narration_audio")
         if narration_audio:
-            total_duration = sum(float(scene["duration_seconds"]) for scene in project["scenes"])
+            total_duration = sum(float(scene["duration_seconds"]) for scene in project["scenes"]) - transition_seconds * max(0, len(project["scenes"]) - 1)
             muxed = output.with_name(f".{output.stem}.narrated{output.suffix}")
             audio_filter = "loudnorm=I=-16:TP=-1.5:LRA=11" if project.get(
                 "audio_normalization", "loudnorm"
@@ -295,6 +360,8 @@ def render_project(
             "subtitle_sidecar": subtitle_sidecar if project.get("subtitles") else None,
             "subtitles_burned_in": bool(project.get("subtitles") and project.get("burn_subtitles", False)),
             "continuous_narration": bool(project.get("narration_audio")),
+            "transition": "fade" if project.get("transition_seconds", 0) else "cut",
+            "transition_seconds": float(project.get("transition_seconds", 0)),
             "audio_normalization": project.get("audio_normalization", "loudnorm") if project.get("narration_audio") else None,
             "validation": report.to_dict(), "quality_check": quality,
             "approval_readiness": readiness, "published": False}
