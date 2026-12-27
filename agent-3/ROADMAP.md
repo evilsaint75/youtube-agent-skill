@@ -26,12 +26,13 @@
 - [ ] Local image/video generation or reusable original graphic templates.
 - [x] Deterministic script-to-scene planner, word-count timing and operator-reviewed visual prompts.
 - [x] Approximate scene-boundary alignment to local Whisper SRT timestamps.
-- [ ] Continuous narration timeline, transitions and audio normalisation.
+- [x] Continuous narration timeline and configurable FFmpeg loudness normalisation.
+- [ ] Scene crossfade transitions.
 - [x] Offline English speech transcription to SRT using local whisper.cpp and the installed base.en model.
 - [x] SRT sidecar attachment and optional subtitle burn-in using FFmpeg/libass.
 - [ ] Chapters and thumbnail generation.
 - [x] Initial FFmpeg/FFprobe QA: stream presence, dimensions, duration, sustained black frames and silence.
-- [ ] Extended QA: clipping, aspect-ratio presets, loudness targets and subtitle timing checks.
+- [ ] Extended QA: clipping, measured loudness conformance and subtitle timing checks.
 - [ ] Rights/provenance ledger and asset licence evidence.
 - [ ] Long-form and Shorts presets with reusable channel styles.
 

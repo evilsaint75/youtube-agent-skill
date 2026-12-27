@@ -54,3 +54,42 @@ def test_non_boolean_rights_confirmation_is_rejected():
     report = validate_project({"title": "Invalid rights flag", "rights_confirmed": "false",
         "_manifest_dir": ".", "scenes": [{"image": "missing.jpg", "duration_seconds": 1}]})
     assert any("rights_confirmed must be a boolean" in error for error in report.errors)
+
+
+def test_global_narration_audio_must_exist_inside_project(tmp_path):
+    report = validate_project({
+        "title": "Narration", "_manifest_dir": str(tmp_path),
+        "narration_audio": "../outside.wav",
+        "scenes": [{"image": "missing.jpg", "duration_seconds": 3}],
+    })
+    assert any("narration_audio path escapes" in error for error in report.errors)
+
+
+def test_global_narration_rejects_missing_file_and_invalid_normalization(tmp_path):
+    report = validate_project({
+        "title": "Narration", "_manifest_dir": str(tmp_path),
+        "narration_audio": "voice.wav", "audio_normalization": "boost",
+        "scenes": [{"image": "missing.jpg", "duration_seconds": 3}],
+    })
+    assert any("narration audio file not found" in error for error in report.errors)
+    assert any("audio_normalization" in error for error in report.errors)
+
+
+def test_global_narration_cannot_be_combined_with_scene_audio(tmp_path):
+    (tmp_path / "voice.wav").write_bytes(b"fixture")
+    report = validate_project({
+        "title": "Narration", "_manifest_dir": str(tmp_path),
+        "narration_audio": "voice.wav",
+        "scenes": [{"image": "missing.jpg", "audio": "voice.wav", "duration_seconds": 3}],
+    })
+    assert any("cannot be combined with per-scene audio" in error for error in report.errors)
+
+
+def test_global_narration_manifest_defaults_to_loudnorm(tmp_path):
+    (tmp_path / "voice.wav").write_bytes(b"fixture")
+    report = validate_project({
+        "title": "Narration", "_manifest_dir": str(tmp_path),
+        "narration_audio": "voice.wav",
+        "scenes": [{"image": "missing.jpg", "duration_seconds": 3}],
+    })
+    assert not any("audio_normalization" in error for error in report.errors)

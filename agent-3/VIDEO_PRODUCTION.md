@@ -53,3 +53,8 @@ The MCP tool `plan_script_scenes` writes a JSON draft from a reviewed script. It
 ## Narration-aware scene timing
 
 The MCP tool `align_scene_plan_to_narration` accepts a scene-plan JSON file and an SRT produced from the actual narration audio. It maps cumulative script word progress to SRT cue timestamps and writes a new aligned plan. This is deterministic proportional alignment, not forced alignment: it does not compare phonemes or guarantee exact word-to-audio boundaries, and recognition errors or script changes can shift cuts. Review scene boundaries against the audio before rendering. The local end-to-end test used macOS Speech and the already-installed whisper.cpp model; no hosted service or paid credit was used.
+
+
+## Continuous narration and audio normalisation
+
+A project manifest may set narration_audio to one audio file relative to the manifest directory. The renderer assembles the visual scenes with silent audio, then muxes the continuous narration track across the full scene timeline. audio_normalization accepts loudnorm (default, FFmpeg target -16 LUFS / -1.5 dBTP / 11 LU LRA) or none. Audio is resampled to 48 kHz stereo AAC. The narration is padded or trimmed to the scene timeline duration. Global narration and per-scene audio tracks cannot be combined in the same manifest; choose one mode. The input path is validated to exist inside the project directory. This is a deterministic render-time level treatment, not a guarantee that every listening environment or platform will perceive identical loudness. Review the final mix. Crossfade transitions remain future work.

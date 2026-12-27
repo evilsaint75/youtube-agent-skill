@@ -47,6 +47,19 @@ def validate_project(project: dict[str, Any]) -> ValidationReport:
     ratio = project.get("aspect_ratio", "16:9")
     if ratio not in SUPPORTED_ASPECT_RATIOS:
         errors.append("aspect_ratio must be one of: 16:9, 9:16, 1:1")
+    narration_audio = project.get("narration_audio")
+    if narration_audio is not None:
+        if not isinstance(narration_audio, str) or not narration_audio.strip():
+            errors.append("narration_audio must be a relative audio file path")
+        else:
+            narration_path = (base / narration_audio).resolve()
+            if not narration_path.is_relative_to(base):
+                errors.append("narration_audio path escapes the project directory")
+            elif not narration_path.is_file():
+                errors.append(f"narration audio file not found: {narration_audio}")
+    normalization = project.get("audio_normalization", "loudnorm")
+    if normalization not in {"loudnorm", "none"}:
+        errors.append("audio_normalization must be 'loudnorm' or 'none'")
     scenes = project.get("scenes")
     if not isinstance(scenes, list) or not scenes:
         errors.append("scenes must be a non-empty array")
@@ -82,6 +95,10 @@ def validate_project(project: dict[str, Any]) -> ValidationReport:
                     errors.append(f"scene {index}: audio file not found: {audio}")
         if not scene.get("source_note"):
             warnings.append(f"scene {index}: add source_note / rights provenance before publishing")
+    if narration_audio is not None and any(
+        isinstance(scene, dict) and scene.get("audio") for scene in scenes
+    ):
+        errors.append("narration_audio cannot be combined with per-scene audio tracks")
     if total:
         warnings.append(f"Estimated runtime: {int(total // 60)}m {int(total % 60)}s")
     subtitles = project.get("subtitles")
@@ -150,7 +167,7 @@ def render_project(project_path: str | Path, output_path: str | Path) -> dict[st
             clip = work / f"scene_{index:04d}.mp4"
             args = [ffmpeg, "-y", "-loop", "1", "-framerate", "30", "-i", str(image)]
             audio = scene.get("audio")
-            if audio:
+            if audio and not project.get("narration_audio"):
                 args += ["-i", str((base / audio).resolve())]
             else:
                 args += ["-f", "lavfi", "-t", str(duration), "-i",
@@ -173,6 +190,23 @@ def render_project(project_path: str | Path, output_path: str | Path) -> dict[st
             capture_output=True, text=True, check=False)
         if result.returncode:
             raise VideoProjectError(f"FFmpeg concat failed: {result.stderr[-1200:]}")
+        narration_audio = project.get("narration_audio")
+        if narration_audio:
+            total_duration = sum(float(scene["duration_seconds"]) for scene in project["scenes"])
+            muxed = output.with_name(f".{output.stem}.narrated{output.suffix}")
+            audio_filter = "loudnorm=I=-16:TP=-1.5:LRA=11" if project.get(
+                "audio_normalization", "loudnorm"
+            ) == "loudnorm" else "anull"
+            mux_result = subprocess.run(
+                [ffmpeg, "-y", "-i", str(output), "-i", str((base / narration_audio).resolve()),
+                 "-map", "0:v:0", "-map", "1:a:0", "-af", f"aresample=48000,{audio_filter},apad",
+                 "-t", f"{total_duration:.3f}", "-c:v", "copy", "-c:a", "aac",
+                 "-b:a", "192k", "-ar", "48000", "-ac", "2",
+                 "-movflags", "+faststart", str(muxed)],
+                capture_output=True, text=True, check=False)
+            if mux_result.returncode:
+                raise VideoProjectError(f"Narration mux/normalization failed: {mux_result.stderr[-1200:]}")
+            muxed.replace(output)
         subtitle_sidecar: str | None = None
         if project.get("subtitles"):
             subtitle_source = (base / project["subtitles"]).resolve()
@@ -201,5 +235,7 @@ def render_project(project_path: str | Path, output_path: str | Path) -> dict[st
             "rights_confirmed": bool(project.get("rights_confirmed", False)),
             "subtitle_sidecar": subtitle_sidecar if project.get("subtitles") else None,
             "subtitles_burned_in": bool(project.get("subtitles") and project.get("burn_subtitles", False)),
+            "continuous_narration": bool(project.get("narration_audio")),
+            "audio_normalization": project.get("audio_normalization", "loudnorm") if project.get("narration_audio") else None,
             "validation": report.to_dict(), "quality_check": quality,
             "approval_readiness": readiness, "published": False}
