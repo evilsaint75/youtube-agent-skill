@@ -138,4 +138,4 @@ The repository now includes an additive, provider-neutral Agent 3.0 local protot
 - [Implementation roadmap](agent-3/ROADMAP.md)
 - [MCP server scaffold](agent-3/mcp-server/README.md)
 
-Agent 3.0 currently supports local script drafting, offline narration, whisper.cpp subtitles, FFmpeg video assembly and initial audiovisual QA. It is not a production-ready autonomous uploader: research/fact-checking, integrations, OAuth, durable scheduling, approval enforcement and end-to-end deployment remain on the roadmap.
+Agent 3.0 currently supports local script drafting, offline narration, whisper.cpp subtitles, FFmpeg video assembly, optional subtitle burn-in and initial audiovisual QA with an approval-readiness report. It is not a production-ready autonomous uploader: research/fact-checking, integrations, OAuth, durable scheduling, formal approval records and end-to-end deployment remain on the roadmap.
