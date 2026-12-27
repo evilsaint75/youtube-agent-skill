@@ -2,48 +2,42 @@
 
 Faceless video creation is a first-class Agent 3.0 workflow: research, script, evidence review, narration, visual plan, assembly, quality checks, packaging and (later) approved publishing.
 
-## Workflow
+## Zero-cost local workflow
 
-1. Research a topic and produce a brief with source URLs, dates and audience angle.
-2. Write a hook, narration, scene beats and ending; retain a claim ledger.
-3. Review factual claims, attribution, sensitive topics and originality.
-4. Generate narration and visuals through configured provider adapters; record provider, prompt, cost and asset provenance.
-5. Assemble a project manifest and render from rights-cleared assets.
-6. Run QA for duration, aspect ratio, audio peaks, silence, captions, black frames and continuity.
-7. Prepare title, description, chapters, thumbnail brief and captions.
-8. Upload privately first; public scheduling/publishing requires exact approval and a future YouTube integration.
+1. Prepare a topic brief and source URLs; research adapters are not yet implemented.
+2. Draft the script with a local Ollama model through the MCP tool `draft_video_script`.
+3. Review factual claims and collect evidence independently. The local model is not a research source.
+4. Create narration with offline eSpeak NG using `synthesize_narration`.
+5. Add original or rights-cleared still images to a project manifest.
+6. Validate and render with `validate_video_project` and `render_faceless_video` using FFmpeg.
+7. Check the output and prepare metadata manually.
 
-## Working local slice
+All local generation happens on the operator's Mac. No hosted AI endpoint, paid API, subscription, trial, credit or paid fallback is used.
 
-The Python package includes a manifest validator and FFmpeg renderer for still-image scenes with optional per-scene narration. It is deterministic assembly, not an AI media generator. It does not fetch assets, synthesize voices, generate images, spend money or publish.
+## Local AI components
 
-Install FFmpeg separately, then install the package:
+- **Script drafting:** Ollama on `127.0.0.1:11434`, default model `qwen3.5:4b`; no automatic model downloads.
+- **Narration:** eSpeak NG, default voice `en-gb`, offline WAV output.
+- **Assembly:** FFmpeg and FFprobe.
+- **State:** Python 3.11+ and local SQLite.
 
-```bash
-cd agent-3/mcp-server
-pip install -e ".[dev]"
-```
+See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) and [mcp-server/README.md](mcp-server/README.md).
 
-Copy examples/faceless-video-project.json, add an assets directory and replace sample paths with original or licensed files. Asset paths must remain inside the manifest directory.
+## Working local video slice
 
-MCP tools:
-- validate_video_project(project_path)
-- render_faceless_video(project_path, output_path)
+The Python package includes a manifest validator and FFmpeg renderer for still-image scenes with optional per-scene narration. It does not fetch assets, generate images/video, verify copyright ownership or publish.
 
-The render output is a local MP4. A rights warning is surfaced unless rights_confirmed is true; this is an operator attestation, not an automated legal determination. Rendering never publishes.
+Each scene has an image path, duration_seconds, optional narration audio path and a source_note. Aspect ratios: 16:9, 9:16 and 1:1. Asset paths must remain inside the manifest directory.
 
-## Manifest
+A rights warning is surfaced unless rights_confirmed is true; this is an operator attestation, not an automated legal determination. Rendering never publishes.
 
-Each scene has an image path, duration_seconds, optional narration audio path and a source_note. Aspect ratios: 16:9, 9:16 and 1:1. Use 16:9 for standard videos and 9:16 for Shorts.
+## Still to build
 
-## Next milestones
-
-- Image, video and TTS provider contracts.
 - Script-to-scene planner and caption generation.
-- Audio loudness normalisation and continuous narration timeline.
-- FFmpeg QA report for black frames, silence, clipping, resolution and duration.
+- Offline transcription/caption alignment and audiovisual QA.
+- Free local visual generation or templated original graphics.
 - Thumbnail generation and metadata packaging.
-- Approval records and private YouTube upload adapter.
-- Cost ledger, per-channel budgets and provider retry policies.
+- Approval records and private YouTube upload adapter (subject to free API quotas and explicit approval).
+- Cost ledger and quota policy for any optional hosted integrations.
 
 Never assume an asset is safe to use because it was found online. Record licence/permission evidence with every project.
