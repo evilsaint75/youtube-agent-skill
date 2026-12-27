@@ -3,7 +3,9 @@ import json
 from youtube_agent.video_pipeline import load_project, validate_project
 
 
-def test_valid_project_warns_when_rights_not_confirmed(tmp_path):
+def test_valid_project_warns_when_rights_not_confirmed(tmp_path, monkeypatch):
+    from youtube_agent import video_pipeline
+    monkeypatch.setattr(video_pipeline, "inspect_scene_assets", lambda project: {"errors": [], "warnings": []})
     (tmp_path / "scene.jpg").write_bytes(b"test fixture")
     manifest = tmp_path / "project.json"
     manifest.write_text(json.dumps({"title": "Sample", "aspect_ratio": "16:9",
@@ -111,3 +113,17 @@ def test_claim_review_manifest_requires_explicit_scope_and_ids():
         "scenes": [{"image": "missing.jpg", "duration_seconds": 1}],
     })
     assert any("claim_review.channel_id" in error for error in report.errors)
+
+
+def test_scene_asset_qa_errors_block_project_validation(tmp_path, monkeypatch):
+    from youtube_agent import video_pipeline
+    monkeypatch.setattr(
+        video_pipeline, "inspect_scene_assets",
+        lambda project: {"errors": ["scene 1: image could not decode"], "warnings": []},
+    )
+    report = validate_project({
+        "title": "Broken visual", "_manifest_dir": str(tmp_path),
+        "scenes": [{"image": "scene.png", "duration_seconds": 3}],
+    })
+    assert not report.valid
+    assert "scene 1: image could not decode" in report.errors

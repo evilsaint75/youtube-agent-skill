@@ -14,6 +14,7 @@ from typing import Any
 
 from youtube_agent.claims import assess_project_claim_readiness
 from youtube_agent.local_media import find_media_binary
+from youtube_agent.scene_asset_qa import inspect_scene_assets
 
 SUPPORTED_ASPECT_RATIOS = {"16:9": (1920, 1080), "9:16": (1080, 1920), "1:1": (1080, 1080)}
 
@@ -65,6 +66,9 @@ def validate_project(project: dict[str, Any]) -> ValidationReport:
     if not isinstance(scenes, list) or not scenes:
         errors.append("scenes must be a non-empty array")
         scenes = []
+    asset_qa = inspect_scene_assets(project)
+    errors.extend(asset_qa["errors"])
+    warnings.extend(asset_qa["warnings"])
     total = 0.0
     for index, scene in enumerate(scenes, start=1):
         if not isinstance(scene, dict):

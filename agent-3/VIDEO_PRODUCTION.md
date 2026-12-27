@@ -40,7 +40,7 @@ A rights warning is surfaced unless `rights_confirmed` is the boolean `true`; th
 ## Still to build
 
 - Forced word-level alignment and manual scene-boundary editing.
-- Automated image QA and reusable original graphic templates.
+- Subjective visual/editorial QA and reusable original graphic templates.
 - Thumbnail generation and metadata packaging.
 - Approval records and private YouTube upload adapter (subject to free API quotas and explicit approval).
 - Cost ledger and quota policy for any optional hosted integrations.
@@ -96,3 +96,10 @@ The PC has an NVIDIA RTX 3060 Ti with 8 GB VRAM. The 768x432 and 512x512 workflo
 
 
 Comfy Desktop also includes an optional Comfy Agent chat feature. Comfy's own documentation states that Agent requests use Comfy services over the network and consume Comfy Credits, even when the image workflow itself runs locally. Agent 3.0 does not use that chat feature or its API. Do not use the Comfy Agent chat or Partner Nodes under the project's zero-spend rule; the Agent 3.0 adapter submits only ordinary workflows to the local ComfyUI API. See the [Comfy Agent cost and data-flow documentation](https://docs.comfy.org/agent-tools/in-app-agent).
+
+
+## Technical scene-image QA
+
+inspect_scene_assets_local(project_path) inspects each scene still before rendering. It rejects missing/empty/oversized files, unsupported formats, unreadable image streams, failed FFmpeg decoding, aspect ratios that materially differ from the project, obvious uniform black/white blank frames, and missing or inconsistent provenance for assets marked as locally generated. It checks generated image SHA-256 against the .asset.json sidecar and requires the provider, checkpoint, model licence, human-review flag and rights-unconfirmed state.
+
+The same technical checks run as part of validate_video_project and therefore block rendering when an image fails. Low-resolution images produce a warning. This is not visual-semantic assessment: it cannot judge whether an image matches the narration, contains undesirable objects, is aesthetically suitable, or is legally cleared. A human must inspect every image and review licence/rights evidence. Operator-supplied images do not need a ComfyUI sidecar; generated assets do.

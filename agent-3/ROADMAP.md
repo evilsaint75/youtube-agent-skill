@@ -23,7 +23,7 @@
 - [x] FFmpeg assembly of still-image scenes with optional narration audio.
 - [x] Local Ollama script-drafting adapter (loopback only; no cloud fallback).
 - [x] Offline narration with macOS Speech, Windows System.Speech and eSpeak NG fallback.
-- [x] Local single-scene and bounded sequential batch still-image generation via ComfyUI and a licence-tracked SD 1.5 checkpoint; image QA and original graphic templates remain future work.
+- [x] Local single-scene and bounded sequential batch still-image generation via ComfyUI and a licence-tracked SD 1.5 checkpoint; technical image integrity/decode/aspect/provenance QA implemented.
 - [x] Deterministic script-to-scene planner, word-count timing and operator-reviewed visual prompts.
 - [x] Approximate scene-boundary alignment to local Whisper SRT timestamps.
 - [x] Continuous narration timeline and configurable FFmpeg loudness normalisation.

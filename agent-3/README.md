@@ -37,8 +37,8 @@ See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) for the binding project rules.
 | Local AI provider status MCP tool | Implemented |
 | Local claim candidate extraction and source-backed claim ledger | Implemented; candidates are unsaved/unverified, evidence can be checked against saved local snapshots, and review is human-recorded |
 | Automated research, source retrieval and independent claim truth verification | Not implemented |
-| Scene planning and local visual generation | Implemented; ComfyUI creates individual scene images locally; automated full-project batch generation remains future work |
-| Local captions, approximate scene alignment and basic audiovisual QA | Implemented; comprehensive QA and forced alignment remain future work |
+| Scene planning and local visual generation | Implemented; ComfyUI creates individual scene images locally; bounded sequential batch generation and technical image QA are implemented |
+| Local captions, approximate scene alignment and basic audiovisual QA | Implemented; subjective visual review, comprehensive audio QA and forced alignment remain future work |
 | YouTube OAuth, upload and analytics | Not implemented |
 | Durable production workers and approval UI | Not implemented |
 | Production PostgreSQL and multi-tenant security | Not implemented |
