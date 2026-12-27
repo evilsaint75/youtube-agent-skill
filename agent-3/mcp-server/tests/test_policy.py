@@ -6,6 +6,12 @@ def test_read_and_draft_actions_are_allowed():
     assert evaluate_action("draft_script").decision == Decision.ALLOW
 
 
+def test_local_narration_is_allowed_without_quota_or_network():
+    result = evaluate_action("generate_local_narration")
+    assert result.decision == Decision.ALLOW
+    assert "Local processing" in result.reason
+
+
 def test_publication_requires_exact_approval():
     assert evaluate_action("publish_public").decision == Decision.REQUIRE_APPROVAL
     assert evaluate_action("publish_public", has_exact_approval=True).decision == Decision.ALLOW
