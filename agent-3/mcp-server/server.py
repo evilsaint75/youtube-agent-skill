@@ -12,6 +12,7 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
+from youtube_agent.local_media import DEFAULT_WHISPER_MODEL, inspect_video, transcribe_audio
 from youtube_agent.local_providers import (
     DEFAULT_LOCAL_MODEL,
     LocalNarrator,
@@ -41,11 +42,12 @@ def agent3_status() -> dict[str, Any]:
             "offline macOS Speech or eSpeak NG narration",
             "faceless-video manifest validation",
             "local FFmpeg assembly of still-image scenes with optional narration",
+            "local whisper.cpp SRT transcription adapter (installed base.en model)",
+            "automated black-frame and silence QA via FFmpeg/FFprobe",
             "unit tests and GitHub Actions CI workflow",
         ],
         "not_implemented": [
             "local image/video generation and automatic visual asset creation",
-            "automatic transcription, captions and audiovisual QA",
             "automated research and claim-level fact checking",
             "YouTube OAuth, upload, scheduling and public publishing",
             "durable production workers, approval service and UI",
@@ -88,6 +90,26 @@ def synthesize_narration(text: str, output_path: str,
     return LocalNarrator().synthesize(
         text, output_path, voice=voice, speed=speed,
     )
+
+
+@mcp.tool()
+def transcribe_audio_local(audio_path: str, output_srt_path: str,
+                          model_path: str = str(DEFAULT_WHISPER_MODEL),
+                          language: str = "en") -> dict[str, Any]:
+    """Create SRT subtitles with an already-installed local whisper.cpp model; no downloads."""
+    return transcribe_audio(audio_path, output_srt_path, model_path, language)
+
+
+@mcp.tool()
+def inspect_video_quality(video_path: str, black_threshold: float = 0.10,
+                          black_min_duration: float = 1.0,
+                          silence_threshold_db: int = -45,
+                          silence_min_duration: float = 2.0) -> dict[str, Any]:
+    """Run local FFmpeg/FFprobe checks for streams, black frames and sustained silence."""
+    return inspect_video(video_path, black_threshold=black_threshold,
+                         black_min_duration=black_min_duration,
+                         silence_threshold_db=silence_threshold_db,
+                         silence_min_duration=silence_min_duration)
 
 
 @mcp.tool()
