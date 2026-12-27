@@ -11,6 +11,9 @@ def test_ollama_provider_uses_fixed_local_endpoint(monkeypatch):
     seen = {}
 
     class Response:
+        def __init__(self, body):
+            self.body = body
+
         def __enter__(self):
             return self
 
@@ -18,22 +21,50 @@ def test_ollama_provider_uses_fixed_local_endpoint(monkeypatch):
             return None
 
         def read(self):
-            return json.dumps({"message": {"content": "A local draft"}}).encode()
+            return json.dumps(self.body).encode()
 
     def fake_urlopen(request, timeout):
-        seen["url"] = request.full_url
+        seen.setdefault("urls", []).append(request.full_url)
+        if request.full_url.endswith("/api/tags"):
+            return Response({"models": [{"name": "qwen3.5:4b"}]})
         seen["payload"] = json.loads(request.data.decode())
-        return Response()
+        return Response({"message": {"content": "A local draft"}})
 
     monkeypatch.setattr(providers, "urlopen", fake_urlopen)
     result = providers.OllamaLocalTextProvider("qwen3.5:4b").generate("Write a hook")
     assert result == "A local draft"
-    assert seen["url"] == "http://127.0.0.1:11434/api/chat"
+    assert seen["urls"] == [
+        "http://127.0.0.1:11434/api/tags",
+        "http://127.0.0.1:11434/api/chat",
+    ]
     assert seen["payload"]["model"] == "qwen3.5:4b"
     assert seen["payload"]["stream"] is False
     assert seen["payload"]["think"] is False
     assert seen["payload"]["options"]["num_predict"] == 1200
     assert seen["payload"]["options"]["num_ctx"] == 4096
+
+
+def test_ollama_refuses_models_not_installed_locally(monkeypatch):
+    calls = []
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return None
+
+        def read(self):
+            return json.dumps({"models": []}).encode()
+
+    def fake_urlopen(request, timeout):
+        calls.append(request.full_url)
+        return Response()
+
+    monkeypatch.setattr(providers, "urlopen", fake_urlopen)
+    with pytest.raises(providers.LocalProviderError, match="not installed locally"):
+        providers.OllamaLocalTextProvider("qwen-cloud:latest").generate("Write a hook")
+    assert calls == ["http://127.0.0.1:11434/api/tags"]
 
 
 def test_ollama_model_name_rejects_invalid_values():
