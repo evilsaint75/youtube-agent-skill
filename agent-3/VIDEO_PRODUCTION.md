@@ -7,7 +7,7 @@ Faceless video creation is a first-class Agent 3.0 workflow: research, script, e
 1. Prepare a topic brief and source URLs; research adapters are not yet implemented.
 2. Draft the script with a local Ollama model through the MCP tool `draft_video_script`.
 3. Review factual claims and collect evidence independently. The local model is not a research source.
-4. Create narration with offline eSpeak NG using `synthesize_narration`.
+4. Create narration with macOS built-in Speech (Daniel, UK English) or the eSpeak NG fallback using `synthesize_narration`.
 5. Add original or rights-cleared still images to a project manifest.
 6. Validate and render with `validate_video_project` and `render_faceless_video` using FFmpeg.
 7. Check the output and prepare metadata manually.
@@ -17,7 +17,7 @@ All local generation happens on the operator's Mac. No hosted AI endpoint, paid 
 ## Local AI components
 
 - **Script drafting:** Ollama on `127.0.0.1:11434`, default model `qwen3.5:4b`; no automatic model downloads.
-- **Narration:** eSpeak NG, default voice `en-gb`, offline WAV output.
+- **Narration:** macOS Speech (Daniel, UK English) converted to 48 kHz stereo WAV by FFmpeg; eSpeak NG is the fallback.
 - **Assembly:** FFmpeg and FFprobe.
 - **State:** Python 3.11+ and local SQLite.
 
