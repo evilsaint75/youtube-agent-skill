@@ -1,0 +1,87 @@
+"""Read-only command-line diagnostics for the local Agent 3.0 database."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sqlite3
+import sys
+from pathlib import Path
+from typing import Sequence
+
+DEFAULT_DB = Path(os.environ.get("YOUTUBE_AGENT_DB", "./data/agent3.sqlite3"))
+REQUIRED_TABLES = {"jobs", "audit_events", "approval_requests", "approval_decisions"}
+
+
+def inspect_database(database: str | Path) -> dict[str, object]:
+    """Inspect an existing SQLite database without creating or migrating it."""
+    path = Path(database).expanduser()
+    report: dict[str, object] = {
+        "database": str(path),
+        "exists": path.is_file(),
+        "readable": False,
+        "integrity": "not_checked",
+        "tables": [],
+        "missing_tables": sorted(REQUIRED_TABLES),
+        "ok": False,
+    }
+    if not path.is_file():
+        report["error"] = "Database file does not exist; diagnostics did not create it."
+        return report
+
+    try:
+        uri = path.resolve().as_uri() + "?mode=ro"
+        with sqlite3.connect(uri, uri=True, timeout=5) as db:
+            report["readable"] = True
+            integrity = db.execute("PRAGMA integrity_check").fetchone()[0]
+            report["integrity"] = integrity
+            tables = sorted(row[0] for row in db.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ))
+            report["tables"] = tables
+            report["missing_tables"] = sorted(REQUIRED_TABLES.difference(tables))
+            report["ok"] = integrity == "ok" and not report["missing_tables"]
+    except (sqlite3.Error, OSError, ValueError) as exc:
+        report["error"] = f"{type(exc).__name__}: {exc}"
+    return report
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="youtube-agent3",
+        description="Read-only operational diagnostics for YouTube Agent 3.0.",
+    )
+    parser.add_argument(
+        "--db", type=Path, default=DEFAULT_DB,
+        help=f"SQLite database path (default: {DEFAULT_DB})",
+    )
+    parser.add_argument(
+        "--json", action="store_true", dest="as_json",
+        help="Print machine-readable JSON.",
+    )
+    parser.add_argument(
+        "command", choices=("status", "doctor"),
+        help="status summarizes the database; doctor also returns a failing exit code on problems.",
+    )
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    report = inspect_database(args.db)
+    if args.as_json:
+        print(json.dumps(report, indent=2, sort_keys=True))
+    else:
+        print(f"Database: {report['database']}")
+        print(f"Exists: {report['exists']}")
+        print(f"Readable: {report['readable']}")
+        print(f"SQLite integrity: {report['integrity']}")
+        print(f"Missing tables: {', '.join(report['missing_tables']) or 'none'}")
+        if "error" in report:
+            print(f"Error: {report['error']}")
+        print(f"Health: {'OK' if report['ok'] else 'CHECK REQUIRED'}")
+    return 0 if report["ok"] or args.command == "status" else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

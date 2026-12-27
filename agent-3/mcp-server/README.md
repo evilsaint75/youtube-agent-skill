@@ -69,6 +69,18 @@ python server.py
 
 The MCP server uses ./data/agent3.sqlite3 by default. Override with YOUTUBE_AGENT_DB. SQLite is local development storage only. The audit/approval store is also a single-process local foundation; it does not provide authenticated operator identities, distributed coordination or production-grade tamper evidence.
 
+## Command-line diagnostics
+
+After installing the package in the Python environment, run the read-only diagnostics:
+
+```bash
+youtube-agent3 status
+youtube-agent3 doctor
+youtube-agent3 --db ./data/agent3.sqlite3 --json doctor
+```
+
+`status` prints an informational summary. `doctor` exits non-zero if the database is missing, unreadable, fails SQLite integrity checking, or lacks the expected jobs/audit/approval tables. Diagnostics open an existing database in read-only mode and never create, migrate, repair, or delete data. Set `YOUTUBE_AGENT_DB` or pass `--db` to select the database.
+
 ## MCP tools
 
 - inspect_scene_assets_local - inspect scene-image integrity, dimensions, decoding, aspect ratio and generated provenance before rendering.
