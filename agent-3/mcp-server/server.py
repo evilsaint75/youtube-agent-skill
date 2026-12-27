@@ -358,7 +358,31 @@ def create_work_item(channel_id: str, kind: str, payload_json: str,
         idempotency_key=idempotency_key,
         blocked=tier in {"paid", "free_quota", "public", "sensitive"},
     )
-    return job.to_dict()
+    audit_warning = None
+    try:
+        audit_store.append_event(
+            actor="local-operator-unverified",
+            channel_id=channel_id,
+            job_id=job.id,
+            action="work_item.create",
+            outcome="blocked" if job.status.value == "blocked" else "queued",
+            details={
+                "kind": kind,
+                "policy_tier": tier,
+                "idempotency_key": idempotency_key,
+            },
+        )
+    except Exception as exc:
+        # The job has already been committed. Preserve its identifier and make
+        # the missing audit record explicit rather than implying full success.
+        audit_warning = f"Work item saved, but audit event could not be recorded: {type(exc).__name__}"
+    result = job.to_dict()
+    if audit_warning:
+        result["audit_warning"] = audit_warning
+    else:
+        result["audit_recorded"] = True
+        result["audit_actor_authenticated"] = False
+    return result
 
 
 @mcp.tool()
