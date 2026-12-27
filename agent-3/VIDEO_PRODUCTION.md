@@ -10,7 +10,8 @@ Faceless video creation is a first-class Agent 3.0 workflow: research, script, e
 4. Create narration with macOS built-in Speech (Daniel, UK English) or the eSpeak NG fallback using `synthesize_narration`.
 5. Add original or rights-cleared still images to a project manifest.
 6. Validate and render with `validate_video_project` and `render_faceless_video` using FFmpeg.
-7. Check the output and prepare metadata manually.
+7. Attach the generated SRT as a sidecar or set `burn_subtitles: true` in the project manifest to burn captions into the MP4.
+8. Review the automatic media QA and approval-readiness blockers. Rights must be explicitly confirmed, an SRT must be attached, and QA must pass before the report says the video is ready.
 
 All local generation happens on the operator's Mac. No hosted AI endpoint, paid API, subscription, trial, credit or paid fallback is used.
 
@@ -18,23 +19,24 @@ All local generation happens on the operator's Mac. No hosted AI endpoint, paid 
 
 - **Script drafting:** Ollama on `127.0.0.1:11434`, default model `qwen3.5:4b`; no automatic model downloads.
 - **Narration:** macOS Speech (Daniel, UK English) converted to 48 kHz stereo WAV by FFmpeg; eSpeak NG is the fallback.
-- **Assembly:** FFmpeg and FFprobe.
+- **Assembly and captions:** FFmpeg/FFprobe; Homebrew `ffmpeg-full` adds libass for subtitle burn-in.
+- **Transcription:** local whisper.cpp with an already-downloaded model; the Mac currently uses English `base.en`.
+- **Quality gate:** checks streams, dimensions, duration, sustained black frames and silence; readiness fails closed when rights, captions or QA are missing.
 - **State:** Python 3.11+ and local SQLite.
 
 See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) and [mcp-server/README.md](mcp-server/README.md).
 
 ## Working local video slice
 
-The Python package includes a manifest validator and FFmpeg renderer for still-image scenes with optional per-scene narration. It does not fetch assets, generate images/video, verify copyright ownership or publish.
+The Python package includes a manifest validator and FFmpeg renderer for still-image scenes with optional per-scene narration. It can copy an SRT sidecar, optionally burn subtitles into the MP4, and run FFmpeg/FFprobe quality checks. It does not fetch assets, generate images/video, verify copyright ownership or publish.
 
 Each scene has an image path, duration_seconds, optional narration audio path and a source_note. Aspect ratios: 16:9, 9:16 and 1:1. Asset paths must remain inside the manifest directory.
 
-A rights warning is surfaced unless rights_confirmed is true; this is an operator attestation, not an automated legal determination. Rendering never publishes.
+A rights warning is surfaced unless `rights_confirmed` is the boolean `true`; this is an operator attestation, not an automated legal determination. The readiness report requires confirmed rights, attached subtitles and passing media QA. It is advisory and never publishes.
 
 ## Still to build
 
-- Script-to-scene planner and caption generation.
-- Offline transcription/caption alignment and audiovisual QA.
+- Script-to-scene planner and caption alignment improvements.
 - Free local visual generation or templated original graphics.
 - Thumbnail generation and metadata packaging.
 - Approval records and private YouTube upload adapter (subject to free API quotas and explicit approval).
