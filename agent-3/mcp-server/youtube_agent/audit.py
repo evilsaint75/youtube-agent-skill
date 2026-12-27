@@ -1,0 +1,238 @@
+"""SQLite append-only audit events and exact-scope approval records.
+
+This module is a local single-process foundation. It is not a distributed approval
+service and must not be treated as a substitute for production identity controls.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+from .domain import utc_now
+
+
+def canonical_scope_hash(scope: dict[str, Any]) -> str:
+    """Hash a canonical JSON representation so approval is bound to exact parameters."""
+    encoded = json.dumps(scope, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+class AuditApprovalStore:
+    """Persist immutable audit events and expiring, exact-scope approval decisions."""
+
+    def __init__(self, database: str | Path):
+        self.database = str(database)
+        Path(self.database).parent.mkdir(parents=True, exist_ok=True)
+        self._initialise()
+
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        db = sqlite3.connect(self.database, timeout=10)
+        db.row_factory = sqlite3.Row
+        try:
+            db.execute("PRAGMA foreign_keys = ON")
+            yield db
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+    def _initialise(self) -> None:
+        with self._connect() as db:
+            db.execute("PRAGMA journal_mode = WAL")
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS audit_events (
+                    id TEXT PRIMARY KEY,
+                    occurred_at TEXT NOT NULL,
+                    actor TEXT NOT NULL,
+                    channel_id TEXT NOT NULL,
+                    job_id TEXT,
+                    action TEXT NOT NULL,
+                    outcome TEXT NOT NULL,
+                    details_json TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_audit_channel_time
+                    ON audit_events(channel_id, occurred_at);
+                CREATE INDEX IF NOT EXISTS idx_audit_job_time
+                    ON audit_events(job_id, occurred_at);
+                CREATE TRIGGER IF NOT EXISTS audit_events_no_update
+                    BEFORE UPDATE ON audit_events BEGIN
+                    SELECT RAISE(ABORT, 'audit events are append-only');
+                END;
+                CREATE TRIGGER IF NOT EXISTS audit_events_no_delete
+                    BEFORE DELETE ON audit_events BEGIN
+                    SELECT RAISE(ABORT, 'audit events are append-only');
+                END;
+                CREATE TABLE IF NOT EXISTS approval_requests (
+                    id TEXT PRIMARY KEY,
+                    channel_id TEXT NOT NULL,
+                    job_id TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    scope_json TEXT NOT NULL,
+                    scope_hash TEXT NOT NULL,
+                    requested_by TEXT NOT NULL,
+                    requested_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS approval_decisions (
+                    id TEXT PRIMARY KEY,
+                    request_id TEXT NOT NULL REFERENCES approval_requests(id),
+                    decision TEXT NOT NULL CHECK(decision IN ('approved', 'rejected')),
+                    decided_by TEXT NOT NULL,
+                    decided_at TEXT NOT NULL,
+                    note TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_approval_request_decisions
+                    ON approval_decisions(request_id, decided_at);
+                CREATE TRIGGER IF NOT EXISTS approval_decisions_no_update
+                    BEFORE UPDATE ON approval_decisions BEGIN
+                    SELECT RAISE(ABORT, 'approval decisions are append-only');
+                END;
+                CREATE TRIGGER IF NOT EXISTS approval_decisions_no_delete
+                    BEFORE DELETE ON approval_decisions BEGIN
+                    SELECT RAISE(ABORT, 'approval decisions are append-only');
+                END;
+            """)
+
+    def append_event(
+        self, *, actor: str, channel_id: str, action: str, outcome: str,
+        job_id: str | None = None, details: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        if not actor.strip() or not channel_id.strip() or not action.strip():
+            raise ValueError("actor, channel_id and action are required")
+        event = {
+            "id": str(uuid4()), "occurred_at": utc_now(), "actor": actor,
+            "channel_id": channel_id, "job_id": job_id, "action": action,
+            "outcome": outcome, "details": details or {},
+        }
+        with self._connect() as db:
+            db.execute(
+                """INSERT INTO audit_events
+                   (id, occurred_at, actor, channel_id, job_id, action, outcome, details_json)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (event["id"], event["occurred_at"], actor, channel_id, job_id,
+                 action, outcome, json.dumps(event["details"], sort_keys=True)),
+            )
+        return event
+
+    def list_events(
+        self, *, channel_id: str, job_id: str | None = None, limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        if not 1 <= limit <= 1000:
+            raise ValueError("limit must be between 1 and 1000")
+        query = "SELECT * FROM audit_events WHERE channel_id = ?"
+        args: list[Any] = [channel_id]
+        if job_id is not None:
+            query += " AND job_id = ?"
+            args.append(job_id)
+        query += " ORDER BY occurred_at DESC, rowid DESC LIMIT ?"
+        args.append(limit)
+        with self._connect() as db:
+            rows = db.execute(query, args).fetchall()
+        return [{
+            "id": row["id"], "occurred_at": row["occurred_at"], "actor": row["actor"],
+            "channel_id": row["channel_id"], "job_id": row["job_id"],
+            "action": row["action"], "outcome": row["outcome"],
+            "details": json.loads(row["details_json"]),
+        } for row in rows]
+
+    def request_approval(
+        self, *, channel_id: str, job_id: str, action: str, scope: dict[str, Any],
+        requested_by: str, ttl_seconds: int = 900,
+    ) -> dict[str, Any]:
+        if not all(value.strip() for value in (channel_id, job_id, action, requested_by)):
+            raise ValueError("channel_id, job_id, action and requested_by are required")
+        if not 1 <= ttl_seconds <= 86400:
+            raise ValueError("ttl_seconds must be between 1 and 86400")
+        now = datetime.now(UTC)
+        request = {
+            "id": str(uuid4()), "channel_id": channel_id, "job_id": job_id,
+            "action": action, "scope": scope, "scope_hash": canonical_scope_hash(scope),
+            "requested_by": requested_by, "requested_at": now.isoformat(),
+            "expires_at": (now + timedelta(seconds=ttl_seconds)).isoformat(),
+        }
+        with self._connect() as db:
+            db.execute(
+                """INSERT INTO approval_requests
+                   (id, channel_id, job_id, action, scope_json, scope_hash,
+                    requested_by, requested_at, expires_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (request["id"], channel_id, job_id, action,
+                 json.dumps(scope, sort_keys=True), request["scope_hash"],
+                 requested_by, request["requested_at"], request["expires_at"]),
+            )
+        self.append_event(
+            actor=requested_by, channel_id=channel_id, job_id=job_id,
+            action="approval.request", outcome="pending",
+            details={"request_id": request["id"], "scope_hash": request["scope_hash"]},
+        )
+        return request
+
+    def decide_approval(
+        self, request_id: str, *, decision: str, decided_by: str, note: str = "",
+    ) -> dict[str, Any]:
+        if decision not in {"approved", "rejected"}:
+            raise ValueError("decision must be approved or rejected")
+        if not decided_by.strip():
+            raise ValueError("decided_by is required")
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            request = db.execute(
+                "SELECT * FROM approval_requests WHERE id = ?", (request_id,)
+            ).fetchone()
+            if request is None:
+                raise KeyError(request_id)
+            if datetime.fromisoformat(request["expires_at"]) <= datetime.now(UTC):
+                raise ValueError("approval request has expired")
+            latest = db.execute(
+                """SELECT decision FROM approval_decisions WHERE request_id = ?
+                   ORDER BY decided_at DESC, rowid DESC LIMIT 1""", (request_id,)
+            ).fetchone()
+            if latest is not None:
+                raise ValueError("approval request already has a decision")
+            result = {
+                "id": str(uuid4()), "request_id": request_id, "decision": decision,
+                "decided_by": decided_by, "decided_at": utc_now(), "note": note,
+            }
+            db.execute(
+                """INSERT INTO approval_decisions
+                   (id, request_id, decision, decided_by, decided_at, note)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
+                (result["id"], request_id, decision, decided_by, result["decided_at"], note),
+            )
+        self.append_event(
+            actor=decided_by, channel_id=request["channel_id"], job_id=request["job_id"],
+            action="approval.decision", outcome=decision,
+            details={"request_id": request_id, "scope_hash": request["scope_hash"], "note": note},
+        )
+        return result
+
+    def has_exact_approval(
+        self, *, channel_id: str, job_id: str, action: str, scope: dict[str, Any],
+    ) -> bool:
+        digest = canonical_scope_hash(scope)
+        with self._connect() as db:
+            row = db.execute(
+                """SELECT r.id FROM approval_requests r
+                   JOIN approval_decisions d ON d.request_id = r.id
+                   WHERE r.channel_id = ? AND r.job_id = ? AND r.action = ?
+                     AND r.scope_hash = ? AND r.expires_at > ?
+                     AND d.decision = 'approved'
+                     AND d.id = (
+                       SELECT d2.id FROM approval_decisions d2
+                       WHERE d2.request_id = r.id
+                       ORDER BY d2.decided_at DESC, d2.rowid DESC LIMIT 1
+                     )
+                   LIMIT 1""",
+                (channel_id, job_id, action, digest, utc_now()),
+            ).fetchone()
+        return row is not None
