@@ -44,6 +44,8 @@ def agent3_status() -> dict[str, Any]:
             "local FFmpeg assembly of still-image scenes with optional narration",
             "local whisper.cpp SRT transcription adapter (installed base.en model)",
             "automated black-frame and silence QA via FFmpeg/FFprobe",
+            "optional SRT sidecar attachment and subtitle burn-in",
+            "fail-closed approval-readiness report from rights, captions and QA",
             "unit tests and GitHub Actions CI workflow",
         ],
         "not_implemented": [
@@ -149,10 +151,10 @@ def validate_video_project(project_path: str) -> dict[str, Any]:
 
 @mcp.tool()
 def render_faceless_video(project_path: str, output_path: str) -> dict[str, Any]:
-    """Render a local MP4 from still-image scenes and optional narration.
+    """Render a local MP4, attach/burn optional SRT subtitles, then run media QA.
 
-    Requires FFmpeg. Uses only local project assets. This does not publish,
-    upload, generate visuals, or verify copyright ownership.
+    Approval readiness fails closed unless operator-confirmed rights, subtitles,
+    and automated QA pass. This does not publish, upload, or verify rights.
     """
     return render_project(project_path, output_path)
 
