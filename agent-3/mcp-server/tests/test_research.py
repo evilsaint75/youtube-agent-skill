@@ -39,6 +39,7 @@ def test_manual_provider_returns_empty_for_unknown_query():
     "file:///etc/passwd",
     "javascript:alert(1)",
     "https://user:secret@example.org/report",
+    "https://@example.org/report",
     "//example.org/report",
 ])
 def test_rejects_unsafe_or_non_http_urls(url):
