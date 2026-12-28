@@ -280,3 +280,138 @@ def test_authorize_google_desktop_requires_client_id_before_binding_listener():
             "", listener_factory=lambda: called.append(True)
         )
     assert called == []
+
+
+
+def test_authenticated_channel_list_uses_mine_true_and_bearer_token():
+    from youtube_agent.google_oauth import list_authenticated_youtube_channels
+
+    seen = {}
+    payload = {"items": [
+        {"id": "UC123", "snippet": {"title": "My Channel"}},
+        {"id": "UC456", "snippet": {"title": "Second Channel"}},
+    ]}
+
+    def opener(request, timeout):
+        seen["url"] = request.full_url
+        seen["authorization"] = request.get_header("Authorization")
+        seen["method"] = request.get_method()
+        return FakeResponse(json.dumps(payload).encode())
+
+    channels = list_authenticated_youtube_channels("synthetic-token", opener=opener)
+    assert seen["url"].startswith("https://www.googleapis.com/youtube/v3/channels?")
+    assert "mine=true" in seen["url"]
+    assert seen["authorization"] == "Bearer synthetic-token"
+    assert seen["method"] == "GET"
+    assert [(c.channel_id, c.title) for c in channels] == [
+        ("UC123", "My Channel"), ("UC456", "Second Channel")
+    ]
+
+
+def test_authenticated_channel_list_rejects_invalid_or_duplicate_channels():
+    from youtube_agent.google_oauth import list_authenticated_youtube_channels
+
+    for items in (
+        [{"id": "UC1", "snippet": {"title": "One"}}, {"id": "UC1", "snippet": {"title": "Again"}}],
+        [{"id": "", "snippet": {"title": "Missing ID"}}],
+        [{"id": "UC1", "snippet": {"title": ""}}],
+    ):
+        with pytest.raises(GoogleTokenExchangeError):
+            list_authenticated_youtube_channels(
+                "token", opener=lambda *_args, **_kwargs: FakeResponse(
+                    json.dumps({"items": items}).encode()
+                )
+            )
+
+
+def test_persist_refresh_token_requires_verified_returned_channel():
+    from youtube_agent.google_oauth import (
+        VerifiedGoogleTokens, YouTubeChannel,
+        persist_verified_channel_refresh_token, load_channel_refresh_token,
+    )
+
+    class Vault:
+        def __init__(self):
+            self.values = {}
+
+        def set(self, subject, channel, value):
+            self.values[(subject, channel)] = value
+
+        def get(self, subject, channel):
+            return self.values.get((subject, channel))
+
+    tokens = VerifiedGoogleTokens(
+        subject="google-subject", email="x@example.invalid", email_verified=True,
+        scopes=tuple(sorted(DEFAULT_READ_SCOPES)), expires_in=3600,
+        access_token="access", refresh_token="refresh-secret",
+    )
+    vault = Vault()
+    channels = (YouTubeChannel("UCverified", "Verified Channel"),)
+    with pytest.raises(GoogleTokenExchangeError, match="not returned"):
+        persist_verified_channel_refresh_token(
+            vault, tokens, "desktop-client", "UCother", channels
+        )
+    persist_verified_channel_refresh_token(
+        vault, tokens, "desktop-client", "UCverified", channels
+    )
+    stored = load_channel_refresh_token(vault, "google-subject", "UCverified")
+    assert stored["refresh_token"] == "refresh-secret"
+    assert stored["client_id"] == "desktop-client"
+    assert "UCother" not in str(vault.values)
+
+
+def test_persist_refresh_token_fails_when_google_did_not_issue_refresh_token():
+    from youtube_agent.google_oauth import (
+        VerifiedGoogleTokens, YouTubeChannel, persist_verified_channel_refresh_token,
+    )
+
+    tokens = VerifiedGoogleTokens(
+        subject="sub", email=None, email_verified=False,
+        scopes=tuple(sorted(DEFAULT_READ_SCOPES)), expires_in=3600,
+        access_token="access", refresh_token=None,
+    )
+    with pytest.raises(GoogleTokenExchangeError, match="refresh token"):
+        persist_verified_channel_refresh_token(
+            object(), tokens, "client", "UC1", (YouTubeChannel("UC1", "Channel"),)
+        )
+
+
+def test_refresh_token_exchange_is_fixed_endpoint_and_never_sends_client_secret():
+    from youtube_agent.google_oauth import refresh_google_access_token
+
+    seen = {}
+    def opener(request, timeout):
+        seen["url"] = request.full_url
+        seen["form"] = urllib.parse.parse_qs(request.data.decode())
+        seen["timeout"] = timeout
+        return FakeResponse(json.dumps({
+            "access_token": "new-access-token", "expires_in": 3600,
+            "scope": " ".join(DEFAULT_READ_SCOPES),
+        }).encode())
+
+    refreshed = refresh_google_access_token(
+        client_id="desktop-client", refresh_token="refresh-secret",
+        expected_scopes=tuple(DEFAULT_READ_SCOPES), opener=opener,
+    )
+    assert seen["url"] == GOOGLE_TOKEN_ENDPOINT
+    assert seen["form"]["grant_type"] == ["refresh_token"]
+    assert seen["form"]["refresh_token"] == ["refresh-secret"]
+    assert "client_secret" not in seen["form"]
+    assert refreshed.access_token == "new-access-token"
+    assert refreshed.expires_in == 3600
+
+
+def test_refresh_token_exchange_rejects_scope_escalation():
+    from youtube_agent.google_oauth import refresh_google_access_token
+
+    def opener(request, timeout):
+        return FakeResponse(json.dumps({
+            "access_token": "new-access-token", "expires_in": 3600,
+            "scope": "openid email https://www.googleapis.com/auth/youtube",
+        }).encode())
+
+    with pytest.raises(GoogleTokenExchangeError, match="scopes"):
+        refresh_google_access_token(
+            client_id="client", refresh_token="refresh",
+            expected_scopes=tuple(DEFAULT_READ_SCOPES), opener=opener,
+        )
