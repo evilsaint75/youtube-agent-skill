@@ -344,14 +344,20 @@ def render_project(
                 burned = output.with_name(f"{output.stem}.subtitled{output.suffix}")
                 temporary_outputs.append(burned)
                 subtitle_filter = f"subtitles=filename='{_subtitle_filter_path(sidecar)}'"
-                burn_result = subprocess.run(
-                    [ffmpeg, "-y", "-i", str(output), "-vf", subtitle_filter,
-                     "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
-                     "-c:a", "copy", "-movflags", "+faststart", str(burned)],
-                    capture_output=True, text=True, check=False)
-                if burn_result.returncode:
-                    raise VideoProjectError(f"Subtitle burn-in failed: {burn_result.stderr[-1200:]}")
-                burned.replace(output)
+                try:
+                    burn_result = subprocess.run(
+                        [ffmpeg, "-y", "-i", str(output), "-vf", subtitle_filter,
+                         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+                         "-c:a", "copy", "-movflags", "+faststart", str(burned)],
+                        capture_output=True, text=True, check=False)
+                    if burn_result.returncode:
+                        raise VideoProjectError(
+                            f"Subtitle burn-in failed: {burn_result.stderr[-1200:]}"
+                        )
+                    burned.replace(output)
+                except Exception:
+                    burned.unlink(missing_ok=True)
+                    raise
     finally:
         shutil.rmtree(work, ignore_errors=True)
         for temporary_output in temporary_outputs:
