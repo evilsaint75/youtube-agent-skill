@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import pytest
@@ -157,11 +158,11 @@ def test_transfer_rejects_file_changed_after_approval(tmp_path):
     with pytest.raises(YouTubeUploadError, match="changed after approval"):
         transfer_resumable_upload(session, path, opener=lambda *args, **kwargs: pytest.fail("No request expected"))
 
-def test_reconcile_detects_upload_already_completed():
+def test_reconcile_detects_upload_already_completed(tmp_path):
     path_body = b"video bytes"
     digest_info = {
         "file_size": len(path_body),
-        "file_sha256": __import__("hashlib").sha256(path_body).hexdigest(),
+        "file_sha256": hashlib.sha256(path_body).hexdigest(),
         "mime_type": "video/mp4",
     }
     from youtube_agent.youtube_upload import ResumableUploadSession
