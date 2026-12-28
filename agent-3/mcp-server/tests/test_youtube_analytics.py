@@ -46,6 +46,8 @@ def test_analytics_query_is_read_only_channel_scoped_and_projects_result():
     assert query["ids"] == ["channel==MINE"]
     assert query["metrics"] == ["views"]
     assert query["dimensions"] == ["day"]
+    assert query["maxResults"] == ["200"]
+    assert query["startIndex"] == ["1"]
     assert timeout == 15
     assert result["rows"] == [["2026-12-01", 42], ["2026-12-02", 51]]
     assert result["column_headers"][0] == {"name": "day", "data_type": "STRING"}
@@ -112,3 +114,27 @@ def test_analytics_rejects_oversized_redirect_and_malformed_results():
             end_date="2026-01-02",
             opener=opener,
         )
+
+def test_analytics_paginates_within_bounded_page_and_row_limits():
+    calls = []
+    headers = [{"name": "video", "dataType": "STRING"}]
+
+    def opener(request, timeout):
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(request.full_url).query)
+        start = int(query["startIndex"][0])
+        calls.append(start)
+        count = 200 if start == 1 else 3
+        rows = [[f"video-{index}"] for index in range(start, start + count)]
+        return Response(json.dumps({"columnHeaders": headers, "rows": rows}).encode())
+
+    result = get_channel_analytics(
+        "token",
+        start_date="2026-01-01",
+        end_date="2026-01-02",
+        metrics=("views",),
+        dimension="video",
+        opener=opener,
+    )
+    assert calls == [1, 201]
+    assert result["row_count"] == 203
+    assert result["truncated"] is False
