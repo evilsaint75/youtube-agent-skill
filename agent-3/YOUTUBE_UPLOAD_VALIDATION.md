@@ -2,7 +2,7 @@
 
 **Purpose:** validate the guarded private/unlisted upload path against a real Google account and a channel explicitly designated for testing.
 
-**Status:** procedure only. CI uses synthetic responses and does not contact YouTube. Do not treat this document as evidence that a live upload has been tested.
+**Status:** one live private-upload smoke test has completed successfully: the owner-authorised YouTube API returned the exact video under the intended channel with `uploadStatus=processed` and `privacyStatus=private`. The test asset remains private and was not deleted. This is not the full dedicated non-production validation described below; retry, interruption, failure and duplicate-prevention scenarios remain outstanding. CI still uses synthetic responses and does not contact YouTube.
 
 ## Preconditions
 
@@ -22,6 +22,8 @@
 5. Confirm the channel credential status with `google_channel_status(account_subject, channel_id)`. Do not continue unless the upload scope is shown and secure OS-vault storage succeeded.
 
 ## Private upload smoke test
+
+The completed live smoke test confirms that an approved private upload can be read back by the channel owner and that YouTube reports the requested private state. It does not establish the full acceptance criteria below, particularly interruption/recovery and duplicate-prevention behavior.
 
 1. Prepare a small, original, non-sensitive MP4. Keep a local copy for verification.
 2. Choose a unique job ID and the exact metadata to upload. Use `privacy_status=private`; do not choose public or schedule anything.
