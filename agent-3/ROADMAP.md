@@ -45,7 +45,7 @@
 - [x] MCP sign-in, authenticated channel discovery, explicit channel selection, channel credential status/disconnect and in-memory access-token refresh tools.
 - [x] Read-only YouTube channel metadata/statistics and recent-video MCP operations with channel-scoped credential refresh.
 - [x] Read-only YouTube Analytics reporting with separately consented analytics scope and bounded report parameters.
-- [ ] Private/unlisted resumable upload and reconciliation.
+- [ ] Private/unlisted resumable upload and reconciliation (approval-gated library, source hashing and resumable byte-offset reconciliation implemented; MCP execution, durable session recovery and non-production end-to-end validation remain).
 - [ ] Exact approval for scheduling and public publishing.
 
 ## Phase 5 — Growth intelligence
