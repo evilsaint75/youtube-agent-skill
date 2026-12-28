@@ -1,8 +1,9 @@
 """Bounded Google OAuth code exchange and verified OIDC identity handling.
 
 This module uses Google's fixed HTTPS token endpoint, rejects redirects, bounds
-response size/time, and verifies ID tokens with google-auth. It never accepts a
-client secret because installed desktop apps are public OAuth clients.
+response size/time, and verifies ID tokens with google-auth. Where a Google
+Desktop client requires one, the caller supplies its secret from the OS vault;
+the secret is sent only to the fixed Google token endpoint and is never logged.
 """
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ _ALLOWED_SCOPES = frozenset((
     *DEFAULT_READ_SCOPES,
     "https://www.googleapis.com/auth/yt-analytics.readonly",
     "https://www.googleapis.com/auth/youtube.upload",
+    "https://www.googleapis.com/auth/userinfo.email",
 ))
 
 
@@ -74,14 +76,15 @@ def exchange_google_authorization_code(
     code_verifier: str,
     redirect_uri: str,
     requested_scopes: tuple[str, ...] = DEFAULT_READ_SCOPES,
+    client_secret: str | None = None,
     opener: Callable[..., Any] | None = None,
     id_token_verifier: Callable[[str, str], dict[str, Any]] | None = None,
 ) -> VerifiedGoogleTokens:
     """Exchange a PKCE code and verify the returned Google OIDC identity.
 
-    Opener and verifier injection are test seams. Production callers omit them.
-    The function has no client-secret parameter and sends requests only to the
-    fixed Google token endpoint.
+    Opener and verifier injection are test seams. Production callers obtain any
+    required client secret from the OS credential vault. Requests go only to
+    the fixed Google token endpoint.
     """
     if not isinstance(client_id, str) or not client_id.strip() or client_id != client_id.strip():
         raise OAuthConfigurationError("Google desktop client ID is required")
@@ -108,13 +111,18 @@ def exchange_google_authorization_code(
     ):
         raise GoogleTokenExchangeError("OAuth redirect URI is not a valid loopback URI")
 
-    form = urllib.parse.urlencode({
+    form_fields = {
         "client_id": client_id,
         "code": authorization_code,
         "code_verifier": code_verifier,
         "redirect_uri": redirect_uri,
         "grant_type": "authorization_code",
-    }).encode("ascii")
+    }
+    if client_secret is not None:
+        if not isinstance(client_secret, str) or not client_secret or len(client_secret) > 4096:
+            raise OAuthConfigurationError("Google desktop client secret is invalid")
+        form_fields["client_secret"] = client_secret
+    form = urllib.parse.urlencode(form_fields).encode("ascii")
     request = urllib.request.Request(
         GOOGLE_TOKEN_ENDPOINT,
         data=form,
@@ -132,8 +140,30 @@ def exchange_google_authorization_code(
         with response:
             raw = response.read(_MAX_TOKEN_RESPONSE_BYTES + 1)
             status = getattr(response, "status", 200)
-    except urllib.error.HTTPError:
-        raise GoogleTokenExchangeError("Google token endpoint rejected the exchange") from None
+    except urllib.error.HTTPError as exc:
+        # Expose only Google's machine-readable error code, never request data.
+        try:
+            details = json.loads(exc.read(_MAX_TOKEN_RESPONSE_BYTES).decode("utf-8"))
+            error_code = details.get("error") if isinstance(details, dict) else None
+            error_description = details.get("error_description") if isinstance(details, dict) else None
+        except Exception:
+            error_code = None
+            error_description = None
+        if not isinstance(error_code, str) or not error_code.isascii() or len(error_code) > 64:
+            error_code = "unknown"
+        # Google's description is diagnostic text; allow only short printable ASCII
+        # so no request data, tokens, or arbitrary response content is surfaced.
+        if (
+            not isinstance(error_description, str)
+            or not error_description.isascii()
+            or len(error_description) > 160
+            or any(ord(char) < 32 or ord(char) > 126 for char in error_description)
+        ):
+            error_description = None
+        suffix = f": {error_description}" if error_description else ""
+        raise GoogleTokenExchangeError(
+            f"Google token endpoint rejected the exchange ({error_code}){suffix}"
+        ) from None
     except Exception:
         raise GoogleTokenExchangeError("Google token endpoint could not be reached") from None
 
@@ -165,7 +195,14 @@ def exchange_google_authorization_code(
     ):
         raise GoogleTokenExchangeError("Google token response omitted required fields")
 
-    granted_scopes = tuple(sorted(set(scope_text.split())))
+    # Google returns the canonical userinfo.email URI for the requested OIDC
+    # short-form `email` scope. Normalize that equivalent spelling before
+    # enforcing the exact least-privilege scope set.
+    granted_scope_set = set(scope_text.split())
+    if "https://www.googleapis.com/auth/userinfo.email" in granted_scope_set:
+        granted_scope_set.remove("https://www.googleapis.com/auth/userinfo.email")
+        granted_scope_set.add("email")
+    granted_scopes = tuple(sorted(granted_scope_set))
     if (
         any(scope not in _ALLOWED_SCOPES for scope in granted_scopes)
         or not set(requested_scopes).issubset(granted_scopes)
@@ -212,6 +249,7 @@ def authorize_google_desktop(
     client_id: str,
     *,
     requested_scopes: tuple[str, ...] = DEFAULT_READ_SCOPES,
+    client_secret: str | None = None,
     listener_factory: Callable[..., Any] | None = None,
     browser_opener: Callable[..., Any] | None = None,
     token_exchange: Callable[..., VerifiedGoogleTokens] | None = None,
@@ -256,6 +294,7 @@ def authorize_google_desktop(
             code_verifier=pkce.verifier,
             redirect_uri=listener.redirect_uri,
             requested_scopes=requested_scopes,
+            client_secret=client_secret,
         )
     finally:
         listener.close()
@@ -387,9 +426,10 @@ def refresh_google_access_token(
     client_id: str,
     refresh_token: str,
     expected_scopes: tuple[str, ...],
+    client_secret: str | None = None,
     opener: Callable[..., Any] | None = None,
 ) -> RefreshedGoogleAccessToken:
-    """Refresh a short-lived access token without a client secret."""
+    """Refresh a short-lived access token using the desktop client credentials."""
     if not isinstance(client_id, str) or not client_id or client_id != client_id.strip():
         raise GoogleTokenExchangeError("Google desktop client ID is invalid")
     if not isinstance(refresh_token, str) or not refresh_token or len(refresh_token) > 16384:
@@ -398,11 +438,16 @@ def refresh_google_access_token(
         scope not in _ALLOWED_SCOPES for scope in expected_scopes
     ):
         raise GoogleTokenExchangeError("Expected OAuth scopes are invalid")
-    form = urllib.parse.urlencode({
+    form_fields = {
         "client_id": client_id,
         "refresh_token": refresh_token,
         "grant_type": "refresh_token",
-    }).encode("ascii")
+    }
+    if client_secret is not None:
+        if not isinstance(client_secret, str) or not client_secret or len(client_secret) > 4096:
+            raise GoogleTokenExchangeError("Google desktop client secret is invalid")
+        form_fields["client_secret"] = client_secret
+    form = urllib.parse.urlencode(form_fields).encode("ascii")
     request = urllib.request.Request(
         GOOGLE_TOKEN_ENDPOINT,
         data=form,

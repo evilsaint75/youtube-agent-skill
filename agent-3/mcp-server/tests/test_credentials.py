@@ -123,3 +123,11 @@ def test_keyring_failures_are_redacted():
         vault.set("account-a", "channel-a", "synthetic-secret-value")
 
     assert "synthetic-secret-value" not in str(error.value)
+
+
+def test_application_secret_is_stored_separately_in_os_keyring():
+    keyring = FakeKeyring()
+    vault = KeyringCredentialVault(keyring)
+    vault.set_application_secret("synthetic-desktop-secret")
+    assert vault.get_application_secret() == "synthetic-desktop-secret"
+    assert len(keyring.entries) == 1
