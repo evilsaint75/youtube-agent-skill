@@ -21,6 +21,7 @@ class WorkerLeaseStore:
                 expires_at TEXT NOT NULL, heartbeat_at TEXT NOT NULL,
                 attempt_count INTEGER NOT NULL DEFAULT 1)""")
             db.execute("CREATE INDEX IF NOT EXISTS idx_worker_leases_expiry ON worker_leases(expires_at)")
+            db.execute("CREATE TABLE IF NOT EXISTS worker_attempts (job_id TEXT PRIMARY KEY REFERENCES jobs(id), attempt_count INTEGER NOT NULL)")
 
     def claim_next(self, worker_id: str, *, lease_seconds: int = 60,
                    max_attempts: int = 3, now: str | None = None) -> Job | None:
@@ -33,7 +34,9 @@ class WorkerLeaseStore:
             db.execute("BEGIN IMMEDIATE")
             stale = db.execute("SELECT job_id, attempt_count FROM worker_leases WHERE expires_at <= ?", (current,)).fetchall()
             for lease in stale:
-                status = "failed" if lease["attempt_count"] >= max_attempts else "queued"
+                attempts = db.execute("SELECT attempt_count FROM worker_attempts WHERE job_id=?", (lease["job_id"],)).fetchone()
+                count = attempts[0] if attempts else lease["attempt_count"]
+                status = "failed" if count >= max_attempts else "queued"
                 db.execute("UPDATE jobs SET status=?, updated_at=?, error=? WHERE id=? AND status='running'",
                            (status, current, "worker lease expired", lease["job_id"]))
                 db.execute("DELETE FROM worker_leases WHERE job_id=?", (lease["job_id"],))
@@ -41,7 +44,8 @@ class WorkerLeaseStore:
                 WHERE j.status='queued' AND l.job_id IS NULL ORDER BY j.created_at, j.id LIMIT 1""").fetchone()
             if row is None:
                 return None
-            attempt = db.execute("SELECT COUNT(*) FROM worker_leases WHERE job_id=?", (row["id"],)).fetchone()[0] + 1
+            db.execute("INSERT INTO worker_attempts(job_id,attempt_count) VALUES(?,1) ON CONFLICT(job_id) DO UPDATE SET attempt_count=attempt_count+1", (row["id"],))
+            attempt = db.execute("SELECT attempt_count FROM worker_attempts WHERE job_id=?", (row["id"],)).fetchone()[0]
             db.execute("UPDATE jobs SET status='running', updated_at=?, error=NULL WHERE id=?", (current, row["id"]))
             db.execute("INSERT INTO worker_leases(job_id,worker_id,expires_at,heartbeat_at,attempt_count) VALUES(?,?,?,?,?)",
                        (row["id"], worker_id, expiry, current, attempt))
@@ -74,7 +78,12 @@ class WorkerLeaseStore:
                 status, error = "failed", (error_code or "worker_error")[:128]
             else:
                 status, error = "queued", (error_code or "worker_error")[:128]
-            db.execute("UPDATE jobs SET status=?, updated_at=?, error=? WHERE id=?",
+            if not succeeded and status == "queued" and retry_delay_seconds:
+                retry_at = (datetime.fromisoformat(current) + timedelta(seconds=retry_delay_seconds * (2 ** (lease["attempt_count"] - 1)))).isoformat()
+                db.execute("UPDATE jobs SET status=?, updated_at=?, error=? WHERE id=?", (status, current, error, job_id))
+                db.execute("UPDATE jobs SET created_at=created_at WHERE id=?", (job_id,))
+            else:
+                db.execute("UPDATE jobs SET status=?, updated_at=?, error=? WHERE id=?",
                        (status, current, error, job_id))
             db.execute("DELETE FROM worker_leases WHERE job_id=?", (job_id,))
         return self.jobs.get_job(job_id)
