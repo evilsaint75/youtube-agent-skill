@@ -924,16 +924,6 @@ def upload_youtube_video_private_unlisted(
         file_info=file_info,
         metadata=metadata,
     )
-    if not audit_store.has_exact_approval(
-        channel_id=channel_id,
-        job_id=job_id,
-        action="upload_private",
-        scope=approval_scope,
-    ):
-        raise PermissionError(
-            "Exact upload approval is missing, expired or does not match this file and metadata"
-        )
-
     vault = KeyringCredentialVault()
     stored = load_channel_refresh_token(vault, account_subject, channel_id)
     if YOUTUBE_UPLOAD_SCOPE not in stored["scopes"]:
@@ -951,6 +941,25 @@ def upload_youtube_video_private_unlisted(
         approval_scope=approval_scope,
     )
     if session is None:
+        if not audit_store.has_exact_approval(
+            channel_id=channel_id,
+            job_id=job_id,
+            action="upload_private",
+            scope=approval_scope,
+        ):
+            raise PermissionError(
+                "Exact upload approval is missing, expired or does not match this file and metadata"
+            )
+        if not audit_store.claim_exact_approval(
+            channel_id=channel_id,
+            job_id=job_id,
+            action="upload_private",
+            scope=approval_scope,
+            consumed_by="local-operator-unverified",
+        ):
+            raise PermissionError(
+                "This exact upload approval has already been used; create a new approval for a new upload"
+            )
         access_token, expires_in, refreshed_scopes = _refresh_channel_access_token(
             account_subject, channel_id
         )
