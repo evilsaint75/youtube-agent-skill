@@ -60,6 +60,9 @@ def test_upload_mcp_tool_requires_upload_scope_and_returns_private_result(monkey
     audit = FakeAuditStore(True)
     monkeypatch.setattr(server, "audit_store", audit)
     monkeypatch.setattr(server, "KeyringCredentialVault", lambda: object())
+    monkeypatch.setattr(server, "load_resumable_upload_session", lambda *args, **kwargs: None)
+    monkeypatch.setattr(server, "store_resumable_upload_session", lambda *args, **kwargs: None)
+    monkeypatch.setattr(server, "delete_resumable_upload_session", lambda *args, **kwargs: True)
     monkeypatch.setattr(
         server, "load_channel_refresh_token",
         lambda *_args: {"scopes": [YOUTUBE_UPLOAD_SCOPE]},
