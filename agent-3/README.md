@@ -12,7 +12,7 @@ An open-source, provider-neutral YouTube operations agent for individual creator
 
 Agent 3.0 is designed to run using free/open-source software and hardware the operator already owns. Local Python, Ollama, Windows System.Speech or macOS Speech, eSpeak NG, FFmpeg and FFprobe are the preferred production path. A hosted provider may only be used when the exact feature is verified free, its free quota is available, and it cannot trigger a paid trial, subscription, upgrade or charge. Unknown pricing is treated as unavailable. Exhausted quotas stop the job; they never trigger paid fallback.
 
-See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) for the binding project rules. See [SECURITY_THREAT_MODEL.md](SECURITY_THREAT_MODEL.md) for the initial security baseline and outstanding production controls.
+See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) for the binding project rules, [SECURITY_THREAT_MODEL.md](SECURITY_THREAT_MODEL.md) for the initial security baseline, and [DATA_RETENTION_AND_DELETION.md](DATA_RETENTION_AND_DELETION.md) for operator retention and deletion guidance.
 
 ## Product principles
 
