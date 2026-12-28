@@ -283,12 +283,6 @@ def plan_script_scenes(script: str, output_path: str, title: str = "Untitled vid
 
 
 @mcp.tool()
-
-
-@mcp.tool()
-
-
-@mcp.tool()
 def search_operator_sources_local(
     query: str,
     sources_json: str,
@@ -332,6 +326,7 @@ def search_operator_sources_local(
     }
 
 
+@mcp.tool()
 def export_evidence_linked_scene_plan_local(
     scene_plan_path: str,
     output_path: str,
@@ -362,6 +357,7 @@ def export_evidence_linked_scene_plan_local(
     )
 
 
+@mcp.tool()
 def save_channel_style_profile_local(
     project_path: str, profile_name: str, profile_json: str,
 ) -> dict[str, Any]:
