@@ -158,3 +158,41 @@ def test_video_dimension_sorts_by_views_descending():
     query = urllib.parse.parse_qs(urllib.parse.urlsplit(calls[0][0].full_url).query)
     assert query["sort"] == ["-views"]
     assert result["rows"] == [["abcdefghijk", 12]]
+
+
+
+def test_audience_retention_report_requires_single_video_and_one_retention_metric():
+    opener, calls = make_opener({
+        "columnHeaders": [
+            {"name": "elapsedVideoTimeRatio", "dataType": "FLOAT"},
+            {"name": "audienceWatchRatio", "dataType": "FLOAT"},
+        ],
+        "rows": [[0.0, 1.0], [0.25, 0.62], [1.0, 0.2]],
+    })
+    result = get_channel_analytics(
+        "token", start_date="2026-12-01", end_date="2026-12-27",
+        metrics=("audienceWatchRatio",), dimension="elapsedVideoTimeRatio",
+        video_id="abcdefghijk", opener=opener,
+    )
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(calls[0][0].full_url).query)
+    assert query["dimensions"] == ["elapsedVideoTimeRatio"]
+    assert query["metrics"] == ["audienceWatchRatio"]
+    assert query["filters"] == ["video==abcdefghijk"]
+    assert result["rows"][-1] == [1.0, 0.2]
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"dimension": "elapsedVideoTimeRatio", "metrics": ("audienceWatchRatio",)},
+    {"dimension": "elapsedVideoTimeRatio", "metrics": ("views",), "video_id": "abcdefghijk"},
+    {"dimension": "day", "metrics": ("audienceWatchRatio",), "video_id": "abcdefghijk"},
+    {"dimension": "elapsedVideoTimeRatio", "metrics": ("audienceWatchRatio", "relativeRetentionPerformance"), "video_id": "abcdefghijk"},
+])
+def test_audience_retention_rejects_invalid_report_combinations(kwargs):
+    options = {
+        "start_date": "2026-12-01", "end_date": "2026-12-27",
+        "opener": lambda *args, **kw: None,
+        "metrics": ("views",), "dimension": "day",
+    }
+    options.update(kwargs)
+    with pytest.raises(YouTubeAnalyticsError):
+        get_channel_analytics("token", **options)

@@ -50,7 +50,9 @@
 
 ## Phase 5 — Growth intelligence
 - [x] Deterministic daily analytics summaries with weighted view duration, half-period comparisons and cautious investigation prompts.
-- [ ] CTR, retention and watch-time snapshots.
+- [x] Per-video audience-retention curves using YouTube Analytics `elapsedVideoTimeRatio` with `audienceWatchRatio` or `relativeRetentionPerformance`.
+- [x] Per-video watch-time and average-view-duration snapshots (included in date-range video comparisons).
+- [ ] Thumbnail impressions CTR: not exposed as a supported metric in the current YouTube Analytics API reporting surface; do not substitute ad-impression CTR.
 - [x] Per-video date-range views/watch-time comparisons with video title and metadata enrichment.
 - [ ] Broader video cohort and format comparisons.
 - [ ] Experiment registry and learning notes.

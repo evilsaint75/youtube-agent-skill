@@ -6,8 +6,9 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from datetime import date
-from typing import Any, Callable
+from typing import Any
 
 _API_URL = "https://youtubeanalytics.googleapis.com/v2/reports"
 _MAX_RESPONSE_BYTES = 1024 * 1024
@@ -15,10 +16,10 @@ _TIMEOUT_SECONDS = 15
 _ALLOWED_METRICS = frozenset({
     "views", "estimatedMinutesWatched", "averageViewDuration",
     "averageViewPercentage", "subscribersGained", "subscribersLost",
-    "likes", "comments", "shares",
+    "likes", "comments", "shares", "audienceWatchRatio", "relativeRetentionPerformance",
 })
 _ALLOWED_DIMENSIONS = frozenset({
-    "day", "video", "country", "deviceType", "trafficSourceType",
+    "day", "video", "country", "deviceType", "trafficSourceType", "elapsedVideoTimeRatio",
 })
 
 
@@ -71,7 +72,13 @@ def get_channel_analytics(
         raise YouTubeAnalyticsError("Analytics dimension is not allowed")
     if not isinstance(video_id, str) or (video_id and not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id)):
         raise YouTubeAnalyticsError("Analytics video filter is invalid")
-    if video_id and dimension != "day" and dimension != "country":
+    retention_metrics = {"audienceWatchRatio", "relativeRetentionPerformance"}
+    if dimension == "elapsedVideoTimeRatio":
+        if not video_id or len(metrics) != 1 or metrics[0] not in retention_metrics:
+            raise YouTubeAnalyticsError("Audience retention requires one retention metric and a single video filter")
+    elif any(metric in retention_metrics for metric in metrics):
+        raise YouTubeAnalyticsError("Audience retention metrics require elapsedVideoTimeRatio")
+    elif video_id and dimension not in {"day", "country"}:
         raise YouTubeAnalyticsError("Video filtering is only supported for day or country reports")
 
     if opener is None:

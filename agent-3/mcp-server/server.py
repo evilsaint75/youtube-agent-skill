@@ -121,6 +121,7 @@ def agent3_status() -> dict[str, Any]:
             "read-only YouTube Analytics reports with separate explicit analytics-scope consent",
             "deterministic daily analytics summaries with weighted view duration, half-period comparisons and cautious investigation prompts",
             "read-only per-video analytics comparisons with title metadata and date-range views/watch-time ranking",
+            "single-video audience-retention curves from YouTube Analytics retention reports",
             "unit tests and GitHub Actions CI workflow",
         ],
         "not_implemented": [
@@ -995,6 +996,59 @@ def get_youtube_video_performance(
         "video_count": len(selected),
         "truncated": report["truncated"] or len(parsed) > limit,
         "method_note": "Analytics metrics cover the selected date range; public metadata counts may be cumulative and are shown separately.",
+        "credential_expires_in": expires_in,
+        "granted_scopes": list(scopes),
+    }
+
+
+@mcp.tool()
+def get_youtube_video_retention(
+    account_subject: str,
+    channel_id: str,
+    video_id: str,
+    start_date: str,
+    end_date: str,
+    metric: str = "audienceWatchRatio",
+) -> dict[str, Any]:
+    """Return the official YouTube audience-retention curve for one video."""
+    if not isinstance(video_id, str) or len(video_id) != 11 or not all(
+        character.isalnum() or character in "_-" for character in video_id
+    ):
+        raise ValueError("A valid 11-character YouTube video ID is required")
+    if metric not in {"audienceWatchRatio", "relativeRetentionPerformance"}:
+        raise ValueError("Retention metric must be audienceWatchRatio or relativeRetentionPerformance")
+    access_token, expires_in, scopes = _refresh_channel_access_token(account_subject, channel_id)
+    if YOUTUBE_ANALYTICS_READONLY_SCOPE not in scopes:
+        raise PermissionError(
+            "YouTube Analytics permission is not connected; reconnect with "
+            "connect_google_account(include_analytics=True)"
+        )
+    report = get_channel_analytics(
+        access_token,
+        start_date=start_date,
+        end_date=end_date,
+        metrics=(metric,),
+        dimension="elapsedVideoTimeRatio",
+        video_id=video_id,
+    )
+    names = [item["name"] for item in report["column_headers"]]
+    if not all(name in names for name in ("elapsedVideoTimeRatio", metric)):
+        raise ValueError("YouTube retention report is missing required columns")
+    time_index, metric_index = names.index("elapsedVideoTimeRatio"), names.index(metric)
+    curve = []
+    for row in report["rows"]:
+        position, value = row[time_index], row[metric_index]
+        if isinstance(position, (int, float)) and isinstance(value, (int, float)):
+            curve.append({"elapsed_video_time_ratio": position, "value": value})
+    curve.sort(key=lambda point: point["elapsed_video_time_ratio"])
+    return {
+        "video_id": video_id,
+        "start_date": start_date,
+        "end_date": end_date,
+        "metric": metric,
+        "points": curve,
+        "point_count": len(curve),
+        "method_note": "YouTube Analytics audience-retention data, not an estimated curve. Ratios may exceed 1.0 when viewers replay segments. relativeRetentionPerformance compares videos of similar length; audienceWatchRatio is an absolute segment-viewing ratio.",
         "credential_expires_in": expires_in,
         "granted_scopes": list(scopes),
     }
