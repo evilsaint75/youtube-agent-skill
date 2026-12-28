@@ -143,7 +143,7 @@ def test_upload_mcp_tool_refuses_if_stored_channel_lacks_upload_scope(monkeypatc
             made_for_kids=False,
         )
 
-def test_upload_mcp_tool_reconciles_persisted_session_without_refresh(monkeypatch, tmp_path):
+def test_upload_mcp_tool_refreshes_token_for_persisted_session_retry(monkeypatch, tmp_path):
     server = load_server(monkeypatch, tmp_path)
     audit = FakeAuditStore(True)
     monkeypatch.setattr(server, "audit_store", audit)
