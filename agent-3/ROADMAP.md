@@ -8,13 +8,15 @@
 ## Phase 1 — Reliable core
 - [x] Local SQLite job model, idempotent creation and guarded transitions.
 - [ ] PostgreSQL production store, migrations and tenant isolation.
-- [ ] Distributed durable queue and production worker orchestration.\n- [x] Local single-host SQLite worker leases, heartbeat ownership checks, expired-lease recovery and bounded retry backoff; not a distributed queue.
+- [ ] Distributed durable queue and production worker orchestration.
+- [x] Local single-host SQLite worker leases, heartbeat ownership checks, expired-lease recovery and bounded retry backoff; not a distributed queue.
 - [x] Local append-only audit log and expiring exact-scope approval store (channel/job/action/scope-hash bound); production identity, distributed storage and tamper-evident export remain future work.
 - [x] Read-only CLI status/doctor diagnostics and documented local database selection; deployment configuration remains future work.
 
 ## Phase 2 — Research and editorial
-- [ ] Provider-neutral research interface and source ledger.
-- [ ] Topic scoring and series planning (local operator-supplied scoring implemented; automated research and competitor monitoring remain future work).
+- [x] Provider-neutral research source contract and operator-supplied metadata adapter; no automated retrieval or truth assessment.
+- [ ] Automated source retrieval and source-quality scoring, with SSRF-safe network controls.
+- [x] Topic scoring and series planning (local operator-supplied scoring implemented; automated research and competitor monitoring remain future work).
 - [ ] Script writer with channel style profiles and evidence-linked structured scene plans.
 - [x] Claim ledger MVP: local-model verbatim candidate suggestions, operator-supplied source evidence, provenance hashes, explicit review history and fail-closed contradictory-evidence checks. Automated source retrieval, source-quality scoring and truth assessment remain future work.
 
