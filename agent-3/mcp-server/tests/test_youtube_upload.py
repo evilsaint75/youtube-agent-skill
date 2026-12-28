@@ -1,7 +1,5 @@
 import io
 import json
-import urllib.parse
-
 import pytest
 
 from youtube_agent.youtube_upload import (
@@ -158,3 +156,27 @@ def test_transfer_rejects_file_changed_after_approval(tmp_path):
     path.write_bytes(b"changed")
     with pytest.raises(YouTubeUploadError, match="changed after approval"):
         transfer_resumable_upload(session, path, opener=lambda *args, **kwargs: pytest.fail("No request expected"))
+
+def test_reconcile_detects_upload_already_completed():
+    path_body = b"video bytes"
+    digest_info = {
+        "file_size": len(path_body),
+        "file_sha256": __import__("hashlib").sha256(path_body).hexdigest(),
+        "mime_type": "video/mp4",
+    }
+    from youtube_agent.youtube_upload import ResumableUploadSession
+
+    session = ResumableUploadSession(
+        "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=session",
+        len(path_body), digest_info["file_sha256"], "video/mp4", "private",
+    )
+    reconciled = query_resumable_upload(
+        session,
+        opener=lambda *args, **kwargs: Response(
+            json.dumps({"id": "abcdefghijk"}).encode(), status=200
+        ),
+    )
+    assert reconciled.completed_video_id == "abcdefghijk"
+    result = transfer_resumable_upload(reconciled, make_file(tmp_path, body=path_body))
+    assert result.video_id == "abcdefghijk"
+    assert result.privacy_status == "private"
