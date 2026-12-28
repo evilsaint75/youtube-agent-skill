@@ -258,3 +258,192 @@ def authorize_google_desktop(
         )
     finally:
         listener.close()
+
+
+
+@dataclass(frozen=True)
+class RefreshedGoogleAccessToken:
+    """Short-lived access token returned by Google's refresh endpoint."""
+
+    expires_in: int
+    scopes: tuple[str, ...]
+    access_token: str = field(repr=False)
+
+
+@dataclass(frozen=True)
+class YouTubeChannel:
+    """Channel identity returned by authenticated channels.list(mine=true)."""
+
+    channel_id: str
+    title: str
+
+
+def _bounded_google_json_request(
+    request: urllib.request.Request,
+    *,
+    opener: Callable[..., Any] | None = None,
+    timeout: int = _TOKEN_TIMEOUT_SECONDS,
+) -> dict[str, Any]:
+    if opener is None:
+        opener = urllib.request.build_opener(_NoRedirectHandler()).open
+    try:
+        response = opener(request, timeout=timeout)
+        with response:
+            raw = response.read(_MAX_TOKEN_RESPONSE_BYTES + 1)
+            status = getattr(response, "status", 200)
+    except urllib.error.HTTPError:
+        raise GoogleTokenExchangeError("Google API request was rejected") from None
+    except Exception:
+        raise GoogleTokenExchangeError("Google API request failed") from None
+    if status != 200 or len(raw) > _MAX_TOKEN_RESPONSE_BYTES:
+        raise GoogleTokenExchangeError("Google API response was invalid or too large")
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise GoogleTokenExchangeError("Google API response was not valid JSON") from None
+    if not isinstance(payload, dict):
+        raise GoogleTokenExchangeError("Google API response was invalid")
+    return payload
+
+
+def list_authenticated_youtube_channels(
+    access_token: str,
+    *,
+    opener: Callable[..., Any] | None = None,
+) -> tuple[YouTubeChannel, ...]:
+    """List channels belonging to the authenticated Google account only."""
+    if not isinstance(access_token, str) or not access_token or len(access_token) > 16384:
+        raise GoogleTokenExchangeError("Google access token is invalid")
+    url = "https://www.googleapis.com/youtube/v3/channels?part=id%2Csnippet&mine=true&maxResults=50"
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Accept": "application/json",
+            "Authorization": f"Bearer {access_token}",
+        },
+        method="GET",
+    )
+    payload = _bounded_google_json_request(request, opener=opener)
+    items = payload.get("items")
+    if not isinstance(items, list) or len(items) > 50:
+        raise GoogleTokenExchangeError("YouTube channel list response is invalid")
+    channels = []
+    seen = set()
+    for item in items:
+        if not isinstance(item, dict):
+            raise GoogleTokenExchangeError("YouTube channel entry is invalid")
+        channel_id = item.get("id")
+        snippet = item.get("snippet")
+        title = snippet.get("title") if isinstance(snippet, dict) else None
+        if (
+            not isinstance(channel_id, str) or not channel_id
+            or len(channel_id) > 128 or channel_id in seen
+            or not isinstance(title, str) or not title or len(title) > 512
+        ):
+            raise GoogleTokenExchangeError("YouTube channel identity is invalid")
+        seen.add(channel_id)
+        channels.append(YouTubeChannel(channel_id=channel_id, title=title))
+    return tuple(channels)
+
+
+def persist_verified_channel_refresh_token(
+    vault: Any,
+    tokens: VerifiedGoogleTokens,
+    client_id: str,
+    channel_id: str,
+    authenticated_channels: tuple[YouTubeChannel, ...],
+) -> None:
+    """Persist refresh credentials only for a channel returned by mine=true."""
+    if not isinstance(tokens, VerifiedGoogleTokens) or not tokens.subject:
+        raise GoogleTokenExchangeError("A verified Google identity is required")
+    if not isinstance(client_id, str) or not client_id or client_id != client_id.strip():
+        raise GoogleTokenExchangeError("Google desktop client ID is invalid")
+    if not isinstance(tokens.refresh_token, str) or not tokens.refresh_token:
+        raise GoogleTokenExchangeError(
+            "Google did not return a refresh token; reconnect with offline access"
+        )
+    if not isinstance(authenticated_channels, tuple) or not any(
+        isinstance(channel, YouTubeChannel) and channel.channel_id == channel_id
+        for channel in authenticated_channels
+    ):
+        raise GoogleTokenExchangeError(
+            "Selected YouTube channel was not returned for this authenticated Google account"
+        )
+    payload = json.dumps({
+        "version": 1,
+        "client_id": client_id,
+        "refresh_token": tokens.refresh_token,
+        "scopes": list(tokens.scopes),
+    }, separators=(",", ":"), sort_keys=True)
+    try:
+        vault.set(tokens.subject, channel_id, payload)
+    except Exception:
+        raise GoogleTokenExchangeError("Secure Google credential storage failed") from None
+
+
+def refresh_google_access_token(
+    *,
+    client_id: str,
+    refresh_token: str,
+    expected_scopes: tuple[str, ...],
+    opener: Callable[..., Any] | None = None,
+) -> RefreshedGoogleAccessToken:
+    """Refresh a short-lived access token without a client secret."""
+    if not isinstance(client_id, str) or not client_id or client_id != client_id.strip():
+        raise GoogleTokenExchangeError("Google desktop client ID is invalid")
+    if not isinstance(refresh_token, str) or not refresh_token or len(refresh_token) > 16384:
+        raise GoogleTokenExchangeError("Google refresh token is invalid")
+    if not isinstance(expected_scopes, tuple) or not expected_scopes or any(
+        scope not in _ALLOWED_SCOPES for scope in expected_scopes
+    ):
+        raise GoogleTokenExchangeError("Expected OAuth scopes are invalid")
+    form = urllib.parse.urlencode({
+        "client_id": client_id,
+        "refresh_token": refresh_token,
+        "grant_type": "refresh_token",
+    }).encode("ascii")
+    request = urllib.request.Request(
+        GOOGLE_TOKEN_ENDPOINT,
+        data=form,
+        headers={"Accept": "application/json", "Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    payload = _bounded_google_json_request(request, opener=opener)
+    access_token = payload.get("access_token")
+    expires_in = payload.get("expires_in")
+    scope_text = payload.get("scope")
+    scopes = tuple(sorted(set(scope_text.split()))) if isinstance(scope_text, str) else expected_scopes
+    if (
+        not isinstance(access_token, str) or not access_token or len(access_token) > 16384
+        or isinstance(expires_in, bool) or not isinstance(expires_in, int)
+        or not 1 <= expires_in <= 86400
+        or any(scope not in _ALLOWED_SCOPES for scope in scopes)
+        or not set(expected_scopes).issubset(scopes)
+    ):
+        raise GoogleTokenExchangeError("Google refresh response or granted scopes were invalid")
+    return RefreshedGoogleAccessToken(
+        access_token=access_token, expires_in=expires_in, scopes=scopes
+    )
+
+
+def load_channel_refresh_token(vault: Any, subject: str, channel_id: str) -> dict[str, Any]:
+    """Load and validate a channel-scoped refresh credential from the OS vault."""
+    try:
+        raw = vault.get(subject, channel_id)
+    except Exception:
+        raise GoogleTokenExchangeError("Secure Google credential retrieval failed") from None
+    if raw is None:
+        raise GoogleTokenExchangeError("No Google credential is stored for this channel")
+    try:
+        payload = json.loads(raw)
+    except (TypeError, json.JSONDecodeError):
+        raise GoogleTokenExchangeError("Stored Google credential is invalid") from None
+    if (
+        not isinstance(payload, dict) or payload.get("version") != 1
+        or not isinstance(payload.get("client_id"), str)
+        or not isinstance(payload.get("refresh_token"), str)
+        or not isinstance(payload.get("scopes"), list)
+        or any(scope not in _ALLOWED_SCOPES for scope in payload["scopes"])
+    ):
+        raise GoogleTokenExchangeError("Stored Google credential is invalid")
+    return payload
