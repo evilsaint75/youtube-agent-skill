@@ -17,6 +17,7 @@ from youtube_agent.audit import AuditApprovalStore
 from youtube_agent.claim_extractor import build_claim_extraction_prompt, parse_claim_candidates
 from youtube_agent.claims import ClaimLedgerStore, load_source_snapshot
 from youtube_agent.editorial import plan_series, score_topic
+from youtube_agent.evidence_scene_plan import write_evidence_linked_scene_plan
 from youtube_agent.comfyui_local import (
     DEFAULT_CHECKPOINT,
     ComfyLocalError,
@@ -281,6 +282,39 @@ def plan_script_scenes(script: str, output_path: str, title: str = "Untitled vid
 
 
 @mcp.tool()
+
+
+@mcp.tool()
+def export_evidence_linked_scene_plan_local(
+    scene_plan_path: str,
+    output_path: str,
+    channel_id: str,
+    project_id: str,
+    scene_claims_json: str,
+) -> dict[str, Any]:
+    """Export a separate scene plan with explicit links to reviewed claim-ledger records.
+
+    scene_claims_json must be an object mapping scene IDs to claim-ID arrays.
+    Links are never inferred from narration. Missing, cross-channel, wrong-project
+    or unsupported/unreviewed claims block the linked plan. No truth assessment,
+    upload or publishing is performed.
+    """
+    try:
+        scene_claims = json.loads(scene_claims_json)
+    except json.JSONDecodeError as exc:
+        raise ValueError("scene_claims_json must be valid JSON") from exc
+    if not isinstance(scene_claims, dict):
+        raise ValueError("scene_claims_json must decode to an object")
+    return write_evidence_linked_scene_plan(
+        scene_plan_path,
+        output_path,
+        channel_id=channel_id,
+        project_id=project_id,
+        scene_claims=scene_claims,
+        claim_store=claim_store,
+    )
+
+
 def save_channel_style_profile_local(
     project_path: str, profile_name: str, profile_json: str,
 ) -> dict[str, Any]:
