@@ -67,8 +67,10 @@ def build_google_authorization_url(
 ) -> str:
     """Build a least-privilege Google authorization URL for a desktop client.
 
-    Only the read-only YouTube scopes and OIDC identity scopes are accepted.
-    The caller must bind a loopback listener before building this URL, retain
+    Only approved read-only, Analytics-read-only, upload and OIDC scopes are
+    accepted. Upload scope is never requested by default and must be an explicit
+    operator choice. The caller must bind a loopback listener before building
+    this URL, retain
     the verifier/state only in process memory, and open the URL in the system
     browser. No client secret is accepted or serialized.
     """
