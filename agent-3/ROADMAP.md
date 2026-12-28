@@ -40,7 +40,8 @@
 - [x] Long-form (16:9), Shorts (9:16) and square (1:1) planning presets, plus reusable project-local channel visual-style profiles applied to scene prompts.
 
 ## Phase 4 — YouTube integration
-- [ ] OAuth 2.0 with least-privilege scopes and token isolation.
+- [x] OAuth security design and fail-closed OS credential-vault foundation (account/channel-isolated; no plaintext fallback); no OAuth flow is wired yet.
+- [ ] Implement desktop OAuth 2.0 authorization-code flow with PKCE, state validation, verified Google identity/channel binding, least-privilege scopes and token refresh using the vault.
 - [ ] Channel/video read operations and Analytics reporting.
 - [ ] Private/unlisted resumable upload and reconciliation.
 - [ ] Exact approval for scheduling and public publishing.
