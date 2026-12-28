@@ -57,6 +57,13 @@ from youtube_agent.store import JobStore
 from youtube_agent.video_pipeline import load_project, render_project, validate_project
 from youtube_agent.youtube_api import get_channel_details, list_recent_channel_videos
 from youtube_agent.youtube_analytics import get_channel_analytics
+from youtube_agent.youtube_upload import (
+    UploadMetadata,
+    build_upload_approval_scope,
+    inspect_upload_file,
+    initiate_resumable_upload,
+    transfer_resumable_upload,
+)
 from youtube_agent.oauth import DEFAULT_READ_SCOPES, YOUTUBE_ANALYTICS_READONLY_SCOPE, YOUTUBE_UPLOAD_SCOPE
 from youtube_agent.google_oauth import load_channel_refresh_token, refresh_google_access_token
 from youtube_agent.credentials import KeyringCredentialVault
@@ -866,6 +873,115 @@ def get_youtube_channel_analytics(
     result["channel_id"] = channel_id
     result["credential_expires_in"] = expires_in
     result["granted_scopes"] = list(scopes)
+    return result
+
+
+@mcp.tool()
+def upload_youtube_video_private_unlisted(
+    account_subject: str,
+    channel_id: str,
+    job_id: str,
+    video_path: str,
+    title: str,
+    privacy_status: str,
+    made_for_kids: bool,
+    description: str = "",
+    tags_json: str = "[]",
+    category_id: str = "22",
+) -> dict[str, Any]:
+    """Upload one approved video as private or unlisted; never schedule or publish publicly.
+
+    First connect with connect_google_account(include_upload=True), select the
+    authenticated channel, then use youtube-agent3-approve-upload locally to
+    approve the exact file hash and metadata. This tool refuses before OAuth
+    refresh or network upload unless that exact approval exists.
+    """
+    try:
+        tags = json.loads(tags_json)
+    except json.JSONDecodeError:
+        raise ValueError("tags_json must be a JSON array of strings") from None
+    if not isinstance(tags, list) or any(not isinstance(tag, str) for tag in tags):
+        raise ValueError("tags_json must be a JSON array of strings")
+    metadata = UploadMetadata(
+        title=title,
+        description=description,
+        tags=tuple(tags),
+        category_id=category_id,
+        privacy_status=privacy_status,
+        made_for_kids=made_for_kids,
+    )
+    file_info = inspect_upload_file(video_path)
+    approval_scope = build_upload_approval_scope(
+        channel_id=channel_id,
+        job_id=job_id,
+        file_info=file_info,
+        metadata=metadata,
+    )
+    if not audit_store.has_exact_approval(
+        channel_id=channel_id,
+        job_id=job_id,
+        action="upload_private",
+        scope=approval_scope,
+    ):
+        raise PermissionError(
+            "Exact upload approval is missing, expired or does not match this file and metadata"
+        )
+
+    vault = KeyringCredentialVault()
+    stored = load_channel_refresh_token(vault, account_subject, channel_id)
+    if YOUTUBE_UPLOAD_SCOPE not in stored["scopes"]:
+        raise PermissionError(
+            "YouTube upload permission is not connected; reconnect with "
+            "connect_google_account(include_upload=True)"
+        )
+    access_token, expires_in, scopes = _refresh_channel_access_token(account_subject, channel_id)
+    if YOUTUBE_UPLOAD_SCOPE not in scopes:
+        raise PermissionError("Refreshed Google credentials do not include YouTube upload permission")
+
+    session = initiate_resumable_upload(
+        access_token=access_token,
+        granted_scopes=scopes,
+        file_info=file_info,
+        metadata=metadata,
+        approval_store=audit_store,
+        channel_id=channel_id,
+        job_id=job_id,
+    )
+    uploaded = transfer_resumable_upload(session, video_path)
+    result = {
+        "uploaded": True,
+        "video_id": uploaded.video_id,
+        "channel_id": channel_id,
+        "job_id": job_id,
+        "privacy_status": uploaded.privacy_status,
+        "file_sha256": uploaded.file_sha256,
+        "file_size": uploaded.file_size,
+        "credential_expires_in": expires_in,
+        "granted_scopes": list(scopes),
+        "scheduled": False,
+        "publicly_published": False,
+    }
+    try:
+        audit_store.append_event(
+            actor="local-operator-unverified",
+            channel_id=channel_id,
+            job_id=job_id,
+            action="youtube.upload.private_unlisted",
+            outcome="uploaded",
+            details={
+                "video_id": uploaded.video_id,
+                "privacy_status": uploaded.privacy_status,
+                "file_sha256": uploaded.file_sha256,
+                "file_size": uploaded.file_size,
+            },
+        )
+        result["audit_recorded"] = True
+        result["audit_actor_authenticated"] = False
+    except Exception as exc:
+        result["audit_warning"] = (
+            "Upload completed, but its audit event could not be recorded: "
+            + type(exc).__name__
+        )
     return result
 
 
