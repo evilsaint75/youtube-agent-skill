@@ -78,3 +78,23 @@ def test_interactive_cli_requires_explicit_made_for_kids_choice():
     with pytest.raises(SystemExit):
         main(["--channel-id", "UC1", "--job-id", "job", "--video", "x.mp4",
               "--title", "Title", "--privacy", "private"], input_fn=lambda _: "", output_fn=lambda _: None)
+
+def test_approval_cli_uses_same_environment_database_as_mcp(monkeypatch, tmp_path):
+    database = tmp_path / "shared-agent3.sqlite3"
+    monkeypatch.setenv("YOUTUBE_AGENT_DB", str(database))
+    video = tmp_path / "draft.mp4"
+    video.write_bytes(b"synthetic video")
+    result = main(
+        [
+            "--channel-id", "UC123",
+            "--job-id", "job-shared",
+            "--video", str(video),
+            "--title", "Title",
+            "--privacy", "private",
+            "--not-made-for-kids",
+        ],
+        input_fn=lambda _prompt: "reject",
+        output_fn=lambda _message: None,
+    )
+    assert result == 1
+    assert database.is_file()
