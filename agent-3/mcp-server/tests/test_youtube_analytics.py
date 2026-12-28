@@ -1,0 +1,114 @@
+import io
+import json
+import urllib.parse
+
+import pytest
+
+from youtube_agent.youtube_analytics import YouTubeAnalyticsError, get_channel_analytics
+
+
+class Response(io.BytesIO):
+    status = 200
+
+
+def make_opener(payload):
+    calls = []
+
+    def opener(request, timeout):
+        calls.append((request, timeout))
+        return Response(json.dumps(payload).encode("utf-8"))
+
+    return opener, calls
+
+
+def test_analytics_query_is_read_only_channel_scoped_and_projects_result():
+    opener, calls = make_opener({
+        "columnHeaders": [
+            {"name": "day", "dataType": "STRING", "unexpected": "discard"},
+            {"name": "views", "dataType": "INTEGER"},
+        ],
+        "rows": [["2026-12-01", 42], ["2026-12-02", 51]],
+        "kind": "youtubeAnalytics#resultTable",
+    })
+    result = get_channel_analytics(
+        "access-token",
+        start_date="2026-12-01",
+        end_date="2026-12-02",
+        metrics=("views",),
+        dimension="day",
+        opener=opener,
+    )
+    request, timeout = calls[0]
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(request.full_url).query)
+    assert request.full_url.startswith("https://youtubeanalytics.googleapis.com/v2/reports?")
+    assert request.get_method() == "GET"
+    assert request.get_header("Authorization") == "Bearer access-token"
+    assert query["ids"] == ["channel==MINE"]
+    assert query["metrics"] == ["views"]
+    assert query["dimensions"] == ["day"]
+    assert timeout == 15
+    assert result["rows"] == [["2026-12-01", 42], ["2026-12-02", 51]]
+    assert result["column_headers"][0] == {"name": "day", "data_type": "STRING"}
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"start_date": "2026-02-30", "end_date": "2026-03-01"},
+    {"start_date": "2026-03-02", "end_date": "2026-03-01"},
+    {"start_date": "2024-01-01", "end_date": "2026-12-31"},
+    {"start_date": "2026-01-01", "end_date": "2026-01-02", "metrics": ("monetizedPlaybacks",)},
+    {"start_date": "2026-01-01", "end_date": "2026-01-02", "dimension": "channel"},
+    {"start_date": "2026-01-01", "end_date": "2026-01-02", "video_id": "bad/id"},
+])
+def test_analytics_rejects_invalid_or_unapproved_query_parameters(kwargs):
+    options = {
+        "start_date": "2026-01-01",
+        "end_date": "2026-01-02",
+        "opener": lambda *args, **kw: None,
+    }
+    options.update(kwargs)
+    with pytest.raises(YouTubeAnalyticsError):
+        get_channel_analytics("token", **options)
+
+
+def test_analytics_video_filter_is_encoded_and_scoped():
+    opener, calls = make_opener({"columnHeaders": [], "rows": []})
+    get_channel_analytics(
+        "token",
+        start_date="2026-01-01",
+        end_date="2026-01-02",
+        metrics=("views",),
+        video_id="abcdefghijk",
+        opener=opener,
+    )
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(calls[0][0].full_url).query)
+    assert query["filters"] == ["video==abcdefghijk"]
+
+
+def test_analytics_rejects_oversized_redirect_and_malformed_results():
+    def huge(request, timeout):
+        return Response(b" " * (1024 * 1024 + 1))
+
+    with pytest.raises(YouTubeAnalyticsError, match="too large"):
+        get_channel_analytics(
+            "token", start_date="2026-01-01", end_date="2026-01-02", opener=huge
+        )
+
+    class Redirect(Response):
+        status = 302
+
+    with pytest.raises(YouTubeAnalyticsError, match="invalid or too large"):
+        get_channel_analytics(
+            "token",
+            start_date="2026-01-01",
+            end_date="2026-01-02",
+            opener=lambda *args, **kw: Redirect(b"{}"),
+        )
+
+    opener, _ = make_opener({"columnHeaders": [{"name": "views"}], "rows": [["1", 2]]})
+    with pytest.raises(YouTubeAnalyticsError, match="data row"):
+        get_channel_analytics(
+            "token",
+            start_date="2026-01-01",
+            end_date="2026-01-02",
+            opener=opener,
+        )
