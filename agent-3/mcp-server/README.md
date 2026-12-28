@@ -106,6 +106,7 @@ youtube-agent3 --db ./data/agent3.sqlite3 --json doctor
 - `create_video_thumbnail_local` — extract a 1280x720 JPEG frame from a local video at a chosen timestamp; it does not add text or graphic design.
 - `create_work_item` — persist a work item; no external action is run.
 - `get_work_item` — retrieve a work item.
+- `transition_work_item_local` — apply a guarded, channel-scoped state transition and append an audit event. This is bookkeeping only; it does not dispatch work or trigger external actions. The local operator label is not an authenticated identity.
 - `validate_video_project` — validate a local JSON video manifest and asset paths.
 - `render_faceless_video` — assemble a local MP4, use per-scene or continuous narration, optionally normalise global narration, copy an SRT sidecar, optionally burn captions in, and run QA. Returns approval blockers; never uploads or publishes.
 
