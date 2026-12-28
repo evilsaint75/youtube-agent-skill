@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -674,6 +675,8 @@ def render_faceless_video(project_path: str, output_path: str) -> dict[str, Any]
 # Short-lived access tokens stay in process memory only. Refresh tokens are
 # written to the OS vault only after the operator selects a verified channel.
 _pending_google_accounts: dict[str, tuple[Any, tuple[Any, ...]]] = {}
+_active_google_access_tokens: dict[tuple[str, str], tuple[str, float]] = {}
+_google_refresh_lock = threading.RLock()
 
 
 @mcp.tool()
@@ -746,6 +749,8 @@ def disconnect_google_channel(account_subject: str, channel_id: str) -> dict[str
     vault = KeyringCredentialVault()
     deleted = vault.delete(account_subject, channel_id)
     _pending_google_accounts.pop(account_subject, None)
+    with _google_refresh_lock:
+        _active_google_access_tokens.pop((account_subject, channel_id), None)
     return {"disconnected": deleted, "channel_id": channel_id}
 
 
@@ -759,8 +764,12 @@ def refresh_google_channel_access_token(account_subject: str, channel_id: str) -
         refresh_token=stored["refresh_token"],
         expected_scopes=tuple(stored["scopes"]),
     )
-    # Access token deliberately remains local to this call and is not persisted
-    # or exposed to the MCP caller.
+    # Access token deliberately remains in process memory only. The lock
+    # prevents concurrent refresh calls racing on the same channel.
+    with _google_refresh_lock:
+        _active_google_access_tokens[(account_subject, channel_id)] = (
+            refreshed.access_token, refreshed.expires_in
+        )
     return {
         "refreshed": True,
         "channel_id": channel_id,
