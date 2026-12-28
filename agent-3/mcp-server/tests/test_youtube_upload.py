@@ -137,7 +137,7 @@ def test_reconcile_upload_offset_and_transfer_completed_video(tmp_path):
     info = inspect_upload_file(path)
     approval = Approval()
     session = initiate_resumable_upload(
-        access_token="token", file_info=info, metadata=UploadMetadata("Title", privacy_status="unlisted"),
+        access_token="token", granted_scopes=("https://www.googleapis.com/auth/youtube.upload",), file_info=info, metadata=UploadMetadata("Title", privacy_status="unlisted"),
         approval_store=approval, channel_id="channel", job_id="job",
         opener=lambda *args, **kwargs: Response(
             headers={"Location": "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=session"}
@@ -165,7 +165,7 @@ def test_transfer_rejects_file_changed_after_approval(tmp_path):
     path = make_file(tmp_path)
     info = inspect_upload_file(path)
     session = initiate_resumable_upload(
-        access_token="token", file_info=info, metadata=UploadMetadata("Title"),
+        access_token="token", granted_scopes=("https://www.googleapis.com/auth/youtube.upload",), file_info=info, metadata=UploadMetadata("Title"),
         approval_store=Approval(), channel_id="channel", job_id="job",
         opener=lambda *args, **kwargs: Response(
             headers={"Location": "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=session"}
