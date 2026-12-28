@@ -74,44 +74,62 @@ def get_channel_analytics(
     if video_id and dimension != "day" and dimension != "country":
         raise YouTubeAnalyticsError("Video filtering is only supported for day or country reports")
 
-    params = {
-        "ids": "channel==MINE",
-        "startDate": start_date,
-        "endDate": end_date,
-        "metrics": ",".join(metrics),
-        "dimensions": dimension,
-        "sort": dimension,
-        "maxResults": "5000",
-    }
-    if video_id:
-        params["filters"] = "video==" + video_id
-    request = urllib.request.Request(
-        _API_URL + "?" + urllib.parse.urlencode(params),
-        headers={"Accept": "application/json", "Authorization": f"Bearer {access_token}"},
-        method="GET",
-    )
     if opener is None:
         opener = urllib.request.build_opener(_NoRedirectHandler()).open
-    try:
-        response = opener(request, timeout=_TIMEOUT_SECONDS)
-        with response:
-            raw = response.read(_MAX_RESPONSE_BYTES + 1)
-            status = getattr(response, "status", 200)
-    except urllib.error.HTTPError:
-        raise YouTubeAnalyticsError("YouTube Analytics API request was rejected") from None
-    except Exception:
-        raise YouTubeAnalyticsError("YouTube Analytics API request failed") from None
-    if status != 200 or len(raw) > _MAX_RESPONSE_BYTES:
-        raise YouTubeAnalyticsError("YouTube Analytics response was invalid or too large")
-    try:
-        payload = json.loads(raw.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        raise YouTubeAnalyticsError("YouTube Analytics response was not valid JSON") from None
-    if not isinstance(payload, dict):
-        raise YouTubeAnalyticsError("YouTube Analytics response was invalid")
-    headers, rows = payload.get("columnHeaders", []), payload.get("rows", [])
-    if not isinstance(headers, list) or len(headers) > 16 or not isinstance(rows, list) or len(rows) > 5000:
-        raise YouTubeAnalyticsError("YouTube Analytics result shape is invalid")
+    headers: list[Any] = []
+    rows: list[Any] = []
+    truncated = False
+    # Analytics API maxResults is 200. Fetch at most five pages (1,000 rows).
+    for page in range(5):
+        params = {
+            "ids": "channel==MINE",
+            "startDate": start_date,
+            "endDate": end_date,
+            "metrics": ",".join(metrics),
+            "dimensions": dimension,
+            "sort": dimension,
+            "maxResults": "200",
+            "startIndex": str(page * 200 + 1),
+        }
+        if video_id:
+            params["filters"] = "video==" + video_id
+        request = urllib.request.Request(
+            _API_URL + "?" + urllib.parse.urlencode(params),
+            headers={"Accept": "application/json", "Authorization": f"Bearer {access_token}"},
+            method="GET",
+        )
+        try:
+            response = opener(request, timeout=_TIMEOUT_SECONDS)
+            with response:
+                raw = response.read(_MAX_RESPONSE_BYTES + 1)
+                status = getattr(response, "status", 200)
+        except urllib.error.HTTPError:
+            raise YouTubeAnalyticsError("YouTube Analytics API request was rejected") from None
+        except Exception:
+            raise YouTubeAnalyticsError("YouTube Analytics API request failed") from None
+        if status != 200 or len(raw) > _MAX_RESPONSE_BYTES:
+            raise YouTubeAnalyticsError("YouTube Analytics response was invalid or too large")
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise YouTubeAnalyticsError("YouTube Analytics response was not valid JSON") from None
+        if not isinstance(payload, dict):
+            raise YouTubeAnalyticsError("YouTube Analytics response was invalid")
+        page_headers, page_rows = payload.get("columnHeaders", []), payload.get("rows", [])
+        if (
+            not isinstance(page_headers, list) or len(page_headers) > 16
+            or not isinstance(page_rows, list) or len(page_rows) > 200
+        ):
+            raise YouTubeAnalyticsError("YouTube Analytics result shape is invalid")
+        if page == 0:
+            headers = page_headers
+        elif page_headers != headers:
+            raise YouTubeAnalyticsError("YouTube Analytics column headers changed between pages")
+        rows.extend(page_rows)
+        if len(page_rows) < 200:
+            break
+        if page == 4:
+            truncated = True
     projected_headers = []
     for item in headers:
         if not isinstance(item, dict) or not isinstance(item.get("name"), str):
@@ -130,4 +148,5 @@ def get_channel_analytics(
         "column_headers": projected_headers,
         "rows": rows,
         "row_count": len(rows),
+        "truncated": truncated,
     }
