@@ -94,6 +94,15 @@ def test_exchange_posts_only_to_fixed_google_endpoint_with_pkce_and_no_secret():
     assert "synthetic-access-token" not in repr(result)
 
 
+def test_exchange_normalizes_google_canonical_email_scope():
+    canonical_scopes = tuple(
+        "https://www.googleapis.com/auth/userinfo.email" if scope == "email" else scope
+        for scope in DEFAULT_READ_SCOPES
+    )
+    result, _request, _response = exchange(token_payload(scope=" ".join(canonical_scopes)))
+    assert result.scopes == tuple(sorted(DEFAULT_READ_SCOPES))
+
+
 def test_exchange_accepts_upload_scope_only_when_requested_and_granted():
     requested = (*DEFAULT_READ_SCOPES, YOUTUBE_UPLOAD_SCOPE)
     payload = token_payload(scope=" ".join(requested))
@@ -430,3 +439,40 @@ def test_refresh_token_exchange_rejects_scope_escalation():
             client_id="client", refresh_token="refresh",
             expected_scopes=tuple(DEFAULT_READ_SCOPES), opener=opener,
         )
+
+
+def test_exchange_includes_configured_desktop_client_secret_with_pkce():
+    seen = {}
+    def opener(request, timeout):
+        seen["form"] = urllib.parse.parse_qs(request.data.decode())
+        return FakeResponse(json.dumps(token_payload()).encode())
+    exchange_google_authorization_code(
+        client_id="desktop-client-id",
+        authorization_code="synthetic-code",
+        code_verifier=create_pkce_pair().verifier,
+        redirect_uri="http://127.0.0.1:49152/oauth2/callback",
+        client_secret="synthetic-desktop-secret",
+        opener=opener,
+        id_token_verifier=valid_claims,
+    )
+    assert seen["form"]["client_secret"] == ["synthetic-desktop-secret"]
+    assert "code_verifier" in seen["form"]
+
+
+def test_refresh_includes_configured_desktop_client_secret():
+    from youtube_agent.google_oauth import refresh_google_access_token
+    seen = {}
+    def opener(request, timeout):
+        seen["form"] = urllib.parse.parse_qs(request.data.decode())
+        return FakeResponse(json.dumps({
+            "access_token": "new-access-token", "expires_in": 3600,
+            "scope": " ".join(DEFAULT_READ_SCOPES),
+        }).encode())
+    refresh_google_access_token(
+        client_id="desktop-client-id",
+        refresh_token="synthetic-refresh-token",
+        expected_scopes=tuple(DEFAULT_READ_SCOPES),
+        client_secret="synthetic-desktop-secret",
+        opener=opener,
+    )
+    assert seen["form"]["client_secret"] == ["synthetic-desktop-secret"]

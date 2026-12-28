@@ -714,7 +714,16 @@ def connect_google_account(include_analytics: bool = False, include_upload: bool
         raise ValueError("Optional Google permissions must be explicit boolean choices")
     client_id = os.environ.get("YOUTUBE_AGENT_GOOGLE_CLIENT_ID", "")
     requested_scopes = tuple(DEFAULT_READ_SCOPES) + ((YOUTUBE_ANALYTICS_READONLY_SCOPE,) if include_analytics else ()) + ((YOUTUBE_UPLOAD_SCOPE,) if include_upload else ())
-    tokens = authorize_google_desktop(client_id, requested_scopes=requested_scopes)
+    vault = KeyringCredentialVault()
+    client_secret = vault.get_application_secret()
+    if not client_secret:
+        raise ValueError(
+            "Google Desktop OAuth client secret is not configured in Windows Credential Manager. "
+            "Run the local setup helper to store it securely, then reconnect."
+        )
+    tokens = authorize_google_desktop(
+        client_id, requested_scopes=requested_scopes, client_secret=client_secret
+    )
     channels = list_authenticated_youtube_channels(tokens.access_token)
     _pending_google_accounts[tokens.subject] = (tokens, channels)
     return {
@@ -798,6 +807,7 @@ def refresh_google_channel_access_token(account_subject: str, channel_id: str) -
         client_id=stored["client_id"],
         refresh_token=stored["refresh_token"],
         expected_scopes=tuple(stored["scopes"]),
+        client_secret=vault.get_application_secret(),
     )
     # Access token deliberately remains in process memory only. The lock
     # prevents concurrent refresh calls racing on the same channel.
@@ -823,6 +833,7 @@ def _refresh_channel_access_token(account_subject: str, channel_id: str) -> tupl
         client_id=stored["client_id"],
         refresh_token=stored["refresh_token"],
         expected_scopes=tuple(stored["scopes"]),
+        client_secret=vault.get_application_secret(),
     )
     return refreshed.access_token, refreshed.expires_in, refreshed.scopes
 

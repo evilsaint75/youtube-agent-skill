@@ -98,3 +98,20 @@ class KeyringCredentialVault:
             if missing_type and isinstance(exc, missing_type):
                 return False
             raise CredentialVaultError("Secure credential deletion failed") from None
+
+
+    def set_application_secret(self, secret: str) -> None:
+        """Store the desktop OAuth client secret in the OS vault."""
+        if not isinstance(secret, str) or not secret or len(secret) > 4096 or secret != secret.strip():
+            raise ValueError("application secret must be a non-empty trimmed string")
+        try:
+            self._keyring.set_password(_SERVICE_NAME, "google-oauth:desktop-client-secret", secret)
+        except Exception:
+            raise CredentialVaultError("Secure application-secret storage failed") from None
+
+    def get_application_secret(self) -> str | None:
+        """Retrieve the desktop OAuth client secret from the OS vault."""
+        try:
+            return self._keyring.get_password(_SERVICE_NAME, "google-oauth:desktop-client-secret")
+        except Exception:
+            raise CredentialVaultError("Secure application-secret retrieval failed") from None
