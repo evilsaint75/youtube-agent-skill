@@ -19,7 +19,7 @@ The current prototype brings together:
 
 The guiding principle is simple: keep the workflow transparent, self-hostable and free from mandatory paid APIs or cloud credits.
 
-It’s an active prototype, not a finished autonomous YouTube uploader. Uploading, analytics and automated fact verification are not implemented yet, and human review remains essential.
+It is an active prototype, not a finished autonomous YouTube publisher. It supports read-only YouTube analytics and explicitly approved private/unlisted uploads. Scheduling, public publishing and automated fact verification are not implemented; human review remains essential.
 
 Explore the code, inspect the roadmap or contribute:
 https://github.com/evilsaint75/youtube-agent-skill
@@ -32,7 +32,7 @@ Building YouTube Agent 3.0 — an open-source, local-first YouTube production wo
 
 Local drafting, offline voice/transcription, scene planning, ComfyUI visuals, FFmpeg assembly, evidence-led claims and human asset reviews.
 
-Prototype, not auto-uploader. No paid API/credit dependency.
+Prototype, not an autonomous publisher. Private/unlisted uploads require explicit human approval; public publishing and scheduling are not implemented. No paid API/credit dependency.
 
 https://github.com/evilsaint75/youtube-agent-skill
 
@@ -44,7 +44,7 @@ I’m working on YouTube Agent 3.0, a self-hostable prototype for creators and s
 
 The current local workflow covers script drafting, offline narration, transcription/subtitles, scene planning, local image generation, FFmpeg assembly, technical asset checks, a source-backed claim ledger and per-asset human review/rights records.
 
-A few important boundaries: it is still a prototype; YouTube upload/OAuth/analytics and automated source retrieval/fact verification are not implemented. Rights records are human attestations, not legal clearance. The zero-cost policy blocks paid fallback rather than silently upgrading.
+A few important boundaries: it is still a prototype. Google OAuth, read-only YouTube analytics and explicitly approved private/unlisted uploads are implemented; public publishing, scheduling, automated source discovery and automated fact verification are not. Rights records are human attestations, not legal clearance. The zero-cost policy blocks paid fallback rather than silently upgrading.
 
 Repository and implementation details: https://github.com/evilsaint75/youtube-agent-skill
 
@@ -61,7 +61,7 @@ I’d especially value feedback on architecture, local deployment, test coverage
 4. **27–39s — Visuals:** Show a locally generated sample scene, its technical QA and the local contact sheet. Label generated images as requiring human review.
 5. **39–51s — Evidence and review:** Show a sample claim with source evidence and a per-asset review/rights record. State clearly these are human assessments, not independent verification or legal advice.
 6. **51–63s — Render:** Show the sample MP4 with subtitles and narration; show technical QA output.
-7. **63–75s — Honest close:** “Still a prototype: no YouTube uploader or analytics integration yet. Open source — inspect it, test it and help shape what comes next.” Show repository URL.
+7. **63-75s - Honest close:** "Still a prototype: private/unlisted uploads require exact human approval; no public publishing or scheduling. Open source - inspect it, test it and help shape what comes next." Show repository URL.
 
 **Recording checklist:** use synthetic material; hide Windows username and private folders; do not show credentials, API keys, private videos or personal account details; do not claim legal clearance or fully automated fact-checking; show actual current outputs only.
 
