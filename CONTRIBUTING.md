@@ -53,6 +53,6 @@ Keep pull requests focused. If a change affects approvals, publishing or destruc
 
 ## Scope boundaries
 
-YouTube upload/OAuth, analytics, automatic source retrieval and independent fact verification are not currently implemented. Do not imply these features exist in documentation or examples unless they have actually been implemented and tested.
+Google desktop OAuth, read-only YouTube Data API access, opt-in YouTube Analytics and approved private/unlisted resumable uploads are implemented. Scheduling and public publishing are not implemented. Bounded operator-selected HTTP(S) text retrieval exists, but automated source discovery, source-quality scoring and independent fact verification do not. The current SQLite service is a single-operator prototype, not a production multi-user deployment. Keep documentation aligned with the current implementation and its validation limits.
 
 Thanks for helping make creator tooling more transparent and controllable.
