@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -61,13 +62,14 @@ def get_channel_analytics(
         raise YouTubeAnalyticsError("Analytics date range must be 1 to 731 inclusive days")
     if (
         not isinstance(metrics, tuple) or not metrics or len(metrics) > 8
+        or any(not isinstance(metric, str) for metric in metrics)
         or len(set(metrics)) != len(metrics)
         or any(metric not in _ALLOWED_METRICS for metric in metrics)
     ):
         raise YouTubeAnalyticsError("Analytics metrics are invalid or not allowed")
-    if dimension not in _ALLOWED_DIMENSIONS:
+    if not isinstance(dimension, str) or dimension not in _ALLOWED_DIMENSIONS:
         raise YouTubeAnalyticsError("Analytics dimension is not allowed")
-    if not isinstance(video_id, str) or len(video_id) > 128:
+    if not isinstance(video_id, str) or (video_id and not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id)):
         raise YouTubeAnalyticsError("Analytics video filter is invalid")
     if video_id and dimension != "day" and dimension != "country":
         raise YouTubeAnalyticsError("Video filtering is only supported for day or country reports")
