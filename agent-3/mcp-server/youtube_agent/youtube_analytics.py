@@ -103,8 +103,22 @@ def get_channel_analytics(
             with response:
                 raw = response.read(_MAX_RESPONSE_BYTES + 1)
                 status = getattr(response, "status", 200)
-        except urllib.error.HTTPError:
-            raise YouTubeAnalyticsError("YouTube Analytics API request was rejected") from None
+        except urllib.error.HTTPError as exc:
+            # Surface only Google's machine-readable reason code, never its message/body or token.
+            reason = ""
+            try:
+                error_payload = json.loads(exc.read(_MAX_RESPONSE_BYTES).decode("utf-8"))
+                errors = error_payload.get("error", {}).get("errors", [])
+                if errors and isinstance(errors[0], dict):
+                    candidate = errors[0].get("reason", "")
+                    if isinstance(candidate, str) and re.fullmatch(r"[A-Za-z0-9_]{1,80}", candidate):
+                        reason = candidate
+            except Exception:
+                pass
+            suffix = f", reason {reason}" if reason else ""
+            raise YouTubeAnalyticsError(
+                f"YouTube Analytics API request was rejected (HTTP {exc.code}{suffix})"
+            ) from None
         except Exception:
             raise YouTubeAnalyticsError("YouTube Analytics API request failed") from None
         if status != 200 or len(raw) > _MAX_RESPONSE_BYTES:
