@@ -63,6 +63,10 @@ from youtube_agent.youtube_upload import (
     inspect_upload_file,
     initiate_resumable_upload,
     transfer_resumable_upload,
+    query_resumable_upload,
+    load_resumable_upload_session,
+    store_resumable_upload_session,
+    delete_resumable_upload_session,
 )
 from youtube_agent.oauth import DEFAULT_READ_SCOPES, YOUTUBE_ANALYTICS_READONLY_SCOPE, YOUTUBE_UPLOAD_SCOPE
 from youtube_agent.google_oauth import load_channel_refresh_token, refresh_google_access_token
@@ -936,19 +940,41 @@ def upload_youtube_video_private_unlisted(
             "YouTube upload permission is not connected; reconnect with "
             "connect_google_account(include_upload=True)"
         )
-    access_token, expires_in, scopes = _refresh_channel_access_token(account_subject, channel_id)
-    if YOUTUBE_UPLOAD_SCOPE not in scopes:
-        raise PermissionError("Refreshed Google credentials do not include YouTube upload permission")
-
-    session = initiate_resumable_upload(
-        access_token=access_token,
-        granted_scopes=scopes,
-        file_info=file_info,
-        metadata=metadata,
-        approval_store=audit_store,
+    scopes = tuple(stored["scopes"])
+    expires_in = None
+    session = load_resumable_upload_session(
+        vault,
+        account_subject=account_subject,
         channel_id=channel_id,
         job_id=job_id,
+        approval_scope=approval_scope,
     )
+    if session is None:
+        access_token, expires_in, refreshed_scopes = _refresh_channel_access_token(
+            account_subject, channel_id
+        )
+        if YOUTUBE_UPLOAD_SCOPE not in refreshed_scopes:
+            raise PermissionError("Refreshed Google credentials do not include YouTube upload permission")
+        session = initiate_resumable_upload(
+            access_token=access_token,
+            granted_scopes=refreshed_scopes,
+            file_info=file_info,
+            metadata=metadata,
+            approval_store=audit_store,
+            channel_id=channel_id,
+            job_id=job_id,
+        )
+        store_resumable_upload_session(
+            vault,
+            account_subject=account_subject,
+            channel_id=channel_id,
+            job_id=job_id,
+            approval_scope=approval_scope,
+            session=session,
+        )
+        scopes = refreshed_scopes
+    else:
+        session = query_resumable_upload(session)
     try:
         uploaded = transfer_resumable_upload(session, video_path)
     except Exception as exc:
@@ -977,6 +1003,12 @@ def upload_youtube_video_private_unlisted(
         "scheduled": False,
         "publicly_published": False,
     }
+    try:
+        delete_resumable_upload_session(
+            vault, account_subject=account_subject, channel_id=channel_id, job_id=job_id
+        )
+    except Exception as exc:
+        result["session_cleanup_warning"] = type(exc).__name__
     try:
         audit_store.append_event(
             actor="local-operator-unverified",
