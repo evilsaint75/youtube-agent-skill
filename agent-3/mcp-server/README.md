@@ -24,9 +24,10 @@ Local-first MCP foundation for YouTube Agent 3.0.
 - Local ComfyUI still-image generation through loopback-only API; writes PNG assets, updates the manifest and records prompt/model/seed/hash provenance.
 - Scene image QA before rendering: supported format, bounded file size, FFprobe dimensions, FFmpeg decode, aspect-ratio fit, blank-frame signal and generated-sidecar hash/provenance checks.
 - Local FFmpeg assembly of still-image scenes with optional configurable audio/video fade crossfades, per-scene audio or a continuous narration track; global narration supports FFmpeg loudness normalisation.
+- Fail-closed Google OAuth credential-vault foundation using supported OS keyrings (macOS Keychain, Windows Credential Locker, Linux Secret Service); account/channel-isolated storage with no plaintext fallback. Not yet connected to an OAuth flow or MCP tools.
 - Unit tests and GitHub Actions CI workflow.
 
-No hosted LLM, TTS or media API is called by these local tools. There is no paid fallback. The MCP server does not connect to YouTube, upload, schedule or publish.
+No hosted LLM, TTS or media API is called by these local tools. There is no paid fallback. The MCP server does not connect to YouTube, upload, schedule or publish. The credential-vault module is storage infrastructure only: it does not perform OAuth consent, validate Google identities, refresh tokens or call YouTube APIs. Secure storage requires a supported OS keyring backend; unsupported/headless environments fail closed.
 
 ## Requirements
 
