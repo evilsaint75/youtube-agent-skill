@@ -53,6 +53,7 @@ class ResumableUploadSession:
     file_size: int
     file_sha256: str
     mime_type: str
+    privacy_status: str
     next_byte_offset: int = 0
 
 
@@ -175,9 +176,14 @@ def _validate_session_url(value: str) -> str:
     return value
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def _open(request: urllib.request.Request, *, opener: Callable[..., Any] | None, timeout: int = _TIMEOUT_SECONDS):
     if opener is None:
-        opener = urllib.request.build_opener().open
+        opener = urllib.request.build_opener(_NoRedirectHandler()).open
     try:
         return opener(request, timeout=timeout)
     except urllib.error.HTTPError as exc:
@@ -237,6 +243,7 @@ def initiate_resumable_upload(
         file_size=file_info["file_size"],
         file_sha256=file_info["file_sha256"],
         mime_type=file_info["mime_type"],
+        privacy_status=metadata.privacy_status,
     )
 
 
@@ -261,7 +268,7 @@ def query_resumable_upload(
     if status in (200, 201):
         return ResumableUploadSession(
             session.session_url, session.file_size, session.file_sha256,
-            session.mime_type, session.file_size,
+            session.mime_type, session.privacy_status, session.file_size,
         )
     if status != 308:
         raise YouTubeUploadError("Upload session reconciliation failed")
@@ -276,7 +283,7 @@ def query_resumable_upload(
         raise YouTubeUploadError("Google upload byte range exceeds the source file")
     return ResumableUploadSession(
         session.session_url, session.file_size, session.file_sha256,
-        session.mime_type, offset,
+        session.mime_type, session.privacy_status, offset,
     )
 
 
@@ -328,7 +335,7 @@ def transfer_resumable_upload(
                     video_id = result.get("id") if isinstance(result, dict) else None
                     if not isinstance(video_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
                         raise YouTubeUploadError("YouTube upload completion omitted a valid video ID")
-                    return UploadResult(video_id, "private_or_unlisted_approval", info["file_sha256"], info["file_size"])
+                    return UploadResult(video_id, session.privacy_status, info["file_sha256"], info["file_size"])
                 if status != 308:
                     raise YouTubeUploadError("YouTube resumable upload did not accept the chunk")
                 offset += len(chunk)
