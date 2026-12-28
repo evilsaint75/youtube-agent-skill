@@ -1,0 +1,80 @@
+import pytest
+
+from youtube_agent.audit import AuditApprovalStore
+from youtube_agent.upload_approval_cli import main
+from youtube_agent.youtube_upload import UploadMetadata, build_upload_approval_scope, inspect_upload_file
+
+
+def test_interactive_cli_records_exact_approval_for_private_upload(tmp_path):
+    video = tmp_path / "draft.mp4"
+    video.write_bytes(b"synthetic video")
+    info = inspect_upload_file(video)
+    phrase = f"APPROVE UPLOAD {info['file_sha256'][:12]}"
+    output = []
+
+    result = main(
+        [
+            "--db", str(tmp_path / "agent3.sqlite3"),
+            "--channel-id", "UC123",
+            "--job-id", "job-1",
+            "--video", str(video),
+            "--title", "Reviewed title",
+            "--description", "Approved description",
+            "--tag", "education",
+            "--privacy", "private",
+            "--not-made-for-kids",
+        ],
+        input_fn=lambda _prompt: phrase,
+        output_fn=output.append,
+    )
+
+    metadata = UploadMetadata(
+        "Reviewed title", "Approved description", ("education",), "22", "private", False
+    )
+    scope = build_upload_approval_scope(
+        channel_id="UC123", job_id="job-1", file_info=info, metadata=metadata
+    )
+    store = AuditApprovalStore(tmp_path / "agent3.sqlite3")
+    assert result == 0
+    assert store.has_exact_approval(
+        channel_id="UC123", job_id="job-1", action="upload_private", scope=scope
+    )
+    assert any("NO UPLOAD WILL BE PERFORMED" in line for line in output)
+    assert any("does not upload" in line for line in output)
+
+
+def test_interactive_cli_rejects_incorrect_confirmation(tmp_path):
+    video = tmp_path / "draft.mp4"
+    video.write_bytes(b"synthetic video")
+    output = []
+    result = main(
+        [
+            "--db", str(tmp_path / "agent3.sqlite3"),
+            "--channel-id", "UC123",
+            "--job-id", "job-2",
+            "--video", str(video),
+            "--title", "Reviewed title",
+            "--privacy", "unlisted",
+            "--made-for-kids",
+        ],
+        input_fn=lambda _prompt: "yes",
+        output_fn=output.append,
+    )
+    assert result == 1
+    store = AuditApprovalStore(tmp_path / "agent3.sqlite3")
+    info = inspect_upload_file(video)
+    scope = build_upload_approval_scope(
+        channel_id="UC123",
+        job_id="job-2",
+        file_info=info,
+        metadata=UploadMetadata("Reviewed title", privacy_status="unlisted", made_for_kids=True),
+    )
+    assert not store.has_exact_approval(
+        channel_id="UC123", job_id="job-2", action="upload_private", scope=scope
+    )
+
+
+def test_interactive_cli_requires_explicit_made_for_kids_choice():
+    with pytest.raises(SystemExit):
+        main(["--channel-id", "UC1", "--job-id", "job", "--video", "x.mp4",
+              "--title", "Title", "--privacy", "private"], input_fn=lambda _: "", output_fn=lambda _: None)

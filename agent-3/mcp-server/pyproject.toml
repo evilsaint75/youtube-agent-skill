@@ -28,6 +28,7 @@ include = ["youtube_agent*"]
 
 [project.scripts]
 youtube-agent3 = "youtube_agent.cli:main"
+youtube-agent3-approve-upload = "youtube_agent.upload_approval_cli:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
