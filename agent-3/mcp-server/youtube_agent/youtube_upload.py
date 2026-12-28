@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from .audit import canonical_scope_hash
 from .oauth import YOUTUBE_UPLOAD_SCOPE
 
 _UPLOAD_ENDPOINT = "https://www.googleapis.com/upload/youtube/v3/videos"
@@ -390,3 +391,102 @@ def transfer_resumable_upload(
     except OSError:
         raise YouTubeUploadError("Source video could not be read during upload") from None
     raise YouTubeUploadError("Upload session ended without a completion response")
+
+
+
+def _upload_session_key(channel_id: str, job_id: str) -> str:
+    if (
+        not isinstance(channel_id, str) or not channel_id or len(channel_id) > 128
+        or channel_id != channel_id.strip()
+        or not isinstance(job_id, str) or not job_id or len(job_id) > 128
+        or job_id != job_id.strip()
+    ):
+        raise YouTubeUploadError("Upload session channel or job ID is invalid")
+    return f"{channel_id}:upload-session:{job_id}"
+
+
+def store_resumable_upload_session(
+    vault: Any,
+    *,
+    account_subject: str,
+    channel_id: str,
+    job_id: str,
+    approval_scope: dict[str, Any],
+    session: ResumableUploadSession,
+) -> None:
+    """Persist the bearer-like Google session URL only in the supported OS vault."""
+    if not isinstance(session, ResumableUploadSession):
+        raise YouTubeUploadError("Upload session is invalid")
+    if session.completed_video_id:
+        raise YouTubeUploadError("A completed upload session must not be persisted")
+    if (
+        not re.fullmatch(r"[a-f0-9]{64}", session.file_sha256)
+        or not 0 < session.file_size <= _MAX_VIDEO_BYTES
+        or session.mime_type not in _ALLOWED_MIME
+        or session.privacy_status not in _ALLOWED_PRIVACY
+    ):
+        raise YouTubeUploadError("Upload session metadata is invalid")
+    payload = {
+        "version": 1,
+        "scope_hash": canonical_scope_hash(approval_scope),
+        "session_url": _validate_session_url(session.session_url),
+        "file_size": session.file_size,
+        "file_sha256": session.file_sha256,
+        "mime_type": session.mime_type,
+        "privacy_status": session.privacy_status,
+    }
+    try:
+        vault.set(account_subject, _upload_session_key(channel_id, job_id), json.dumps(
+            payload, separators=(",", ":"), sort_keys=True
+        ))
+    except Exception:
+        raise YouTubeUploadError("Secure upload-session storage failed") from None
+
+
+def load_resumable_upload_session(
+    vault: Any,
+    *,
+    account_subject: str,
+    channel_id: str,
+    job_id: str,
+    approval_scope: dict[str, Any],
+) -> ResumableUploadSession | None:
+    """Load only a session whose channel/job/file/metadata scope still matches."""
+    try:
+        raw = vault.get(account_subject, _upload_session_key(channel_id, job_id))
+    except Exception:
+        raise YouTubeUploadError("Secure upload-session retrieval failed") from None
+    if raw is None:
+        return None
+    try:
+        payload = json.loads(raw)
+    except (TypeError, json.JSONDecodeError):
+        raise YouTubeUploadError("Stored upload session is invalid") from None
+    if (
+        not isinstance(payload, dict) or payload.get("version") != 1
+        or payload.get("scope_hash") != canonical_scope_hash(approval_scope)
+        or not isinstance(payload.get("session_url"), str)
+        or isinstance(payload.get("file_size"), bool)
+        or not isinstance(payload.get("file_size"), int)
+        or not isinstance(payload.get("file_sha256"), str)
+        or not isinstance(payload.get("mime_type"), str)
+        or not isinstance(payload.get("privacy_status"), str)
+    ):
+        raise YouTubeUploadError("Stored upload session does not match the approved scope")
+    return ResumableUploadSession(
+        session_url=_validate_session_url(payload["session_url"]),
+        file_size=payload["file_size"],
+        file_sha256=payload["file_sha256"],
+        mime_type=payload["mime_type"],
+        privacy_status=payload["privacy_status"],
+    )
+
+
+def delete_resumable_upload_session(
+    vault: Any, *, account_subject: str, channel_id: str, job_id: str,
+) -> bool:
+    """Delete the local OS-vault session capability after successful completion."""
+    try:
+        return bool(vault.delete(account_subject, _upload_session_key(channel_id, job_id)))
+    except Exception:
+        raise YouTubeUploadError("Secure upload-session deletion failed") from None
