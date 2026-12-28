@@ -196,3 +196,87 @@ def test_exchange_redacts_transport_and_http_errors():
             opener=fail_http, id_token_verifier=valid_claims,
         )
     assert "sensitive-code" not in str(error.value)
+
+
+
+def test_authorize_google_desktop_runs_browser_callback_and_token_exchange():
+    from youtube_agent.google_oauth import authorize_google_desktop
+
+    class FakeListener:
+        redirect_uri = "http://127.0.0.1:49152/oauth2/callback"
+
+        def __init__(self):
+            self.state = None
+            self.closed = False
+
+        def wait_for_code(self, state):
+            self.state = state
+            return "synthetic-callback-code"
+
+        def close(self):
+            self.closed = True
+
+    listener = FakeListener()
+    browser_calls = []
+    exchange_calls = []
+    expected_tokens = object()
+
+    def browser(url, **kwargs):
+        browser_calls.append((url, kwargs))
+        return True
+
+    def token_exchange(**kwargs):
+        exchange_calls.append(kwargs)
+        return expected_tokens
+
+    result = authorize_google_desktop(
+        "desktop-client-id",
+        listener_factory=lambda: listener,
+        browser_opener=browser,
+        token_exchange=token_exchange,
+    )
+
+    assert result is expected_tokens
+    assert listener.closed
+    assert listener.state
+    assert len(browser_calls) == 1
+    assert browser_calls[0][1] == {"new": 1, "autoraise": True}
+    assert "accounts.google.com/o/oauth2/v2/auth" in browser_calls[0][0]
+    assert exchange_calls[0]["authorization_code"] == "synthetic-callback-code"
+    assert exchange_calls[0]["redirect_uri"] == listener.redirect_uri
+    assert exchange_calls[0]["client_id"] == "desktop-client-id"
+    assert len(exchange_calls[0]["code_verifier"]) >= 43
+
+
+def test_authorize_google_desktop_closes_listener_if_browser_cannot_open():
+    from youtube_agent.google_oauth import authorize_google_desktop, GoogleTokenExchangeError
+
+    class FakeListener:
+        redirect_uri = "http://127.0.0.1:49152/callback"
+        closed = False
+
+        def close(self):
+            self.closed = True
+
+        def wait_for_code(self, _state):
+            raise AssertionError("callback must not be awaited when browser fails")
+
+    listener = FakeListener()
+    with pytest.raises(GoogleTokenExchangeError, match="browser"):
+        authorize_google_desktop(
+            "desktop-client-id",
+            listener_factory=lambda: listener,
+            browser_opener=lambda *_args, **_kwargs: False,
+        )
+    assert listener.closed
+
+
+def test_authorize_google_desktop_requires_client_id_before_binding_listener():
+    from youtube_agent.google_oauth import authorize_google_desktop
+
+    called = []
+    with pytest.raises(ValueError, match="YOUTUBE_AGENT_GOOGLE_CLIENT_ID"):
+        authorize_google_desktop(
+            "", listener_factory=lambda: called.append(True)
+        )
+    assert called == []
