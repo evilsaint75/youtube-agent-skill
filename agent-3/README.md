@@ -42,7 +42,8 @@ See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) for the binding project rules, [S
 | Google desktop OAuth, verified channel connection and OS-vault credentials | Implemented; PKCE, state-validated loopback callback, verified Google identity and explicit channel selection |
 | YouTube channel/video reads and Analytics | Implemented; read-only Data API plus opt-in Analytics scope and bounded reports |
 | Upload permission and private/unlisted resumable library foundation | Implemented; upload scope is opt-in, transfer requires exact approval bound to file hash and metadata, and resume offset reconciliation is covered by tests |
-| MCP upload execution, durable session recovery, scheduling and public publishing | Not implemented; operator identity authentication and non-production end-to-end validation remain required before execution is exposed |
+| Private/unlisted upload MCP tool | Implemented; requires separate upload scope and interactive exact-hash approval; no scheduling or public publishing |
+| Durable upload-session recovery and authenticated multi-user approval | Not implemented; non-production end-to-end validation remains required |
 | Durable production workers and approval UI | Not implemented |
 | Production PostgreSQL and multi-tenant security | Not implemented |
 
