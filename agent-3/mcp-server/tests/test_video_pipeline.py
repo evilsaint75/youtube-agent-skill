@@ -298,7 +298,7 @@ def test_subtitle_burn_failure_removes_partial_intermediate_output(tmp_path, mon
     monkeypatch.setattr(video_pipeline, "find_media_binary", lambda name: "/usr/bin/ffmpeg")
     (tmp_path / "scene.jpg").write_bytes(b"fixture")
     (tmp_path / "captions.srt").write_text(
-        "1\\n00:00:00,000 --> 00:00:02,000\\nHello world.\\n",
+        "1\n00:00:00,000 --> 00:00:02,000\nHello world.\n",
         encoding="utf-8",
     )
     manifest = tmp_path / "project.json"
@@ -338,3 +338,64 @@ def test_subtitle_burn_failure_removes_partial_intermediate_output(tmp_path, mon
     assert sidecar.exists()
     assert not burned.exists()
     assert not (output.parent / ".video_render").exists()
+
+
+def test_successful_render_completes_local_pipeline_and_attaches_subtitles(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from youtube_agent import video_pipeline
+
+    monkeypatch.setattr(
+        video_pipeline, "inspect_scene_assets",
+        lambda project: {"errors": [], "warnings": []},
+    )
+    monkeypatch.setattr(video_pipeline, "find_media_binary", lambda name: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(
+        "youtube_agent.local_media.inspect_video",
+        lambda path, subtitle_path=None: {
+            "passed": True, "path": path, "subtitle_path": subtitle_path,
+        },
+    )
+    (tmp_path / "one.jpg").write_bytes(b"scene one fixture")
+    (tmp_path / "two.jpg").write_bytes(b"scene two fixture")
+    (tmp_path / "captions.srt").write_text(
+        "1\n00:00:00,000 --> 00:00:02,000\nA sample caption.\n",
+        encoding="utf-8",
+    )
+    manifest = tmp_path / "project.json"
+    manifest.write_text(json.dumps({
+        "title": "Successful local render",
+        "aspect_ratio": "16:9",
+        "subtitles": "captions.srt",
+        "scenes": [
+            {"image": "one.jpg", "duration_seconds": 3},
+            {"image": "two.jpg", "duration_seconds": 4},
+        ],
+    }), encoding="utf-8")
+
+    calls = []
+
+    def successful_ffmpeg(args, **kwargs):
+        calls.append(args)
+        # The concat invocation writes the final output. Individual scene clip
+        # outputs are intentionally synthetic because FFmpeg is mocked.
+        if "-f" in args and "concat" in args:
+            output = Path(args[-1])
+            output.write_bytes(b"synthetic rendered video")
+        return SimpleNamespace(returncode=0, stderr="")
+
+    from pathlib import Path
+    monkeypatch.setattr(video_pipeline.subprocess, "run", successful_ffmpeg)
+
+    output = tmp_path / "renders" / "final.mp4"
+    result = video_pipeline.render_project(manifest, output)
+
+    assert len(calls) == 3  # two scene clips and one concat render
+    assert output.read_bytes() == b"synthetic rendered video"
+    assert output.with_suffix(".srt").read_text(encoding="utf-8") == (
+        tmp_path / "captions.srt"
+    ).read_text(encoding="utf-8")
+    assert not (output.parent / ".final_render").exists()
+    assert result["scene_count"] == 2
+    assert result["quality_check"]["passed"] is True
+    assert result["subtitle_sidecar"] == str(output.with_suffix(".srt"))
+    assert result["published"] is False
