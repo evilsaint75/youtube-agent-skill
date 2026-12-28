@@ -194,3 +194,76 @@ def test_callback_rejects_malformed_query_and_missing_state():
             validate_loopback_callback(
                 callback, "http://127.0.0.1:49152/", "s"
             )
+
+
+def test_loopback_listener_binds_ipv4_loopback_and_receives_one_callback():
+    import threading
+    from urllib.request import urlopen
+
+    from youtube_agent.oauth import LoopbackCallbackListener
+
+    state = create_oauth_state()
+    listener = LoopbackCallbackListener(timeout=2)
+    result = {}
+
+    def receive():
+        try:
+            result["code"] = listener.wait_for_code(state)
+        except Exception as exc:  # captured for assertion in the test thread
+            result["error"] = exc
+
+    thread = threading.Thread(target=receive)
+    thread.start()
+    callback = listener.redirect_uri + "?" + urlencode({"code": "listener-code", "state": state})
+    with urlopen(callback, timeout=2) as response:
+        assert response.status == 200
+        assert b"Authorization received" in response.read()
+    thread.join(timeout=2)
+
+    assert not thread.is_alive()
+    assert result == {"code": "listener-code"}
+    assert listener._server.fileno() == -1
+
+
+def test_loopback_listener_rejects_invalid_state_and_closes():
+    import threading
+    from urllib.error import HTTPError
+    from urllib.request import urlopen
+
+    from youtube_agent.oauth import LoopbackCallbackListener
+
+    listener = LoopbackCallbackListener(timeout=2)
+    result = {}
+
+    def receive():
+        try:
+            listener.wait_for_code("a" * 40)
+        except Exception as exc:
+            result["error"] = exc
+
+    thread = threading.Thread(target=receive)
+    thread.start()
+    callback = listener.redirect_uri + "?" + urlencode({"code": "bad-code", "state": "wrong"})
+    with pytest.raises(HTTPError) as error:
+        urlopen(callback, timeout=2)
+    assert error.value.code == 400
+    thread.join(timeout=2)
+
+    assert not thread.is_alive()
+    assert isinstance(result.get("error"), OAuthCallbackError)
+    assert listener._server.fileno() == -1
+
+
+def test_loopback_listener_is_single_use_and_validates_configuration():
+    from youtube_agent.oauth import LoopbackCallbackListener
+
+    with pytest.raises(OAuthConfigurationError):
+        LoopbackCallbackListener(timeout=0)
+    with pytest.raises(OAuthConfigurationError):
+        LoopbackCallbackListener(path="/callback?unsafe=1")
+
+    listener = LoopbackCallbackListener(timeout=0.01)
+    with pytest.raises(OAuthCallbackError, match="Timed out"):
+        listener.wait_for_code("a" * 40)
+    with pytest.raises(OAuthCallbackError, match="single-use"):
+        listener.wait_for_code("a" * 40)
