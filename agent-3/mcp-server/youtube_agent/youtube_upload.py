@@ -449,12 +449,22 @@ def store_resumable_upload_session(
             jobs = _decode_upload_session_index(raw_index)
             if job_id not in jobs and len(jobs) >= 1000:
                 raise YouTubeUploadError("Too many active upload sessions for this channel")
-            vault.set(account_subject, _upload_session_key(channel_id, job_id), json.dumps(
+            session_key = _upload_session_key(channel_id, job_id)
+            vault.set(account_subject, session_key, json.dumps(
                 payload, separators=(",", ":"), sort_keys=True
             ))
             if job_id not in jobs:
                 jobs.add(job_id)
-                vault.set(account_subject, index_key, json.dumps(sorted(jobs)))
+                try:
+                    vault.set(account_subject, index_key, json.dumps(sorted(jobs)))
+                except Exception:
+                    # Do not leave a bearer-like session URL outside the
+                    # disconnect cleanup index if index persistence fails.
+                    try:
+                        vault.delete(account_subject, session_key)
+                    except Exception:
+                        pass
+                    raise
     except YouTubeUploadError:
         raise
     except Exception:
