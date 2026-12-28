@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,15 @@ from youtube_agent.comfyui_local import (
 )
 from youtube_agent.local_media import DEFAULT_WHISPER_MODEL, inspect_video, transcribe_audio
 from youtube_agent.jobs import transition_work_item
+from youtube_agent.credentials import KeyringCredentialVault, CredentialVaultError
+from youtube_agent.google_oauth import (
+    authorize_google_desktop,
+    list_authenticated_youtube_channels,
+    persist_verified_channel_refresh_token,
+    load_channel_refresh_token,
+    refresh_google_access_token,
+    GoogleTokenExchangeError,
+)
 from youtube_agent.local_providers import (
     DEFAULT_LOCAL_MODEL,
     LocalNarrator,
@@ -659,6 +669,114 @@ def render_faceless_video(project_path: str, output_path: str) -> dict[str, Any]
     and automated QA pass. This does not publish, upload, or verify rights.
     """
     return render_project(project_path, output_path, claim_store=claim_store)
+
+
+
+# Short-lived access tokens stay in process memory only. Refresh tokens are
+# written to the OS vault only after the operator selects a verified channel.
+_pending_google_accounts: dict[str, tuple[Any, tuple[Any, ...]]] = {}
+_active_google_access_tokens: dict[tuple[str, str], tuple[str, float]] = {}
+_google_refresh_lock = threading.RLock()
+
+
+@mcp.tool()
+def connect_google_account() -> dict[str, Any]:
+    """Start Google desktop OAuth and list channels for explicit operator selection.
+
+    Requires YOUTUBE_AGENT_GOOGLE_CLIENT_ID and a supported OS credential vault.
+    Access tokens remain in memory; no refresh token is stored until a channel
+    returned by Google's authenticated mine=true query is explicitly selected.
+    """
+    client_id = os.environ.get("YOUTUBE_AGENT_GOOGLE_CLIENT_ID", "")
+    tokens = authorize_google_desktop(client_id)
+    channels = list_authenticated_youtube_channels(tokens.access_token)
+    _pending_google_accounts[tokens.subject] = (tokens, channels)
+    return {
+        "connected_identity": {
+            "subject": tokens.subject,
+            "email": tokens.email,
+            "email_verified": tokens.email_verified,
+        },
+        "channels": [
+            {"channel_id": channel.channel_id, "title": channel.title}
+            for channel in channels
+        ],
+        "selection_required": True,
+        "refresh_token_persisted": False,
+        "note": "Select one listed channel with select_google_channel before credentials are stored.",
+    }
+
+
+@mcp.tool()
+def select_google_channel(account_subject: str, channel_id: str) -> dict[str, Any]:
+    """Persist the refresh token for one channel returned during this OAuth session."""
+    pending = _pending_google_accounts.get(account_subject)
+    if pending is None:
+        raise ValueError("No pending Google sign-in exists for this identity; reconnect first")
+    tokens, channels = pending
+    client_id = os.environ.get("YOUTUBE_AGENT_GOOGLE_CLIENT_ID", "")
+    vault = KeyringCredentialVault()
+    persist_verified_channel_refresh_token(vault, tokens, client_id, channel_id, channels)
+    del _pending_google_accounts[account_subject]
+    return {
+        "connected": True,
+        "account_subject": account_subject,
+        "channel_id": channel_id,
+        "credential_storage": "operating_system_vault",
+        "access_token_persisted": False,
+    }
+
+
+@mcp.tool()
+def google_channel_status(account_subject: str, channel_id: str) -> dict[str, Any]:
+    """Check whether a channel-scoped Google refresh credential is stored."""
+    vault = KeyringCredentialVault()
+    payload = vault.get(account_subject, channel_id)
+    if payload is None:
+        return {"connected": False, "channel_id": channel_id}
+    stored = load_channel_refresh_token(vault, account_subject, channel_id)
+    return {
+        "connected": True,
+        "channel_id": channel_id,
+        "scopes": stored["scopes"],
+        "credential_storage": "operating_system_vault",
+    }
+
+
+@mcp.tool()
+def disconnect_google_channel(account_subject: str, channel_id: str) -> dict[str, Any]:
+    """Delete the channel-scoped refresh credential from the operating-system vault."""
+    vault = KeyringCredentialVault()
+    deleted = vault.delete(account_subject, channel_id)
+    _pending_google_accounts.pop(account_subject, None)
+    with _google_refresh_lock:
+        _active_google_access_tokens.pop((account_subject, channel_id), None)
+    return {"disconnected": deleted, "channel_id": channel_id}
+
+
+@mcp.tool()
+def refresh_google_channel_access_token(account_subject: str, channel_id: str) -> dict[str, Any]:
+    """Refresh an in-memory access token for a connected channel; never returns token material."""
+    vault = KeyringCredentialVault()
+    stored = load_channel_refresh_token(vault, account_subject, channel_id)
+    refreshed = refresh_google_access_token(
+        client_id=stored["client_id"],
+        refresh_token=stored["refresh_token"],
+        expected_scopes=tuple(stored["scopes"]),
+    )
+    # Access token deliberately remains in process memory only. The lock
+    # prevents concurrent refresh calls racing on the same channel.
+    with _google_refresh_lock:
+        _active_google_access_tokens[(account_subject, channel_id)] = (
+            refreshed.access_token, refreshed.expires_in
+        )
+    return {
+        "refreshed": True,
+        "channel_id": channel_id,
+        "expires_in": refreshed.expires_in,
+        "scopes": refreshed.scopes,
+        "access_token_persisted": False,
+    }
 
 
 if __name__ == "__main__":
