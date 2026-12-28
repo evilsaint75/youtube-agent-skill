@@ -55,6 +55,9 @@ from youtube_agent.scene_planner import write_scene_plan
 from youtube_agent.scene_review import create_scene_review_sheet
 from youtube_agent.store import JobStore
 from youtube_agent.video_pipeline import load_project, render_project, validate_project
+from youtube_agent.youtube_api import get_channel_details, list_recent_channel_videos
+from youtube_agent.google_oauth import load_channel_refresh_token, refresh_google_access_token
+from youtube_agent.credentials import KeyringCredentialVault
 
 mcp = FastMCP("YouTube Agent 3.0")
 DEFAULT_DB = Path(os.environ.get("YOUTUBE_AGENT_DB", "./data/agent3.sqlite3"))
@@ -776,6 +779,45 @@ def refresh_google_channel_access_token(account_subject: str, channel_id: str) -
         "expires_in": refreshed.expires_in,
         "scopes": refreshed.scopes,
         "access_token_persisted": False,
+    }
+
+
+
+def _refresh_channel_access_token(account_subject: str, channel_id: str) -> tuple[str, int, tuple[str, ...]]:
+    """Load the OS-vault refresh token and return short-lived access material in memory."""
+    vault = KeyringCredentialVault()
+    stored = load_channel_refresh_token(vault, account_subject, channel_id)
+    refreshed = refresh_google_access_token(
+        client_id=stored["client_id"],
+        refresh_token=stored["refresh_token"],
+        expected_scopes=tuple(stored["scopes"]),
+    )
+    return refreshed.access_token, refreshed.expires_in, refreshed.scopes
+
+
+@mcp.tool()
+def get_youtube_channel_details(account_subject: str, channel_id: str) -> dict[str, Any]:
+    """Read channel metadata and owner-visible statistics using its stored OAuth credential."""
+    access_token, expires_in, scopes = _refresh_channel_access_token(account_subject, channel_id)
+    result = get_channel_details(channel_id, access_token)
+    result["credential_expires_in"] = expires_in
+    result["granted_scopes"] = list(scopes)
+    return result
+
+
+@mcp.tool()
+def list_youtube_channel_videos(
+    account_subject: str, channel_id: str, limit: int = 10,
+) -> dict[str, Any]:
+    """List up to 25 recent videos for a connected channel; read-only, no publication."""
+    access_token, expires_in, scopes = _refresh_channel_access_token(account_subject, channel_id)
+    videos = list_recent_channel_videos(channel_id, access_token, limit=limit)
+    return {
+        "channel_id": channel_id,
+        "videos": videos,
+        "count": len(videos),
+        "credential_expires_in": expires_in,
+        "granted_scopes": list(scopes),
     }
 
 
