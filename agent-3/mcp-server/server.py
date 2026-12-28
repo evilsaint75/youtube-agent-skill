@@ -122,7 +122,7 @@ def agent3_status() -> dict[str, Any]:
             "deterministic daily analytics summaries with weighted view duration, half-period comparisons and cautious investigation prompts",
             "read-only per-video analytics comparisons with title metadata and date-range views/watch-time ranking",
             "single-video audience-retention curves from YouTube Analytics retention reports",
-            "publication-month video cohorts with period views and watch-time summaries",
+            "publication-month video cohorts and runtime-band summaries with period views and watch-time metrics",
             "unit tests and GitHub Actions CI workflow",
         ],
         "not_implemented": [
@@ -987,6 +987,7 @@ def get_youtube_video_performance(
         details = metadata_by_id.get(item["video_id"], {})
         item["title"] = details.get("title")
         item["published_at"] = details.get("published_at")
+        item["duration_seconds"] = details.get("duration_seconds")
         item["public_view_count"] = details.get("view_count")
         item["like_count"] = details.get("like_count")
         item["comment_count"] = details.get("comment_count")

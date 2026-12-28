@@ -6,6 +6,7 @@ are size-limited and projected onto a small set of fields before returning.
 from __future__ import annotations
 
 import json
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -174,7 +175,7 @@ def get_video_details(
         raise YouTubeReadError("Video IDs must contain 1 to 50 unique valid IDs")
     payload = _get_json(
         "videos",
-        {"part": "snippet,statistics", "id": ",".join(video_ids), "maxResults": str(len(video_ids))},
+        {"part": "snippet,statistics,contentDetails", "id": ",".join(video_ids), "maxResults": str(len(video_ids))},
         access_token,
         opener=opener,
     )
@@ -187,10 +188,19 @@ def get_video_details(
             raise YouTubeReadError("YouTube video details identity is invalid")
         snippet = item.get("snippet") if isinstance(item.get("snippet"), dict) else {}
         stats = item.get("statistics") if isinstance(item.get("statistics"), dict) else {}
+        content = item.get("contentDetails") if isinstance(item.get("contentDetails"), dict) else {}
+        raw_duration = content.get("duration")
+        duration_seconds = None
+        if isinstance(raw_duration, str):
+            match = re.fullmatch(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", raw_duration)
+            if match:
+                hours, minutes, seconds = (int(value or 0) for value in match.groups())
+                duration_seconds = hours * 3600 + minutes * 60 + seconds
         results.append({
             "video_id": item["id"],
             "title": snippet.get("title"),
             "published_at": snippet.get("publishedAt"),
+            "duration_seconds": duration_seconds,
             "view_count": stats.get("viewCount"),
             "like_count": stats.get("likeCount"),
             "comment_count": stats.get("commentCount"),

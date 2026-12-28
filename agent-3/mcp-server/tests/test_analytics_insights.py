@@ -96,3 +96,20 @@ def test_video_cohorts_skip_missing_publication_dates_and_validate_metrics():
         summarize_video_cohorts([{"published_at": "2026-12-01", "views": -1,
                                  "estimated_minutes_watched": 0}])
 
+
+
+
+def test_video_cohorts_report_runtime_bands_without_claiming_shorts_format():
+    result = summarize_video_cohorts([
+        {"published_at": "2026-12-01", "views": 10, "estimated_minutes_watched": 5,
+         "average_view_duration_seconds": 20, "duration_seconds": 45},
+        {"published_at": "2026-12-02", "views": 30, "estimated_minutes_watched": 20,
+         "average_view_duration_seconds": 40, "duration_seconds": 120},
+        {"published_at": "2026-12-03", "views": 5, "estimated_minutes_watched": 10,
+         "average_view_duration_seconds": 90, "duration_seconds": 300},
+    ])
+    assert [item["duration_band"] for item in result["duration_bands"]] == [
+        "under_60_seconds", "60_to_180_seconds", "over_180_seconds"
+    ]
+    assert result["videos_with_duration"] == 3
+    assert "not a Shorts-versus-long-form classification" in result["method_note"]

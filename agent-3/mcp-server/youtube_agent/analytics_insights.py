@@ -119,10 +119,46 @@ def summarize_video_cohorts(videos: list[dict[str, Any]]) -> dict[str, Any]:
             "weighted_average_view_duration_seconds": round(duration_weight / duration_views) if duration_views else None,
             "video_titles": [item.get("title") for item in entries if isinstance(item.get("title"), str)],
         })
+    duration_groups: dict[str, list[dict[str, Any]]] = {
+        "under_60_seconds": [], "60_to_180_seconds": [], "over_180_seconds": [],
+    }
+    for video in videos:
+        duration = video.get("duration_seconds")
+        if type(duration) is not int or duration < 0:
+            continue
+        if duration < 60:
+            duration_groups["under_60_seconds"].append(video)
+        elif duration <= 180:
+            duration_groups["60_to_180_seconds"].append(video)
+        else:
+            duration_groups["over_180_seconds"].append(video)
+    duration_bands = []
+    for band, entries in duration_groups.items():
+        if not entries:
+            continue
+        views = sum(item["views"] for item in entries)
+        minutes = sum(item["estimated_minutes_watched"] for item in entries)
+        weighted = sum(
+            item["views"] * item["average_view_duration_seconds"]
+            for item in entries if item.get("average_view_duration_seconds") is not None
+        )
+        weighted_views = sum(
+            item["views"] for item in entries if item.get("average_view_duration_seconds") is not None
+        )
+        duration_bands.append({
+            "duration_band": band,
+            "video_count": len(entries),
+            "period_views": views,
+            "period_estimated_minutes_watched": minutes,
+            "average_period_views_per_video": round(views / len(entries), 1),
+            "weighted_average_view_duration_seconds": round(weighted / weighted_views) if weighted_views else None,
+        })
     return {
         "cohorts": results,
         "cohort_count": len(results),
         "videos_with_publication_month": sum(item["video_count"] for item in results),
-        "method_note": "Groups only videos returned by the selected date-range Analytics report, by their YouTube publication month. Period metrics are not lifetime totals; small or incomplete cohorts should not be treated as causal evidence.",
+        "duration_bands": duration_bands,
+        "videos_with_duration": sum(item["video_count"] for item in duration_bands),
+        "method_note": "Groups only videos returned by the selected date-range Analytics report, by publication month and runtime band. Runtime bands are not a Shorts-versus-long-form classification: the Data API response does not establish aspect ratio or actual YouTube format. Period metrics are not lifetime totals; small or incomplete cohorts should not be treated as causal evidence.",
     }
 

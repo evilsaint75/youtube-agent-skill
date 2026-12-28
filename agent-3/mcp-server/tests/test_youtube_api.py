@@ -111,6 +111,7 @@ def test_get_video_details_is_bounded_and_projects_statistics():
         "items": [{
             "id": "abcdefghijk",
             "snippet": {"title": "Example video", "publishedAt": "2026-12-01T00:00:00Z"},
+            "contentDetails": {"duration": "PT1M23S"},
             "statistics": {"viewCount": "123", "likeCount": "8", "commentCount": "2", "secret": "discard"},
         }]
     })
@@ -120,6 +121,7 @@ def test_get_video_details_is_bounded_and_projects_statistics():
         "video_id": "abcdefghijk",
         "title": "Example video",
         "published_at": "2026-12-01T00:00:00Z",
+        "duration_seconds": 83,
         "view_count": "123",
         "like_count": "8",
         "comment_count": "2",
