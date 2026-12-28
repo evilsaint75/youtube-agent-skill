@@ -1,4 +1,4 @@
-import importlib.util
+﻿import importlib.util
 import io
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -22,6 +22,11 @@ def load_server(monkeypatch, tmp_path):
     assert spec is not None and spec.loader is not None
     server = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(server)
+    monkeypatch.setattr(server, "get_video_details", lambda ids, token: [{
+        "video_id": ids[0], "upload_status": "processed", "privacy_status": "private",
+        "processing_status": "succeeded",
+    }])
+    monkeypatch.setattr(server.time, "sleep", lambda _seconds: None)
     return server
 
 
@@ -104,6 +109,10 @@ def test_upload_mcp_tool_requires_upload_scope_and_returns_private_result(monkey
         server, "transfer_resumable_upload",
         lambda *_args, **_kwargs: UploadResult("abcdefghijk", "unlisted", "b" * 64, 123),
     )
+    monkeypatch.setattr(server, "get_video_details", lambda ids, token: [{
+        "video_id": ids[0], "upload_status": "processed", "privacy_status": "unlisted",
+        "processing_status": "succeeded",
+    }])
     result = server.upload_youtube_video_private_unlisted(
         account_subject="subject",
         channel_id="UC123",
@@ -115,12 +124,14 @@ def test_upload_mcp_tool_requires_upload_scope_and_returns_private_result(monkey
         tags_json=json.dumps(["education"]),
     )
     assert result["uploaded"] is True
+    assert result["verified"] is True
+    assert result["verification_state"] == "verified"
     assert result["video_id"] == "abcdefghijk"
     assert result["privacy_status"] == "unlisted"
     assert result["scheduled"] is False
     assert result["publicly_published"] is False
     assert seen["granted_scopes"] == (YOUTUBE_UPLOAD_SCOPE,)
-    assert audit.events[0]["outcome"] == "uploaded"
+    assert audit.events[0]["outcome"] == "uploaded_verified"
 
 
 def test_upload_mcp_tool_refuses_if_stored_channel_lacks_upload_scope(monkeypatch, tmp_path):
@@ -309,7 +320,7 @@ def test_end_to_end_approved_private_upload_pipeline_with_synthetic_google_respo
     events = server.audit_store.list_events(channel_id="UCsynthetic123")
     assert any(
         event["action"] == "youtube.upload.private_unlisted"
-        and event["outcome"] == "uploaded"
+        and event["outcome"] == "uploaded_verified"
         for event in events
     )
 
@@ -441,3 +452,35 @@ def test_clear_upload_session_deletes_only_local_capability_and_audits(monkeypat
     assert audit.events[0]["action"] == "youtube.upload.session_cleared"
     assert audit.events[0]["outcome"] == "operator_confirmed_no_remote_video"
     assert "session_url" not in audit.events[0]["details"]
+
+
+def test_upload_mcp_tool_does_not_report_deleted_video_as_verified(monkeypatch, tmp_path):
+    server = load_server(monkeypatch, tmp_path)
+    audit = FakeAuditStore(True)
+    monkeypatch.setattr(server, "audit_store", audit)
+    monkeypatch.setattr(server, "KeyringCredentialVault", lambda: object())
+    monkeypatch.setattr(server, "load_resumable_upload_session", lambda *args, **kwargs: None)
+    monkeypatch.setattr(server, "store_resumable_upload_session", lambda *args, **kwargs: None)
+    monkeypatch.setattr(server, "delete_resumable_upload_session", lambda *args, **kwargs: True)
+    monkeypatch.setattr(server, "load_channel_refresh_token", lambda *_args: {"scopes": [YOUTUBE_UPLOAD_SCOPE]})
+    monkeypatch.setattr(server, "inspect_upload_file", lambda _path: {
+        "file_sha256": "d" * 64, "file_size": 123, "mime_type": "video/mp4", "path": "/tmp/draft.mp4"
+    })
+    monkeypatch.setattr(server, "_refresh_channel_access_token", lambda *_args: ("token", 3600, (YOUTUBE_UPLOAD_SCOPE,)))
+    monkeypatch.setattr(server, "initiate_resumable_upload", lambda **_kwargs: object())
+    monkeypatch.setattr(server, "transfer_resumable_upload", lambda *_args, **_kwargs: UploadResult("abcdefghijk", "private", "d" * 64, 123))
+    monkeypatch.setattr(server, "get_video_details", lambda *_args: [{
+        "video_id": "abcdefghijk", "upload_status": "deleted", "privacy_status": None,
+        "failure_reason": None, "rejection_reason": None,
+    }])
+
+    result = server.upload_youtube_video_private_unlisted(
+        account_subject="subject", channel_id="UC123", job_id="job-deleted",
+        video_path="/tmp/draft.mp4", title="Title", privacy_status="private",
+        made_for_kids=False,
+    )
+    assert result["uploaded"] is True  # Google accepted the transfer.
+    assert result["verified"] is False
+    assert result["verification_state"] == "rejected_or_failed"
+    assert result["video_upload_status"] == "deleted"
+    assert audit.events[0]["outcome"] == "uploaded_unverified"

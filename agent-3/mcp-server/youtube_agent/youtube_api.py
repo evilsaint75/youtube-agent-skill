@@ -175,7 +175,7 @@ def get_video_details(
         raise YouTubeReadError("Video IDs must contain 1 to 50 unique valid IDs")
     payload = _get_json(
         "videos",
-        {"part": "snippet,statistics,contentDetails", "id": ",".join(video_ids), "maxResults": str(len(video_ids))},
+        {"part": "snippet,statistics,contentDetails,status,processingDetails", "id": ",".join(video_ids), "maxResults": str(len(video_ids))},
         access_token,
         opener=opener,
     )
@@ -196,6 +196,8 @@ def get_video_details(
             if match:
                 hours, minutes, seconds = (int(value or 0) for value in match.groups())
                 duration_seconds = hours * 3600 + minutes * 60 + seconds
+        status = item.get("status") if isinstance(item.get("status"), dict) else {}
+        processing = item.get("processingDetails") if isinstance(item.get("processingDetails"), dict) else {}
         results.append({
             "video_id": item["id"],
             "title": snippet.get("title"),
@@ -204,5 +206,11 @@ def get_video_details(
             "view_count": stats.get("viewCount"),
             "like_count": stats.get("likeCount"),
             "comment_count": stats.get("commentCount"),
+            "upload_status": status.get("uploadStatus"),
+            "privacy_status": status.get("privacyStatus"),
+            "failure_reason": status.get("failureReason"),
+            "rejection_reason": status.get("rejectionReason"),
+            "processing_status": processing.get("processingStatus"),
+            "processing_failure_reason": processing.get("processingFailureReason"),
         })
     return results

@@ -125,6 +125,12 @@ def test_get_video_details_is_bounded_and_projects_statistics():
         "view_count": "123",
         "like_count": "8",
         "comment_count": "2",
+        "upload_status": None,
+        "privacy_status": None,
+        "failure_reason": None,
+        "rejection_reason": None,
+        "processing_status": None,
+        "processing_failure_reason": None,
     }]
     query = urllib.parse.parse_qs(urllib.parse.urlsplit(calls[0][0].full_url).query)
     assert calls[0][0].full_url.startswith("https://www.googleapis.com/youtube/v3/videos?")

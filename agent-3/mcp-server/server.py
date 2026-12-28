@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -1358,8 +1359,39 @@ def upload_youtube_video_private_unlisted(
         except Exception:
             pass
         raise
+    # A completed resumable PUT only proves that Google accepted the bytes.
+    # Read the owner-visible video resource before claiming the upload is valid.
+    verified_video = None
+    for attempt in range(5):
+        details = get_video_details((uploaded.video_id,), access_token)
+        if details:
+            verified_video = details[0]
+            break
+        if attempt < 4:
+            time.sleep(2)
+    upload_status = verified_video.get("upload_status") if verified_video else None
+    actual_privacy = verified_video.get("privacy_status") if verified_video else None
+    verified = bool(
+        verified_video
+        and upload_status in {"uploaded", "processed"}
+        and actual_privacy == metadata.privacy_status
+    )
+    verification_state = (
+        "verified" if verified else
+        "rejected_or_failed" if upload_status in {"failed", "rejected", "deleted"} else
+        "privacy_mismatch" if verified_video and actual_privacy != metadata.privacy_status else
+        "pending_or_not_visible"
+    )
     result = {
         "uploaded": True,
+        "verified": verified,
+        "verification_state": verification_state,
+        "video_upload_status": upload_status,
+        "video_privacy_status": actual_privacy,
+        "video_failure_reason": verified_video.get("failure_reason") if verified_video else None,
+        "video_rejection_reason": verified_video.get("rejection_reason") if verified_video else None,
+        "video_processing_status": verified_video.get("processing_status") if verified_video else None,
+        "video_processing_failure_reason": verified_video.get("processing_failure_reason") if verified_video else None,
         "video_id": uploaded.video_id,
         "channel_id": channel_id,
         "job_id": job_id,
@@ -1383,10 +1415,17 @@ def upload_youtube_video_private_unlisted(
             channel_id=channel_id,
             job_id=job_id,
             action="youtube.upload.private_unlisted",
-            outcome="uploaded",
+            outcome="uploaded_verified" if verified else "uploaded_unverified",
             details={
                 "video_id": uploaded.video_id,
                 "privacy_status": uploaded.privacy_status,
+                "verified": verified,
+                "verification_state": verification_state,
+                "upload_status": upload_status,
+                "failure_reason": result["video_failure_reason"],
+                "rejection_reason": result["video_rejection_reason"],
+                "processing_status": result["video_processing_status"],
+                "processing_failure_reason": result["video_processing_failure_reason"],
                 "file_sha256": uploaded.file_sha256,
                 "file_size": uploaded.file_size,
             },
