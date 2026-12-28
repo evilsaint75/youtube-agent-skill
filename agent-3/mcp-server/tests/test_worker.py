@@ -48,3 +48,58 @@ def test_retry_backoff_delays_next_claim(tmp_path):
     workers.finish(job.id, "worker-a", succeeded=False, retry_delay_seconds=30, now=(datetime.fromisoformat(start) + timedelta(seconds=1)).isoformat())
     assert workers.claim_next("worker-b", now=(datetime.fromisoformat(start) + timedelta(seconds=10)).isoformat()) is None
     assert workers.claim_next("worker-b", now=(datetime.fromisoformat(start) + timedelta(seconds=32)).isoformat()) is not None
+
+
+def test_end_to_end_job_retry_and_completion_lifecycle(tmp_path):
+    """Exercise persisted job creation through retry and successful completion."""
+    db = tmp_path / "jobs.sqlite3"
+    jobs = JobStore(db)
+    workers = WorkerLeaseStore(db)
+
+    job = jobs.create_job(
+        channel_id="channel-e2e",
+        kind="draft",
+        payload={"topic": "sample workflow"},
+        idempotency_key="e2e-draft-001",
+    )
+    duplicate = jobs.create_job(
+        channel_id="channel-e2e",
+        kind="draft",
+        payload={"topic": "ignored duplicate payload"},
+        idempotency_key="e2e-draft-001",
+    )
+    assert duplicate.id == job.id
+
+    start = datetime.fromisoformat(job.created_at)
+    first_claim = workers.claim_next("worker-first", now=job.created_at)
+    assert first_claim is not None and first_claim.id == job.id
+
+    failed = workers.finish(
+        job.id,
+        "worker-first",
+        succeeded=False,
+        error_code="temporary_provider_error",
+        retry_delay_seconds=5,
+        now=(start + timedelta(seconds=1)).isoformat(),
+    )
+    assert failed.status.value == "queued"
+    assert failed.error == "temporary_provider_error"
+    assert workers.claim_next(
+        "worker-second", now=(start + timedelta(seconds=5)).isoformat()
+    ) is None
+
+    retry_claim = workers.claim_next(
+        "worker-second", now=(start + timedelta(seconds=7)).isoformat()
+    )
+    assert retry_claim is not None and retry_claim.id == job.id
+    completed = workers.finish(
+        job.id,
+        "worker-second",
+        succeeded=True,
+        now=(start + timedelta(seconds=8)).isoformat(),
+    )
+
+    persisted = JobStore(db).get_job(job.id)
+    assert completed.status.value == "succeeded"
+    assert persisted.status.value == "succeeded"
+    assert persisted.error is None
