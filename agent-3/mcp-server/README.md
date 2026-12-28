@@ -171,3 +171,17 @@ The project stores a portable SQLite decision ledger in .agent3/asset_reviews.sq
 - `plan_editorial_series_local(topics_json, max_per_series)` groups topics by operator-supplied series and ranks each group using the same score. Ties preserve input order.
 
 These are transparent prioritisation aids only. Scores are not measured demand, audience research, trend signals, competitor monitoring, channel analytics or view/revenue forecasts. No external calls are made.
+
+
+## Evidence-linked scene-plan export (library API)
+
+The `youtube_agent.evidence_scene_plan.write_evidence_linked_scene_plan` helper
+creates a separate JSON scene-plan file annotated with claim IDs and the latest
+human review status from the SQLite claim ledger. Supply an explicit mapping
+from scene IDs to claim IDs, plus the channel and project IDs. Claims that are
+missing, outside the channel/project scope, or not currently reviewed as
+supported are reported as blockers; the output is retained as a blocked draft.
+The helper never infers which narration is factual, never changes claim
+assessments, and never treats an unlinked scene as fact-checked. Human editorial
+review remains required. This helper is currently a Python library API, not an
+MCP tool.
