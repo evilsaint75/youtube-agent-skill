@@ -175,3 +175,99 @@ def validate_loopback_callback(
     if not code or not hmac.compare_digest(returned_state, expected_state):
         raise OAuthCallbackError("OAuth callback state validation failed")
     return code
+
+
+class LoopbackCallbackListener:
+    """One-shot HTTP callback listener bound only to IPv4 loopback.
+
+    The server chooses an ephemeral port. Call :attr:`redirect_uri` to build
+    the authorization request, then call :meth:`wait_for_code`. Only one
+    request is served; source address, Host header, exact path and OAuth state
+    are validated. The listener is always closed before this method returns.
+    """
+
+    def __init__(self, timeout: float = 180.0, path: str = "/oauth2/callback"):
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        import math
+
+        if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0 or timeout > 600:
+            raise OAuthConfigurationError("OAuth callback timeout must be between 0 and 600 seconds")
+        if not isinstance(path, str) or not path.startswith("/") or "?" in path or "#" in path:
+            raise OAuthConfigurationError("OAuth callback path is invalid")
+
+        listener = self
+
+        class _Handler(BaseHTTPRequestHandler):
+            def log_message(self, _format, *args):
+                return
+
+            def do_GET(self):
+                from ipaddress import ip_address
+
+                peer = self.client_address[0]
+                expected_host = f"127.0.0.1:{listener.port}"
+                if not ip_address(peer).is_loopback or peer != "127.0.0.1" or self.headers.get("Host") != expected_host:
+                    listener._error = OAuthCallbackError("OAuth callback request did not originate from the expected loopback host")
+                    self._reply(400, "Authorization callback rejected. You may close this tab.")
+                    return
+                if self.path.startswith("http://") or self.path.startswith("https://"):
+                    listener._error = OAuthCallbackError("Absolute-form callback requests are not accepted")
+                    self._reply(400, "Authorization callback rejected. You may close this tab.")
+                    return
+                callback_url = f"http://127.0.0.1:{listener.port}{self.path}"
+                try:
+                    listener._code = validate_loopback_callback(
+                        callback_url, listener.redirect_uri, listener._state
+                    )
+                except OAuthCallbackError as exc:
+                    listener._error = exc
+                    self._reply(400, "Authorization could not be validated. You may close this tab.")
+                    return
+                self._reply(200, "Authorization received. You may close this tab and return to YouTube Agent 3.0.")
+
+            def _reply(self, status, message):
+                body = ("<!doctype html><html><head><meta charset=utf-8>"
+                        "<meta name=referrer content=no-referrer><title>YouTube Agent 3.0</title></head>"
+                        f"<body><p>{message}</p></body></html>").encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Pragma", "no-cache")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(body)
+
+        try:
+            self._server = HTTPServer(("127.0.0.1", 0), _Handler, bind_and_activate=True)
+        except OSError:
+            raise OAuthConfigurationError("Could not bind the OAuth loopback listener") from None
+        self._server.timeout = float(timeout)
+        self.timeout = float(timeout)
+        self.path = path
+        self.port = self._server.server_address[1]
+        self.redirect_uri = f"http://127.0.0.1:{self.port}{path}"
+        self._state = None
+        self._code = None
+        self._error = None
+        self._used = False
+
+    def wait_for_code(self, expected_state: str) -> str:
+        """Wait for one validated callback, then close the listener."""
+        if self._used:
+            raise OAuthCallbackError("OAuth callback listener is single-use")
+        if not isinstance(expected_state, str) or not expected_state:
+            raise OAuthCallbackError("OAuth state is invalid")
+        self._used = True
+        self._state = expected_state
+        try:
+            self._server.handle_request()
+        finally:
+            self._server.server_close()
+        if self._error is not None:
+            raise self._error
+        if self._code is None:
+            raise OAuthCallbackError("Timed out waiting for Google authorization callback")
+        return self._code
