@@ -142,7 +142,7 @@ def _public_addresses(hostname: str, port: int) -> tuple[str, ...]:
             ip = ipaddress.ip_address(address)
         except ValueError as exc:
             raise ResearchSourceError("DNS returned an invalid address") from exc
-        if not ip.is_global:
+        if not ip.is_global or ip.is_multicast or ip.is_reserved or ip.is_unspecified:
             raise ResearchSourceError("source resolves to a non-public network address")
         if address not in addresses:
             addresses.append(address)
