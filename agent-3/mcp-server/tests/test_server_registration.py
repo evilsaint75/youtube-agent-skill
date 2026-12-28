@@ -16,6 +16,13 @@ def test_public_server_functions_are_registered_as_mcp_tools():
         "search_operator_sources_local",
         "export_evidence_linked_scene_plan_local",
         "save_channel_style_profile_local",
+        "connect_google_account",
+        "select_google_channel",
+        "google_channel_status",
+        "disconnect_google_channel",
+        "refresh_google_channel_access_token",
+        "get_youtube_channel_details",
+        "list_youtube_channel_videos",
     }
     for name in expected:
         assert name in functions
@@ -44,5 +51,12 @@ def test_expected_tools_are_exposed_by_fastmcp(monkeypatch, tmp_path):
         "search_operator_sources_local",
         "export_evidence_linked_scene_plan_local",
         "save_channel_style_profile_local",
+        "connect_google_account",
+        "select_google_channel",
+        "google_channel_status",
+        "disconnect_google_channel",
+        "refresh_google_channel_access_token",
+        "get_youtube_channel_details",
+        "list_youtube_channel_videos",
     }
     assert expected <= registered
