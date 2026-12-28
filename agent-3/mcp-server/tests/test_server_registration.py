@@ -25,6 +25,7 @@ def test_public_server_functions_are_registered_as_mcp_tools():
         "get_youtube_channel_details",
         "list_youtube_channel_videos",
         "get_youtube_channel_analytics",
+        "upload_youtube_video_private_unlisted",
     }
     for name in expected:
         assert name in functions
@@ -63,4 +64,4 @@ def test_expected_tools_are_exposed_by_fastmcp(monkeypatch, tmp_path):
     }
     assert expected <= registered
     assert inspect.signature(server.connect_google_account).parameters["include_upload"].default is False
-    assert "upload_video_resumable" not in registered
+    assert "upload_youtube_video_private_unlisted" in registered
