@@ -58,7 +58,7 @@ def test_upload_refuses_without_exact_approval_and_does_not_call_google(tmp_path
     approval = Approval(False)
     with pytest.raises(YouTubeUploadError, match="Exact human approval"):
         initiate_resumable_upload(
-            access_token="token", file_info=info, metadata=UploadMetadata("Title"),
+            access_token="token", granted_scopes=("https://www.googleapis.com/auth/youtube.upload",), file_info=info, metadata=UploadMetadata("Title"),
             approval_store=approval, channel_id="channel-1", job_id="job-1",
             opener=lambda *args, **kwargs: pytest.fail("Google must not be called"),
         )
@@ -79,7 +79,7 @@ def test_initiate_upload_uses_fixed_endpoint_and_validates_google_session_url(tm
         )
 
     session = initiate_resumable_upload(
-        access_token="token", file_info=info, metadata=UploadMetadata("Title", privacy_status="private"),
+        access_token="token", granted_scopes=("https://www.googleapis.com/auth/youtube.upload",), file_info=info, metadata=UploadMetadata("Title", privacy_status="private"),
         approval_store=approval, channel_id="channel-1", job_id="job-1", opener=opener,
     )
     request = captured[0]
