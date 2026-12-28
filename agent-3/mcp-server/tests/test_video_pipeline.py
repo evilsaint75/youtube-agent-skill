@@ -265,9 +265,14 @@ def test_narration_mux_failure_removes_partial_intermediate_output(tmp_path, mon
     def ffmpeg(args, **kwargs):
         calls.append(args)
         if len(calls) == 1:
+            # Scene clip render: succeed without creating the final output.
+            return SimpleNamespace(returncode=0, stderr="")
+        if len(calls) == 2:
+            # Concat pass: create the base video consumed by narration mux.
             output.parent.mkdir(parents=True, exist_ok=True)
             output.write_bytes(b"base render")
             return SimpleNamespace(returncode=0, stderr="")
+        # Narration mux: simulate FFmpeg leaving a partial intermediate.
         muxed.write_bytes(b"partial mux")
         return SimpleNamespace(returncode=1, stderr="synthetic mux failure")
 
@@ -276,6 +281,6 @@ def test_narration_mux_failure_removes_partial_intermediate_output(tmp_path, mon
     with pytest.raises(video_pipeline.VideoProjectError, match="synthetic mux failure"):
         video_pipeline.render_project(manifest, output)
 
-    assert len(calls) == 2
+    assert len(calls) == 3
     assert not muxed.exists()
     assert not (output.parent / ".video_render").exists()
