@@ -298,7 +298,7 @@ def test_subtitle_burn_failure_removes_partial_intermediate_output(tmp_path, mon
     monkeypatch.setattr(video_pipeline, "find_media_binary", lambda name: "/usr/bin/ffmpeg")
     (tmp_path / "scene.jpg").write_bytes(b"fixture")
     (tmp_path / "captions.srt").write_text(
-        "1\\n00:00:00,000 --> 00:00:02,000\\nHello world.\\n",
+        "1\n00:00:00,000 --> 00:00:02,000\nHello world.\n",
         encoding="utf-8",
     )
     manifest = tmp_path / "project.json"
@@ -358,7 +358,7 @@ def test_successful_render_completes_local_pipeline_and_attaches_subtitles(tmp_p
     (tmp_path / "one.jpg").write_bytes(b"scene one fixture")
     (tmp_path / "two.jpg").write_bytes(b"scene two fixture")
     (tmp_path / "captions.srt").write_text(
-        "1\\n00:00:00,000 --> 00:00:02,000\\nA sample caption.\\n",
+        "1\n00:00:00,000 --> 00:00:02,000\nA sample caption.\n",
         encoding="utf-8",
     )
     manifest = tmp_path / "project.json"
