@@ -106,7 +106,7 @@ def test_initiate_rejects_untrusted_session_url(tmp_path):
     info = inspect_upload_file(make_file(tmp_path))
     with pytest.raises(YouTubeUploadError, match="unsafe upload session"):
         initiate_resumable_upload(
-            access_token="token", file_info=info, metadata=UploadMetadata("Title"),
+            access_token="token", granted_scopes=("https://www.googleapis.com/auth/youtube.upload",), file_info=info, metadata=UploadMetadata("Title"),
             approval_store=Approval(), channel_id="channel", job_id="job",
             opener=lambda *args, **kwargs: Response(
                 headers={"Location": "https://attacker.example/session"}
