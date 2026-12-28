@@ -51,7 +51,7 @@
 - [ ] Weekly channel reports and recommendations.
 
 ## Phase 6 — Public release
-- [ ] Security review, threat model and data-retention policy.
+- [x] Initial security threat-model baseline documented in [SECURITY_THREAT_MODEL.md](SECURITY_THREAT_MODEL.md); independent security review and data-retention policy remain outstanding.
 - [ ] Documentation, sample config, Docker and deployment guide.
 - [ ] MCP compatibility and end-to-end tests.
 - [ ] Versioned releases and contribution guide.
