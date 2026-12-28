@@ -326,6 +326,7 @@ def transfer_resumable_upload(
                 response = _open(request, opener=opener)
                 with response:
                     status = getattr(response, "status", 200)
+                    range_header = response.headers.get("Range", "")
                     payload = response.read(_MAX_METADATA_BYTES + 1)
                 if status in (200, 201):
                     try:
@@ -338,7 +339,16 @@ def transfer_resumable_upload(
                     return UploadResult(video_id, session.privacy_status, info["file_sha256"], info["file_size"])
                 if status != 308:
                     raise YouTubeUploadError("YouTube resumable upload did not accept the chunk")
-                offset += len(chunk)
+                if not range_header:
+                    next_offset = 0
+                else:
+                    match = re.fullmatch(r"bytes=0-([0-9]+)", range_header.strip())
+                    if not match:
+                        raise YouTubeUploadError("Google returned an invalid upload byte range")
+                    next_offset = int(match.group(1)) + 1
+                if next_offset <= offset or next_offset > end + 1:
+                    raise YouTubeUploadError("Google did not acknowledge the uploaded chunk range")
+                offset = next_offset
     except YouTubeUploadError:
         raise
     except OSError:
