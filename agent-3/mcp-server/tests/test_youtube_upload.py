@@ -236,6 +236,7 @@ def test_resumable_session_is_stored_and_loaded_only_for_exact_scope():
         store_resumable_upload_session,
         load_resumable_upload_session,
         delete_resumable_upload_session,
+        delete_all_resumable_upload_sessions,
     )
 
     class Vault:
@@ -281,3 +282,16 @@ def test_resumable_session_is_stored_and_loaded_only_for_exact_scope():
     assert delete_resumable_upload_session(
         vault, account_subject="subject", channel_id="UC123", job_id="job-1"
     )
+
+    second = ResumableUploadSession(
+        "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=opaque-session-2",
+        123, "d" * 64, "video/mp4", "private",
+    )
+    store_resumable_upload_session(
+        vault, account_subject="subject", channel_id="UC123", job_id="job-2",
+        approval_scope={**scope, "job_id": "job-2"}, session=second,
+    )
+    assert delete_all_resumable_upload_sessions(
+        vault, account_subject="subject", channel_id="UC123"
+    ) == 1
+    assert not vault.data
