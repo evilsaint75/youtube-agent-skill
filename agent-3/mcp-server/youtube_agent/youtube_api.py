@@ -53,7 +53,7 @@ def _get_json(
             status = getattr(response, "status", 200)
     except urllib.error.HTTPError:
         raise YouTubeReadError("YouTube API rejected the read request") from None
-    except Exception:
+    except Exception:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
         raise YouTubeReadError("YouTube API request failed") from None
     if status != 200 or len(raw) > _MAX_RESPONSE_BYTES:
         raise YouTubeReadError("YouTube API response was invalid or too large")

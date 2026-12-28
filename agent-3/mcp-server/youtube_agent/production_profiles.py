@@ -30,7 +30,7 @@ def resolve_format_preset(name: str) -> dict[str, Any]:
 
 def validate_channel_style(profile: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(profile, dict):
-        raise ValueError("channel style profile must be a JSON object")
+        raise ValueError("channel style profile must be a JSON object")  # noqa: TRY004 - JSON and external payload validation intentionally uses ValueError as the public input-validation contract
     unknown = set(profile) - _STYLE_FIELDS
     if unknown:
         raise ValueError(f"Unsupported channel style fields: {', '.join(sorted(unknown))}")
@@ -40,7 +40,7 @@ def validate_channel_style(profile: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(value, str) or not value.strip() or len(value) > 500:
             raise ValueError(f"{key} must be a non-empty string up to 500 characters")
     if not isinstance(result["no_text"], bool):
-        raise ValueError("no_text must be a boolean")
+        raise ValueError("no_text must be a boolean")  # noqa: TRY004 - JSON and external payload validation intentionally uses ValueError as the public input-validation contract
     return result
 
 
@@ -73,7 +73,7 @@ def load_channel_style_profile(profile_path: str | Path) -> dict[str, Any]:
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"Cannot read channel style profile: {exc}") from exc
     if not isinstance(data, dict):
-        raise ValueError("channel style profile must be a JSON object")
+        raise ValueError("channel style profile must be a JSON object")  # noqa: TRY004 - JSON and external payload validation intentionally uses ValueError as the public input-validation contract
     name = data.get("name", path.stem)
     clean = validate_channel_style({key: value for key, value in data.items() if key != "name"})
     return {"name": name, **clean}

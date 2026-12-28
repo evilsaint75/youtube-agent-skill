@@ -28,7 +28,7 @@ def write_evidence_linked_scene_plan(
     if not isinstance(project_id, str) or not project_id.strip():
         raise ValueError("project_id is required")
     if not isinstance(scene_claims, dict):
-        raise ValueError("scene_claims must be an object mapping scene IDs to claim ID lists")
+        raise ValueError("scene_claims must be an object mapping scene IDs to claim ID lists")  # noqa: TRY004 - JSON and external payload validation intentionally uses ValueError as the public input-validation contract
 
     source = Path(scene_plan_path).expanduser().resolve()
     target = Path(output_path).expanduser().resolve()
@@ -39,7 +39,7 @@ def write_evidence_linked_scene_plan(
     except (OSError, json.JSONDecodeError) as exc:
         raise ValueError(f"Cannot read scene plan: {exc}") from exc
     if not isinstance(plan, dict) or not isinstance(plan.get("scenes"), list):
-        raise ValueError("scene plan must be an object containing a scenes array")
+        raise ValueError("scene plan must be an object containing a scenes array")  # noqa: TRY004 - JSON and external payload validation intentionally uses ValueError as the public input-validation contract
 
     scenes = plan["scenes"]
     scene_ids = [scene.get("scene_id") for scene in scenes if isinstance(scene, dict)]

@@ -355,7 +355,7 @@ def search_operator_sources_local(
     except json.JSONDecodeError as exc:
         raise ValueError("sources_json must be valid JSON") from exc
     if not isinstance(payload, list):
-        raise ValueError("sources_json must decode to an array")
+        raise ValueError("sources_json must decode to an array")  # noqa: TRY004 - JSON and external payload validation intentionally uses ValueError as the public input-validation contract
     sources = [ResearchSource(**item) if isinstance(item, dict) else item for item in payload]
     provider = OperatorSuppliedSourceProvider(sources)
     matches = provider.search(query, limit=limit)
@@ -401,7 +401,7 @@ def export_evidence_linked_scene_plan_local(
     except json.JSONDecodeError as exc:
         raise ValueError("scene_claims_json must be valid JSON") from exc
     if not isinstance(scene_claims, dict):
-        raise ValueError("scene_claims_json must decode to an object")
+        raise ValueError("scene_claims_json must decode to an object")  # noqa: TRY004 - JSON and external payload validation intentionally uses ValueError as the public input-validation contract
     return write_evidence_linked_scene_plan(
         scene_plan_path,
         output_path,
@@ -526,7 +526,7 @@ def create_work_item(channel_id: str, kind: str, payload_json: str,
                 "idempotency_key": idempotency_key,
             },
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
         # The job has already been committed. Preserve its identifier and make
         # the missing audit record explicit rather than implying full success.
         audit_warning = f"Work item saved, but audit event could not be recorded: {type(exc).__name__}"
@@ -597,7 +597,7 @@ def _audit_claim_mutation(
             outcome="recorded",
             details={"claim_id": claim_id, **details},
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
         result["audit_warning"] = (
             f"Claim change saved, but audit event could not be recorded: {type(exc).__name__}"
         )
@@ -733,7 +733,7 @@ def connect_google_account(include_analytics: bool = False, include_upload: bool
     returned by Google's authenticated mine=true query is explicitly selected.
     """
     if not isinstance(include_analytics, bool) or not isinstance(include_upload, bool):
-        raise ValueError("Optional Google permissions must be explicit boolean choices")
+        raise ValueError("Optional Google permissions must be explicit boolean choices")  # noqa: TRY004 - JSON and external payload validation intentionally uses ValueError as the public input-validation contract
     client_id = os.environ.get("YOUTUBE_AGENT_GOOGLE_CLIENT_ID", "")
     requested_scopes = tuple(DEFAULT_READ_SCOPES) + ((YOUTUBE_ANALYTICS_READONLY_SCOPE,) if include_analytics else ()) + ((YOUTUBE_UPLOAD_SCOPE,) if include_upload else ())
     vault = KeyringCredentialVault()
@@ -1367,7 +1367,7 @@ def upload_youtube_video_private_unlisted(
                 outcome="interrupted",
                 details={"file_sha256": file_info["file_sha256"], "error_type": type(exc).__name__},
             )
-        except Exception:
+        except Exception:  # noqa: BLE001, S110 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning; best-effort cleanup or diagnostic parsing must not mask the primary operation failure
             pass
         raise
     # A completed resumable PUT only proves that Google accepted the bytes.
@@ -1418,7 +1418,7 @@ def upload_youtube_video_private_unlisted(
         delete_resumable_upload_session(
             vault, account_subject=account_subject, channel_id=channel_id, job_id=job_id
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
         result["session_cleanup_warning"] = type(exc).__name__
     try:
         audit_store.append_event(
@@ -1443,7 +1443,7 @@ def upload_youtube_video_private_unlisted(
         )
         result["audit_recorded"] = True
         result["audit_actor_authenticated"] = False
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
         result["audit_warning"] = (
             "Upload completed, but its audit event could not be recorded: "
             + type(exc).__name__

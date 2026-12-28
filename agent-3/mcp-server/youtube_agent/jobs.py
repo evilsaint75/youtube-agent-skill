@@ -42,7 +42,7 @@ def transition_work_item(
             outcome="success",
             details={"from_status": previous.value, "to_status": updated.status.value},
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
         result = updated.to_dict()
         result["audit_warning"] = (
             f"Work item transitioned, but audit event could not be recorded: {type(exc).__name__}"

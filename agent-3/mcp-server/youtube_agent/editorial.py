@@ -18,7 +18,7 @@ WEIGHTS = {
 
 def _score(value: Any, field: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError(f"{field} must be a number from 0 to 10")
+        raise ValueError(f"{field} must be a number from 0 to 10")  # noqa: TRY004 - JSON and external payload validation intentionally uses ValueError as the public input-validation contract
     if not 0 <= value <= 10:
         raise ValueError(f"{field} must be a number from 0 to 10")
     return float(value)
@@ -27,7 +27,7 @@ def _score(value: Any, field: str) -> float:
 def score_topic(topic: dict[str, Any]) -> dict[str, Any]:
     """Score one supplied topic using four transparent 0–10 editorial signals."""
     if not isinstance(topic, dict):
-        raise ValueError("topic must be an object")
+        raise ValueError("topic must be an object")  # noqa: TRY004 - JSON and external payload validation intentionally uses ValueError as the public input-validation contract
     title = topic.get("title")
     if not isinstance(title, str) or not title.strip() or len(title.strip()) > 200:
         raise ValueError("title is required and must be 200 characters or fewer")
@@ -59,7 +59,7 @@ def plan_series(topics: list[dict[str, Any]], max_per_series: int = 10) -> dict[
     groups: dict[str, list[tuple[int, dict[str, Any]]]] = {}
     for index, item in enumerate(topics):
         if not isinstance(item, dict):
-            raise ValueError(f"topic at index {index} must be an object")
+            raise ValueError(f"topic at index {index} must be an object")  # noqa: TRY004 - JSON and external payload validation intentionally uses ValueError as the public input-validation contract
         series = item.get("series")
         if not isinstance(series, str) or not series.strip() or len(series.strip()) > 120:
             raise ValueError(f"topic at index {index} needs a series name")

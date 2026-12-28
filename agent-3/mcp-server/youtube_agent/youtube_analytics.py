@@ -121,13 +121,13 @@ def get_channel_analytics(
                     candidate = errors[0].get("reason", "")
                     if isinstance(candidate, str) and re.fullmatch(r"[A-Za-z0-9_]{1,80}", candidate):
                         reason = candidate
-            except Exception:
+            except Exception:  # noqa: BLE001, S110 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning; best-effort cleanup or diagnostic parsing must not mask the primary operation failure
                 pass
             suffix = f", reason {reason}" if reason else ""
             raise YouTubeAnalyticsError(
                 f"YouTube Analytics API request was rejected (HTTP {exc.code}{suffix})"
             ) from None
-        except Exception:
+        except Exception:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
             raise YouTubeAnalyticsError("YouTube Analytics API request failed") from None
         if status != 200 or len(raw) > _MAX_RESPONSE_BYTES:
             raise YouTubeAnalyticsError("YouTube Analytics response was invalid or too large")

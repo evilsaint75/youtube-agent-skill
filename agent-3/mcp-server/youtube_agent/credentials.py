@@ -60,7 +60,7 @@ class KeyringCredentialVault:
                 )
         except CredentialVaultError:
             raise
-        except Exception:
+        except Exception:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
             raise CredentialVaultError(
                 "No supported operating-system credential vault is available"
             ) from None
@@ -74,7 +74,7 @@ class KeyringCredentialVault:
             raise ValueError("credential payload must be a non-empty string")
         try:
             self._keyring.set_password(_SERVICE_NAME, username, credential_payload)
-        except Exception:
+        except Exception:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
             raise CredentialVaultError("Secure credential storage failed") from None
 
     def get(self, account_subject: str, channel_id: str) -> str | None:
@@ -82,7 +82,7 @@ class KeyringCredentialVault:
         username = _credential_key(account_subject, channel_id)
         try:
             return self._keyring.get_password(_SERVICE_NAME, username)
-        except Exception:
+        except Exception:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
             raise CredentialVaultError("Secure credential retrieval failed") from None
 
     def delete(self, account_subject: str, channel_id: str) -> bool:
@@ -91,7 +91,7 @@ class KeyringCredentialVault:
         try:
             self._keyring.delete_password(_SERVICE_NAME, username)
             return True
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
             errors = getattr(self._keyring, "errors", None)
             missing_type = getattr(errors, "PasswordDeleteError", ())
             if missing_type and isinstance(exc, missing_type):
@@ -105,12 +105,12 @@ class KeyringCredentialVault:
             raise ValueError("application secret must be a non-empty trimmed string")
         try:
             self._keyring.set_password(_SERVICE_NAME, "google-oauth:desktop-client-secret", secret)
-        except Exception:
+        except Exception:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
             raise CredentialVaultError("Secure application-secret storage failed") from None
 
     def get_application_secret(self) -> str | None:
         """Retrieve the desktop OAuth client secret from the OS vault."""
         try:
             return self._keyring.get_password(_SERVICE_NAME, "google-oauth:desktop-client-secret")
-        except Exception:
+        except Exception:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
             raise CredentialVaultError("Secure application-secret retrieval failed") from None

@@ -224,7 +224,7 @@ def test_loopback_listener_binds_ipv4_loopback_and_receives_one_callback():
     def receive():
         try:
             result["code"] = listener.wait_for_code(state)
-        except Exception as exc:  # captured for assertion in the test thread
+        except Exception as exc:  # captured for assertion in the test thread  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
             result["error"] = exc
 
     thread = threading.Thread(target=receive)
@@ -253,7 +253,7 @@ def test_loopback_listener_rejects_invalid_state_and_closes():
     def receive():
         try:
             listener.wait_for_code("a" * 40)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
             result["error"] = exc
 
     thread = threading.Thread(target=receive)

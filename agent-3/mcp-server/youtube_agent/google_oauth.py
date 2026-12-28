@@ -63,7 +63,7 @@ def _google_id_token_verifier(id_token: str, client_id: str) -> dict[str, Any]:
         claims = google_id_token.verify_oauth2_token(
             id_token, Request(), audience=client_id, clock_skew_in_seconds=30
         )
-    except Exception:
+    except Exception:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
         raise GoogleTokenExchangeError("Google ID token verification failed") from None
     if not isinstance(claims, dict):
         raise GoogleTokenExchangeError("Google ID token claims are invalid")
@@ -147,7 +147,7 @@ def exchange_google_authorization_code(
             details = json.loads(exc.read(_MAX_TOKEN_RESPONSE_BYTES).decode("utf-8"))
             error_code = details.get("error") if isinstance(details, dict) else None
             error_description = details.get("error_description") if isinstance(details, dict) else None
-        except Exception:
+        except Exception:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
             error_code = None
             error_description = None
         if not isinstance(error_code, str) or not error_code.isascii() or len(error_code) > 64:
@@ -165,7 +165,7 @@ def exchange_google_authorization_code(
         raise GoogleTokenExchangeError(
             f"Google token endpoint rejected the exchange ({error_code}){suffix}"
         ) from None
-    except Exception:
+    except Exception:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
         raise GoogleTokenExchangeError("Google token endpoint could not be reached") from None
 
     if status != 200 or len(raw) > _MAX_TOKEN_RESPONSE_BYTES:
@@ -217,7 +217,7 @@ def exchange_google_authorization_code(
         claims = verifier(id_token, client_id)
     except GoogleTokenExchangeError:
         raise
-    except Exception:
+    except Exception:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
         raise GoogleTokenExchangeError("Google ID token verification failed") from None
     if not isinstance(claims, dict):
         raise GoogleTokenExchangeError("Google ID token claims are invalid")
@@ -334,7 +334,7 @@ def _bounded_google_json_request(
             status = getattr(response, "status", 200)
     except urllib.error.HTTPError:
         raise GoogleTokenExchangeError("Google API request was rejected") from None
-    except Exception:
+    except Exception:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
         raise GoogleTokenExchangeError("Google API request failed") from None
     if status != 200 or len(raw) > _MAX_TOKEN_RESPONSE_BYTES:
         raise GoogleTokenExchangeError("Google API response was invalid or too large")
@@ -418,7 +418,7 @@ def persist_verified_channel_refresh_token(
     }, separators=(",", ":"), sort_keys=True)
     try:
         vault.set(tokens.subject, channel_id, payload)
-    except Exception:
+    except Exception:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
         raise GoogleTokenExchangeError("Secure Google credential storage failed") from None
 
 
@@ -481,7 +481,7 @@ def load_channel_refresh_token(vault: Any, subject: str, channel_id: str) -> dic
     """Load and validate a channel-scoped refresh credential from the OS vault."""
     try:
         raw = vault.get(subject, channel_id)
-    except Exception:
+    except Exception:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
         raise GoogleTokenExchangeError("Secure Google credential retrieval failed") from None
     if raw is None:
         raise GoogleTokenExchangeError("No Google credential is stored for this channel")

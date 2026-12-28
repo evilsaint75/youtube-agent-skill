@@ -10,7 +10,7 @@ def summarize_daily_report(report: dict[str, Any]) -> dict[str, Any]:
     headers = report.get("column_headers")
     rows = report.get("rows")
     if not isinstance(headers, list) or not isinstance(rows, list):
-        raise ValueError("Analytics report must contain column_headers and rows")
+        raise ValueError("Analytics report must contain column_headers and rows")  # noqa: TRY004 - JSON and external payload validation intentionally uses ValueError as the public input-validation contract
     names = [item.get("name") for item in headers if isinstance(item, dict)]
     if len(names) != len(headers) or len(set(names)) != len(names):
         raise ValueError("Analytics report headers are invalid")
@@ -78,7 +78,7 @@ def summarize_weekly_report(report: dict[str, Any]) -> dict[str, Any]:
     """Group daily Analytics rows into ISO weeks; partial weeks remain explicitly partial."""
     headers, rows = report.get("column_headers"), report.get("rows")
     if not isinstance(headers, list) or not isinstance(rows, list):
-        raise ValueError("Analytics report must contain column_headers and rows")
+        raise ValueError("Analytics report must contain column_headers and rows")  # noqa: TRY004 - JSON and external payload validation intentionally uses ValueError as the public input-validation contract
     names = [item.get("name") for item in headers if isinstance(item, dict)]
     if len(names) != len(headers) or len(set(names)) != len(names):
         raise ValueError("Analytics report headers are invalid")
@@ -202,7 +202,7 @@ def summarize_content_type_report(report: dict[str, Any]) -> dict[str, Any]:
     """Aggregate official creatorContentType Analytics rows; never infer format from runtime."""
     headers, rows = report.get("column_headers"), report.get("rows")
     if not isinstance(headers, list) or not isinstance(rows, list):
-        raise ValueError("Content type report must contain column_headers and rows")
+        raise ValueError("Content type report must contain column_headers and rows")  # noqa: TRY004 - JSON and external payload validation intentionally uses ValueError as the public input-validation contract
     names = [item.get("name") for item in headers if isinstance(item, dict)]
     if len(names) != len(headers) or len(set(names)) != len(names):
         raise ValueError("Content type report headers are invalid")

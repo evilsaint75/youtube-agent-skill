@@ -222,10 +222,10 @@ def _open(request: urllib.request.Request, *, opener: Callable[..., Any] | None,
                 delay = 0.25 * (2 ** attempt)
             try:
                 exc.close()
-            except Exception:
+            except Exception:  # noqa: BLE001, S110 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning; best-effort cleanup or diagnostic parsing must not mask the primary operation failure
                 pass
             time.sleep(delay)
-        except Exception:
+        except Exception:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
             raise YouTubeUploadError("YouTube upload request failed") from None
     raise YouTubeUploadError("YouTube upload request failed")
 
@@ -495,12 +495,12 @@ def store_resumable_upload_session(
                     # disconnect cleanup index if index persistence fails.
                     try:
                         vault.delete(account_subject, session_key)
-                    except Exception:
+                    except Exception:  # noqa: BLE001, S110 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning; best-effort cleanup or diagnostic parsing must not mask the primary operation failure
                         pass
                     raise
     except YouTubeUploadError:
         raise
-    except Exception:
+    except Exception:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
         raise YouTubeUploadError("Secure upload-session storage failed") from None
 
 
@@ -515,7 +515,7 @@ def load_resumable_upload_session(
     """Load only a session whose channel/job/file/metadata scope still matches."""
     try:
         raw = vault.get(account_subject, _upload_session_key(channel_id, job_id))
-    except Exception:
+    except Exception:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
         raise YouTubeUploadError("Secure upload-session retrieval failed") from None
     if raw is None:
         return None
@@ -587,7 +587,7 @@ def delete_resumable_upload_session(
             return deleted
     except YouTubeUploadError:
         raise
-    except Exception:
+    except Exception:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
         raise YouTubeUploadError("Secure upload-session deletion failed") from None
 
 
@@ -609,5 +609,5 @@ def delete_all_resumable_upload_sessions(
             return deleted
     except YouTubeUploadError:
         raise
-    except Exception:
+    except Exception:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
         raise YouTubeUploadError("Secure upload-session cleanup failed") from None
