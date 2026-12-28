@@ -27,6 +27,15 @@ Local-first MCP foundation for YouTube Agent 3.0.
 - Google desktop OAuth 2.0 authorization-code flow with PKCE, state-checked loopback callback, verified Google identity, authenticated YouTube channel listing, explicit channel selection, and channel-isolated refresh-token storage in supported OS keyrings.
 - MCP tools for Google sign-in, channel selection, connection status, disconnect and bounded-scope access-token refresh; short-lived access tokens remain in process memory only.
 - Read-only YouTube Data API tools for channel details/statistics and recent videos, plus YouTube Analytics reporting for daily or selected-dimension views, watch time, engagement and subscriber metrics.
+- Growth intelligence MCP tools: daily summaries, per-video date-range performance, retention curves, publication-month/runtime cohorts, weekly ISO-week reports and channel-level official content-type comparisons (Shorts, video on demand, livestreams and other reported types). Weekly reports mark partial weeks; all recommendations are descriptive prompts, not causal claims.
+- Local channel-scoped experiment registry: record hypotheses, proposed changes, success metrics and baseline metrics, then append observations and outcome measurements. Experiment notes are append-only; the registry does not infer causality or automatically declare a winning variant.
+- `get_youtube_growth_summary` - daily channel metrics and cautious period comparisons.
+- `get_youtube_video_performance` - date-range per-video views/watch time with metadata enrichment.
+- `get_youtube_video_retention` - official single-video audience-retention report; empty API results are reported as empty, not fabricated.
+- `get_youtube_video_cohorts` - publication-month and runtime-band summaries; runtime bands are not format labels.
+- `get_youtube_weekly_growth_report` - weekly ISO-week totals, partial-week flags, leading videos and investigation prompts for an explicit date range.
+- `get_youtube_video_format_comparison` - channel-level content type totals from the official `creatorContentType` dimension; does not classify individual video IDs.
+- `create_youtube_experiment`, `add_youtube_experiment_note`, `list_youtube_experiments` - local experiment planning and learning history.
 - Separate opt-in consent for the YouTube upload scope and a guarded private/unlisted resumable upload MCP tool: exact approval bound to channel/job/file SHA-256/metadata, bounded chunk transfer and byte-offset reconciliation. The `youtube-agent3-approve-upload` command requires an interactive exact-hash confirmation and records approval only. The `upload_youtube_video_private_unlisted` MCP tool atomically consumes each exact approval once, checks the separate upload scope and approved file hash before transfer, and reuses the persisted session for retries rather than replaying approval. Every status probe and chunk PUT refreshes and sends a current OAuth bearer token as required by YouTube's resumable-upload protocol. Session URLs are kept in the OS credential vault and reconciled against Google's accepted byte range on retry. Disconnecting a channel also clears its indexed resumable session URLs; non-production end-to-end validation remains open.
 - Analytics permission is opt-in: call `connect_google_account(include_analytics=True)` to request the additional `yt-analytics.readonly` scope. Default sign-in does not request Analytics access. `get_youtube_channel_analytics` refuses to run unless that separate scope is stored for the selected channel.
 - Unit tests and GitHub Actions CI workflow.
@@ -146,6 +155,10 @@ Supply `--made-for-kids` or `--not-made-for-kids` explicitly. The command displa
 ```bash
 pytest -q
 ```
+
+## Growth reporting boundaries
+
+All reporting tools require the separately consented YouTube Analytics read-only scope. Date ranges are explicit and bounded. Weekly reports use ISO Monday-to-Sunday weeks and flag weeks with fewer than seven returned daily observations; missing days are not imputed. The official `creatorContentType` dimension is aggregated at channel level for the selected period and does not expose a reliable per-video classification in the implemented report. Runtime bands are only duration buckets. Audience-retention requests may legitimately return no points for a video; an empty response is not replaced with an estimate. Thumbnail impressions CTR is not currently available through the supported reporting surface, and advertising CTR must not be substituted.
 
 ## Known limitations
 
