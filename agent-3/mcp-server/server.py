@@ -110,7 +110,7 @@ def agent3_status() -> dict[str, Any]:
             "Google desktop OAuth sign-in with PKCE, verified identity and explicit YouTube channel selection",
             "OS-vault-backed channel refresh credentials and bounded token refresh",
             "read-only YouTube channel metadata/statistics and recent-video MCP operations",
-            "optional YouTube upload-scope consent and exact-approval-gated private/unlisted resumable upload library foundation",
+            "optional YouTube upload-scope consent and exact-approval-gated private/unlisted resumable upload MCP tool",
             "read-only YouTube Analytics reports with separate explicit analytics-scope consent",
             "unit tests and GitHub Actions CI workflow",
         ],
@@ -118,7 +118,7 @@ def agent3_status() -> dict[str, Any]:
             "local video generation and subjective visual/editorial QA",
             "designed thumbnail composition, text/layout generation and metadata packaging",
             "automated research, source retrieval and automatic claim truth assessment",
-            "MCP upload execution, durable upload-session recovery, scheduling and public publishing",
+            "durable upload-session recovery, scheduling and public publishing",
             "durable production workers, authenticated operator identity and approval UI",
             "production PostgreSQL storage and analytics",
             "automated legal/licence interpretation or rights verification",
@@ -896,6 +896,8 @@ def upload_youtube_video_private_unlisted(
     approve the exact file hash and metadata. This tool refuses before OAuth
     refresh or network upload unless that exact approval exists.
     """
+    if not isinstance(tags_json, str) or len(tags_json) > 64 * 1024:
+        raise ValueError("tags_json must be a bounded JSON array of strings")
     try:
         tags = json.loads(tags_json)
     except json.JSONDecodeError:
@@ -947,7 +949,21 @@ def upload_youtube_video_private_unlisted(
         channel_id=channel_id,
         job_id=job_id,
     )
-    uploaded = transfer_resumable_upload(session, video_path)
+    try:
+        uploaded = transfer_resumable_upload(session, video_path)
+    except Exception as exc:
+        try:
+            audit_store.append_event(
+                actor="local-operator-unverified",
+                channel_id=channel_id,
+                job_id=job_id,
+                action="youtube.upload.private_unlisted",
+                outcome="interrupted",
+                details={"file_sha256": file_info["file_sha256"], "error_type": type(exc).__name__},
+            )
+        except Exception:
+            pass
+        raise
     result = {
         "uploaded": True,
         "video_id": uploaded.video_id,
