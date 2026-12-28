@@ -58,7 +58,7 @@
 - [x] Initial security threat-model baseline documented in [SECURITY_THREAT_MODEL.md](SECURITY_THREAT_MODEL.md); independent security review remains outstanding.
 - [x] Operator-facing retention and deletion baseline documented in [DATA_RETENTION_AND_DELETION.md](DATA_RETENTION_AND_DELETION.md); automated project-scoped erasure and backup lifecycle management remain outstanding.
 - [x] Local setup/operations guide and non-secret environment example documented; Docker and production deployment guide remain outstanding.
-- [ ] End-to-end workflow tests; runtime FastMCP tool-registration coverage is implemented.
+- [ ] Full end-to-end workflow and live non-production YouTube validation; synthetic approved-upload pipeline, concurrent approval-claim and runtime FastMCP tool-registration tests are implemented. See [YOUTUBE_UPLOAD_VALIDATION.md](YOUTUBE_UPLOAD_VALIDATION.md) for the live-account procedure.
 - [ ] Versioned releases and contribution guide.
 - [ ] Demo workflow using synthetic/sample assets.
 
