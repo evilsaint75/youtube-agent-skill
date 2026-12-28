@@ -58,6 +58,7 @@ from youtube_agent.video_pipeline import load_project, render_project, validate_
 from youtube_agent.youtube_api import get_channel_details, list_recent_channel_videos, get_video_details
 from youtube_agent.youtube_analytics import get_channel_analytics
 from youtube_agent.analytics_insights import summarize_daily_report, summarize_video_cohorts
+from youtube_agent.experiments import ExperimentRegistry
 from youtube_agent.youtube_upload import (
     UploadMetadata,
     build_upload_approval_scope,
@@ -78,6 +79,7 @@ mcp = FastMCP("YouTube Agent 3.0")
 DEFAULT_DB = Path(os.environ.get("YOUTUBE_AGENT_DB", "./data/agent3.sqlite3"))
 store = JobStore(DEFAULT_DB)
 claim_store = ClaimLedgerStore(DEFAULT_DB)
+experiment_registry = ExperimentRegistry(DEFAULT_DB)
 audit_store = AuditApprovalStore(DEFAULT_DB)
 
 
@@ -123,6 +125,7 @@ def agent3_status() -> dict[str, Any]:
             "read-only per-video analytics comparisons with title metadata and date-range views/watch-time ranking",
             "single-video audience-retention curves from YouTube Analytics retention reports",
             "publication-month video cohorts and runtime-band summaries with period views and watch-time metrics",
+            "channel-scoped experiment registry with append-only observation and outcome notes",
             "unit tests and GitHub Actions CI workflow",
         ],
         "not_implemented": [
@@ -903,6 +906,36 @@ def get_youtube_channel_analytics(
     result["credential_expires_in"] = expires_in
     result["granted_scopes"] = list(scopes)
     return result
+
+
+@mcp.tool()
+def create_youtube_experiment(
+    channel_id: str, title: str, hypothesis: str, change_description: str,
+    success_metric: str, baseline: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Register a channel-scoped content experiment and its baseline."""
+    return experiment_registry.create(
+        channel_id=channel_id, title=title, hypothesis=hypothesis,
+        change_description=change_description, success_metric=success_metric,
+        baseline=baseline,
+    )
+
+
+@mcp.tool()
+def add_youtube_experiment_note(
+    experiment_id: str, note: str, metrics: dict[str, Any] | None = None,
+    status: str | None = None,
+) -> dict[str, Any]:
+    """Append an observation or outcome metrics to an experiment."""
+    return experiment_registry.add_note(
+        experiment_id, note=note, metrics=metrics, status=status,
+    )
+
+
+@mcp.tool()
+def list_youtube_experiments(channel_id: str, limit: int = 50) -> dict[str, Any]:
+    """List experiments for one channel, newest first."""
+    return {"channel_id": channel_id, "experiments": experiment_registry.list(channel_id, limit)}
 
 
 @mcp.tool()

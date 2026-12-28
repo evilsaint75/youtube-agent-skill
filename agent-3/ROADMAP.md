@@ -56,7 +56,7 @@
 - [x] Per-video date-range views/watch-time comparisons with video title and metadata enrichment.
 - [x] Publication-month video cohorts with date-range views, estimated watch time and weighted average view duration.
 - [ ] Format comparisons (Shorts versus long-form) pending reliable format classification.
-- [ ] Experiment registry and learning notes.
+- [x] Local channel-scoped experiment registry with hypotheses, change descriptions, success metrics, baselines and append-only outcome notes; no automatic causal attribution.
 - [ ] Weekly channel reports and recommendations.
 
 ## Phase 6 — Public release
