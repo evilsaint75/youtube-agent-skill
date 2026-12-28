@@ -11,6 +11,7 @@ import json
 import mimetypes
 import re
 import tempfile
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -28,6 +29,7 @@ _MAX_METADATA_BYTES = 64 * 1024
 _MAX_VIDEO_BYTES = 256 * 1024 * 1024 * 1024
 _DEFAULT_CHUNK_BYTES = 8 * 1024 * 1024
 _TIMEOUT_SECONDS = 30
+_SESSION_INDEX_LOCK = threading.RLock()
 _ALLOWED_PRIVACY = frozenset({"private", "unlisted"})
 _ALLOWED_MIME = frozenset({
     "video/mp4", "video/quicktime", "video/webm", "video/x-msvideo",
@@ -440,10 +442,21 @@ def store_resumable_upload_session(
         "mime_type": session.mime_type,
         "privacy_status": session.privacy_status,
     }
+    index_key = f"{channel_id}:upload-session-index"
     try:
-        vault.set(account_subject, _upload_session_key(channel_id, job_id), json.dumps(
-            payload, separators=(",", ":"), sort_keys=True
-        ))
+        with _SESSION_INDEX_LOCK:
+            raw_index = vault.get(account_subject, index_key)
+            jobs = _decode_upload_session_index(raw_index)
+            if job_id not in jobs and len(jobs) >= 1000:
+                raise YouTubeUploadError("Too many active upload sessions for this channel")
+            vault.set(account_subject, _upload_session_key(channel_id, job_id), json.dumps(
+                payload, separators=(",", ":"), sort_keys=True
+            ))
+            if job_id not in jobs:
+                jobs.add(job_id)
+                vault.set(account_subject, index_key, json.dumps(sorted(jobs)))
+    except YouTubeUploadError:
+        raise
     except Exception:
         raise YouTubeUploadError("Secure upload-session storage failed") from None
 
@@ -493,11 +506,65 @@ def load_resumable_upload_session(
     )
 
 
+def _decode_upload_session_index(raw: Any) -> set[str]:
+    if raw is None:
+        return set()
+    try:
+        values = json.loads(raw)
+    except (TypeError, json.JSONDecodeError):
+        raise YouTubeUploadError("Stored upload-session index is invalid") from None
+    if (
+        not isinstance(values, list) or len(values) > 1000
+        or any(
+            not isinstance(value, str) or not value or len(value) > 128
+            or value != value.strip()
+            for value in values
+        )
+        or len(set(values)) != len(values)
+    ):
+        raise YouTubeUploadError("Stored upload-session index is invalid")
+    return set(values)
+
+
 def delete_resumable_upload_session(
     vault: Any, *, account_subject: str, channel_id: str, job_id: str,
 ) -> bool:
-    """Delete the local OS-vault session capability after successful completion."""
+    """Delete one OS-vault session capability and update the channel index."""
     try:
-        return bool(vault.delete(account_subject, _upload_session_key(channel_id, job_id)))
+        with _SESSION_INDEX_LOCK:
+            deleted = bool(vault.delete(account_subject, _upload_session_key(channel_id, job_id)))
+            index_key = f"{channel_id}:upload-session-index"
+            jobs = _decode_upload_session_index(vault.get(account_subject, index_key))
+            if job_id in jobs:
+                jobs.remove(job_id)
+                if jobs:
+                    vault.set(account_subject, index_key, json.dumps(sorted(jobs)))
+                else:
+                    vault.delete(account_subject, index_key)
+            return deleted
+    except YouTubeUploadError:
+        raise
     except Exception:
         raise YouTubeUploadError("Secure upload-session deletion failed") from None
+
+
+def delete_all_resumable_upload_sessions(
+    vault: Any, *, account_subject: str, channel_id: str,
+) -> int:
+    """Remove all persisted resumable session capabilities for a disconnected channel."""
+    if not isinstance(channel_id, str) or not channel_id or len(channel_id) > 128:
+        raise YouTubeUploadError("Upload session channel ID is invalid")
+    try:
+        with _SESSION_INDEX_LOCK:
+            index_key = f"{channel_id}:upload-session-index"
+            jobs = _decode_upload_session_index(vault.get(account_subject, index_key))
+            deleted = 0
+            for job_id in jobs:
+                if vault.delete(account_subject, _upload_session_key(channel_id, job_id)):
+                    deleted += 1
+            vault.delete(account_subject, index_key)
+            return deleted
+    except YouTubeUploadError:
+        raise
+    except Exception:
+        raise YouTubeUploadError("Secure upload-session cleanup failed") from None
