@@ -23,6 +23,7 @@ def test_public_server_functions_are_registered_as_mcp_tools():
         "refresh_google_channel_access_token",
         "get_youtube_channel_details",
         "list_youtube_channel_videos",
+        "get_youtube_channel_analytics",
     }
     for name in expected:
         assert name in functions

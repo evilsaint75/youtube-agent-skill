@@ -26,9 +26,11 @@ Local-first MCP foundation for YouTube Agent 3.0.
 - Local FFmpeg assembly of still-image scenes with optional configurable audio/video fade crossfades, per-scene audio or a continuous narration track; global narration supports FFmpeg loudness normalisation.
 - Google desktop OAuth 2.0 authorization-code flow with PKCE, state-checked loopback callback, verified Google identity, authenticated YouTube channel listing, explicit channel selection, and channel-isolated refresh-token storage in supported OS keyrings.
 - MCP tools for Google sign-in, channel selection, connection status, disconnect and bounded-scope access-token refresh; short-lived access tokens remain in process memory only.
+- Read-only YouTube Data API tools for channel details/statistics and recent videos, plus YouTube Analytics reporting for daily or selected-dimension views, watch time, engagement and subscriber metrics.
+- Analytics permission is opt-in: call `connect_google_account(include_analytics=True)` to request the additional `yt-analytics.readonly` scope. Default sign-in does not request Analytics access. `get_youtube_channel_analytics` refuses to run unless that separate scope is stored for the selected channel.
 - Unit tests and GitHub Actions CI workflow.
 
-No hosted LLM, TTS or media API is called by these local tools. There is no paid fallback. The MCP server does not connect to YouTube, upload, schedule or publish. The credential-vault module is storage infrastructure only: it does not perform OAuth consent, validate Google identities, refresh tokens or call YouTube APIs. Secure storage requires a supported OS keyring backend; unsupported/headless environments fail closed.
+No hosted LLM, TTS or media API is called by these local tools. There is no paid fallback. The MCP server performs read-only YouTube Data API and YouTube Analytics requests after operator-authorized OAuth consent. It does not upload, schedule or publish. Analytics access requires a separate opt-in scope; the default sign-in requests only OpenID/email and YouTube read-only access. Secure storage requires a supported OS keyring backend; unsupported/headless environments fail closed.
 
 ## Requirements
 
@@ -96,6 +98,8 @@ youtube-agent3 --db ./data/agent3.sqlite3 --json doctor
 - get_scene_review_history_local - retrieve the append-only decision history for a scene.
 
 - `agent3_status` — implemented capabilities, limitations and local provider status.
+- `connect_google_account(include_analytics=True)` — optional separate Analytics permission consent; default is `False`.
+- `get_youtube_channel_analytics` — read-only report for a connected channel with the Analytics scope. Supports bounded date ranges, allowlisted metrics and dimensions, and an optional video filter.
 - `local_ai_status` — inspect Ollama, offline TTS, FFmpeg and FFprobe.
 - `draft_video_script` — draft with local Ollama; accepts operator source notes and flags unsupported factual claims for verification.
 - `synthesize_narration` - create a WAV file with Windows System.Speech, macOS Speech or eSpeak NG.
@@ -133,7 +137,7 @@ pytest -q
 
 ## Known limitations
 
-The default voice is supplied by the operating system: macOS Speech (Daniel), Windows System.Speech (system default), or eSpeak NG where neither native engine is available. Voice names vary by installed speech packages. eSpeak NG is the portable fallback and sounds more synthetic. The local LLM can draft but does not independently research or fact-check claims. Visual assets can be generated individually or in a bounded sequential batch through local ComfyUI, or supplied independently with rights evidence. Technical image QA checks file integrity, decoding, dimensions, project aspect ratio, obvious uniform black/white blanks and generated-asset provenance hashes; it cannot assess creative quality or legal rights. Local video generation, subjective visual/editorial QA, exact forced word alignment, semantic caption-to-speech verification, YouTube OAuth and publishing remain future work. Current technical QA measures integrated LUFS and peak levels, flags clipping/near-clipping, and checks SRT syntax, cue ordering, overlaps and video-duration bounds; it cannot judge mix quality, speech intelligibility or whether captions match the spoken words. Burn-in requires an FFmpeg build with libass and the subtitles filter. The installed `base.en` speech model is English-only; choose another local Whisper model for other languages.
+The default voice is supplied by the operating system: macOS Speech (Daniel), Windows System.Speech (system default), or eSpeak NG where neither native engine is available. Voice names vary by installed speech packages. eSpeak NG is the portable fallback and sounds more synthetic. The local LLM can draft but does not independently research or fact-check claims. Visual assets can be generated individually or in a bounded sequential batch through local ComfyUI, or supplied independently with rights evidence. Technical image QA checks file integrity, decoding, dimensions, project aspect ratio, obvious uniform black/white blanks and generated-asset provenance hashes; it cannot assess creative quality or legal rights. Local video generation, subjective visual/editorial QA, exact forced word alignment, semantic caption-to-speech verification, upload, scheduling and publishing remain future work. Current technical QA measures integrated LUFS and peak levels, flags clipping/near-clipping, and checks SRT syntax, cue ordering, overlaps and video-duration bounds; it cannot judge mix quality, speech intelligibility or whether captions match the spoken words. Burn-in requires an FFmpeg build with libass and the subtitles filter. The installed `base.en` speech model is English-only; choose another local Whisper model for other languages.
 
 
 ## Source-backed claim ledger (v0.9.0)

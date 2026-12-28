@@ -56,6 +56,8 @@ from youtube_agent.scene_review import create_scene_review_sheet
 from youtube_agent.store import JobStore
 from youtube_agent.video_pipeline import load_project, render_project, validate_project
 from youtube_agent.youtube_api import get_channel_details, list_recent_channel_videos
+from youtube_agent.youtube_analytics import get_channel_analytics
+from youtube_agent.oauth import DEFAULT_READ_SCOPES, YOUTUBE_ANALYTICS_READONLY_SCOPE
 from youtube_agent.google_oauth import load_channel_refresh_token, refresh_google_access_token
 from youtube_agent.credentials import KeyringCredentialVault
 
@@ -101,13 +103,14 @@ def agent3_status() -> dict[str, Any]:
             "Google desktop OAuth sign-in with PKCE, verified identity and explicit YouTube channel selection",
             "OS-vault-backed channel refresh credentials and bounded token refresh",
             "read-only YouTube channel metadata/statistics and recent-video MCP operations",
+            "read-only YouTube Analytics reports with separate explicit analytics-scope consent",
             "unit tests and GitHub Actions CI workflow",
         ],
         "not_implemented": [
             "local video generation and subjective visual/editorial QA",
             "designed thumbnail composition, text/layout generation and metadata packaging",
             "automated research, source retrieval and automatic claim truth assessment",
-            "YouTube Analytics reporting, upload, scheduling and public publishing",
+            "YouTube upload, scheduling and public publishing",
             "durable production workers, authenticated operator identity and approval UI",
             "production PostgreSQL storage and analytics",
             "automated legal/licence interpretation or rights verification",
@@ -686,7 +689,7 @@ _google_refresh_lock = threading.RLock()
 
 
 @mcp.tool()
-def connect_google_account() -> dict[str, Any]:
+def connect_google_account(include_analytics: bool = False) -> dict[str, Any]:
     """Start Google desktop OAuth and list channels for explicit operator selection.
 
     Requires YOUTUBE_AGENT_GOOGLE_CLIENT_ID and a supported OS credential vault.
@@ -694,7 +697,8 @@ def connect_google_account() -> dict[str, Any]:
     returned by Google's authenticated mine=true query is explicitly selected.
     """
     client_id = os.environ.get("YOUTUBE_AGENT_GOOGLE_CLIENT_ID", "")
-    tokens = authorize_google_desktop(client_id)
+    requested_scopes = tuple(DEFAULT_READ_SCOPES) + ((YOUTUBE_ANALYTICS_READONLY_SCOPE,) if include_analytics else ())
+    tokens = authorize_google_desktop(client_id, requested_scopes=requested_scopes)
     channels = list_authenticated_youtube_channels(tokens.access_token)
     _pending_google_accounts[tokens.subject] = (tokens, channels)
     return {
@@ -708,6 +712,7 @@ def connect_google_account() -> dict[str, Any]:
             for channel in channels
         ],
         "selection_required": True,
+        "analytics_access_requested": include_analytics,
         "refresh_token_persisted": False,
         "note": "Select one listed channel with select_google_channel before credentials are stored.",
     }
@@ -822,6 +827,42 @@ def list_youtube_channel_videos(
         "credential_expires_in": expires_in,
         "granted_scopes": list(scopes),
     }
+
+
+@mcp.tool()
+def get_youtube_channel_analytics(
+    account_subject: str,
+    channel_id: str,
+    start_date: str,
+    end_date: str,
+    metrics: str = "views,estimatedMinutesWatched,averageViewDuration",
+    dimension: str = "day",
+    video_id: str = "",
+) -> dict[str, Any]:
+    """Read owner-visible channel analytics; requires separately consented analytics scope.
+
+    Connect with connect_google_account(include_analytics=True) to grant the
+    additional yt-analytics.readonly scope. Default sign-in does not request it.
+    """
+    access_token, expires_in, scopes = _refresh_channel_access_token(account_subject, channel_id)
+    if YOUTUBE_ANALYTICS_READONLY_SCOPE not in scopes:
+        raise PermissionError(
+            "YouTube Analytics permission is not connected; reconnect with "
+            "connect_google_account(include_analytics=True)"
+        )
+    metric_names = tuple(part.strip() for part in metrics.split(",") if part.strip())
+    result = get_channel_analytics(
+        access_token,
+        start_date=start_date,
+        end_date=end_date,
+        metrics=metric_names,
+        dimension=dimension,
+        video_id=video_id,
+    )
+    result["channel_id"] = channel_id
+    result["credential_expires_in"] = expires_in
+    result["granted_scopes"] = list(scopes)
+    return result
 
 
 if __name__ == "__main__":
