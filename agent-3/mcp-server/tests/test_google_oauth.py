@@ -8,7 +8,7 @@ from youtube_agent.google_oauth import (
     GoogleTokenExchangeError,
     exchange_google_authorization_code,
 )
-from youtube_agent.oauth import DEFAULT_READ_SCOPES, create_pkce_pair
+from youtube_agent.oauth import DEFAULT_READ_SCOPES, YOUTUBE_UPLOAD_SCOPE, create_pkce_pair
 
 
 class FakeResponse:
@@ -92,6 +92,21 @@ def test_exchange_posts_only_to_fixed_google_endpoint_with_pkce_and_no_secret():
     assert result.access_token == "synthetic-access-token"
     assert result.refresh_token == "synthetic-refresh-token"
     assert "synthetic-access-token" not in repr(result)
+
+
+def test_exchange_accepts_upload_scope_only_when_requested_and_granted():
+    requested = (*DEFAULT_READ_SCOPES, YOUTUBE_UPLOAD_SCOPE)
+    payload = token_payload(scope=" ".join(requested))
+    result = exchange_google_authorization_code(
+        client_id="desktop-client-id",
+        authorization_code="synthetic-code",
+        code_verifier=create_pkce_pair().verifier,
+        redirect_uri="http://127.0.0.1:49152/oauth2/callback",
+        requested_scopes=requested,
+        opener=lambda *_args, **_kwargs: FakeResponse(json.dumps(payload).encode()),
+        id_token_verifier=valid_claims,
+    )
+    assert YOUTUBE_UPLOAD_SCOPE in result.scopes
 
 
 def test_exchange_rejects_broad_or_missing_granted_scopes():
