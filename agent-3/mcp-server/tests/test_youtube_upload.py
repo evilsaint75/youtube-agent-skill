@@ -143,22 +143,30 @@ def test_reconcile_upload_offset_and_transfer_completed_video(tmp_path):
             headers={"Location": "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=session"}
         ),
     )
+    status_requests = []
+    def status_probe(request, timeout):
+        status_requests.append(request)
+        return Response(status=308, headers={"Range": "bytes=0-99999"})
+
     reconciled = query_resumable_upload(
-        session,
-        opener=lambda *args, **kwargs: Response(status=308, headers={"Range": "bytes=0-99999"}),
+        session, access_token="token", opener=status_probe,
     )
+    assert status_requests[0].get_header("Authorization") == "Bearer token"
     assert reconciled.next_byte_offset == 100000
+    # Status probes must carry the current OAuth bearer token.
+    # (The request is captured by the transport callback below.)
 
     sent = []
     def transfer(request, timeout):
         sent.append(request)
         return Response(json.dumps({"id": "abcdefghijk"}).encode(), status=201)
 
-    result = transfer_resumable_upload(reconciled, path, chunk_size=256 * 1024, opener=transfer)
+    result = transfer_resumable_upload(reconciled, path, access_token="token", chunk_size=256 * 1024, opener=transfer)
     assert result.video_id == "abcdefghijk"
     assert result.privacy_status == "unlisted"
     assert len(sent) == 1
     assert sent[0].get_header("Content-range") == f"bytes 100000-{len(body)-1}/{len(body)}"
+    assert sent[0].get_header("Authorization") == "Bearer token"
 
 
 def test_transfer_rejects_file_changed_after_approval(tmp_path):
@@ -173,7 +181,7 @@ def test_transfer_rejects_file_changed_after_approval(tmp_path):
     )
     path.write_bytes(b"changed")
     with pytest.raises(YouTubeUploadError, match="changed after approval"):
-        transfer_resumable_upload(session, path, opener=lambda *args, **kwargs: pytest.fail("No request expected"))
+        transfer_resumable_upload(session, path, access_token="token", opener=lambda *args, **kwargs: pytest.fail("No request expected"))
 
 def test_reconcile_detects_upload_already_completed(tmp_path):
     path_body = b"video bytes"
@@ -189,13 +197,13 @@ def test_reconcile_detects_upload_already_completed(tmp_path):
         len(path_body), digest_info["file_sha256"], "video/mp4", "private",
     )
     reconciled = query_resumable_upload(
-        session,
+        session, access_token="token",
         opener=lambda *args, **kwargs: Response(
             json.dumps({"id": "abcdefghijk"}).encode(), status=200
         ),
     )
     assert reconciled.completed_video_id == "abcdefghijk"
-    result = transfer_resumable_upload(reconciled, make_file(tmp_path, body=path_body))
+    result = transfer_resumable_upload(reconciled, make_file(tmp_path, body=path_body), access_token="token")
     assert result.video_id == "abcdefghijk"
     assert result.privacy_status == "private"
 
@@ -225,7 +233,7 @@ def test_transfer_uses_immutable_approved_snapshot_if_source_changes_mid_upload(
         return Response(json.dumps({"id": "abcdefghijk"}).encode(), status=201)
 
     result = transfer_resumable_upload(
-        session, path, chunk_size=256 * 1024, opener=transfer
+        session, path, access_token="token", chunk_size=256 * 1024, opener=transfer
     )
     assert result.video_id == "abcdefghijk"
     assert b"".join(sent_chunks) == original

@@ -102,7 +102,7 @@ def test_upload_mcp_tool_requires_upload_scope_and_returns_private_result(monkey
     monkeypatch.setattr(server, "initiate_resumable_upload", initiate)
     monkeypatch.setattr(
         server, "transfer_resumable_upload",
-        lambda *_args: UploadResult("abcdefghijk", "unlisted", "b" * 64, 123),
+        lambda *_args, **_kwargs: UploadResult("abcdefghijk", "unlisted", "b" * 64, 123),
     )
     result = server.upload_youtube_video_private_unlisted(
         account_subject="subject",
@@ -143,7 +143,7 @@ def test_upload_mcp_tool_refuses_if_stored_channel_lacks_upload_scope(monkeypatc
             made_for_kids=False,
         )
 
-def test_upload_mcp_tool_reconciles_persisted_session_without_refresh(monkeypatch, tmp_path):
+def test_upload_mcp_tool_refreshes_token_for_persisted_session_retry(monkeypatch, tmp_path):
     server = load_server(monkeypatch, tmp_path)
     audit = FakeAuditStore(True)
     monkeypatch.setattr(server, "audit_store", audit)
@@ -155,14 +155,18 @@ def test_upload_mcp_tool_reconciles_persisted_session_without_refresh(monkeypatc
     )
     saved_session = object()
     monkeypatch.setattr(server, "load_resumable_upload_session", lambda *args, **kwargs: saved_session)
-    monkeypatch.setattr(server, "query_resumable_upload", lambda session: session)
+    refreshed = []
+    monkeypatch.setattr(
+        server, "query_resumable_upload",
+        lambda session, **kwargs: refreshed.append(("query", kwargs["access_token"])) or session,
+    )
     monkeypatch.setattr(
         server, "_refresh_channel_access_token",
-        lambda *_args: pytest.fail("A stored resumable session must not need token refresh"),
+        lambda *_args: ("fresh-access-token", 1800, (YOUTUBE_UPLOAD_SCOPE,)),
     )
     monkeypatch.setattr(
         server, "transfer_resumable_upload",
-        lambda session, path: UploadResult("abcdefghijk", "private", "e" * 64, 123),
+        lambda session, path, **kwargs: refreshed.append(("transfer", kwargs["access_token"])) or UploadResult("abcdefghijk", "private", "e" * 64, 123),
     )
     deleted = []
     monkeypatch.setattr(
@@ -180,6 +184,8 @@ def test_upload_mcp_tool_reconciles_persisted_session_without_refresh(monkeypatc
     )
     assert result["uploaded"] is True
     assert deleted and deleted[0]["job_id"] == "job-resume"
+    assert refreshed == [("query", "fresh-access-token"), ("transfer", "fresh-access-token")]
+
 
 def test_end_to_end_approved_private_upload_pipeline_with_synthetic_google_responses(
     monkeypatch, tmp_path

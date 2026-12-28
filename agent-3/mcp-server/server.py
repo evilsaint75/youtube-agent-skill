@@ -983,7 +983,6 @@ def upload_youtube_video_private_unlisted(
             "YouTube upload permission is not connected; reconnect with "
             "connect_google_account(include_upload=True)"
         )
-    scopes = tuple(stored["scopes"])
     expires_in = None
     session = load_resumable_upload_session(
         vault,
@@ -1012,11 +1011,15 @@ def upload_youtube_video_private_unlisted(
             raise PermissionError(
                 "This exact upload approval has already been used; create a new approval for a new upload"
             )
-        access_token, expires_in, refreshed_scopes = _refresh_channel_access_token(
-            account_subject, channel_id
-        )
-        if YOUTUBE_UPLOAD_SCOPE not in refreshed_scopes:
-            raise PermissionError("Refreshed Google credentials do not include YouTube upload permission")
+    # YouTube requires a valid OAuth bearer token for status probes and every
+    # resumable PUT, not only for the initial session-creation POST.
+    access_token, expires_in, refreshed_scopes = _refresh_channel_access_token(
+        account_subject, channel_id
+    )
+    if YOUTUBE_UPLOAD_SCOPE not in refreshed_scopes:
+        raise PermissionError("Refreshed Google credentials do not include YouTube upload permission")
+    scopes = refreshed_scopes
+    if session is None:
         session = initiate_resumable_upload(
             access_token=access_token,
             granted_scopes=refreshed_scopes,
@@ -1034,11 +1037,12 @@ def upload_youtube_video_private_unlisted(
             approval_scope=approval_scope,
             session=session,
         )
-        scopes = refreshed_scopes
     else:
-        session = query_resumable_upload(session)
+        session = query_resumable_upload(session, access_token=access_token)
     try:
-        uploaded = transfer_resumable_upload(session, video_path)
+        uploaded = transfer_resumable_upload(
+            session, video_path, access_token=access_token
+        )
     except Exception as exc:
         try:
             audit_store.append_event(
