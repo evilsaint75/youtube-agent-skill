@@ -4,7 +4,7 @@ Local-first MCP foundation for YouTube Agent 3.0.
 
 ## Current capabilities
 
-- Local SQLite work-item persistence, idempotency and guarded state transitions.
+- Local SQLite work-item persistence, idempotency and guarded state transitions.\n- Single-host worker lease service with ownership-checked heartbeats, expired-lease recovery, retry limits and exponential retry backoff; this is not a distributed worker queue.
 - Append-only local audit events and expiring, exact-scope approval records; approvals are bound to channel, job, action and canonical scope hash.
 - MCP tools to request, decide, check and inspect local audit/approval records; these record decisions but never execute external actions.
 - Fail-closed zero-cost policy: paid generation is denied and unknown actions fail closed.

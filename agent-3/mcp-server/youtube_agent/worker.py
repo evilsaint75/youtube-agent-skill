@@ -1,0 +1,89 @@
+"""Single-host SQLite worker leases and bounded retry scheduling."""
+from __future__ import annotations
+
+import sqlite3
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from .domain import Job, JobStatus, utc_now
+from .store import JobConflictError, JobStore
+
+
+class WorkerLeaseStore:
+    """Coordinates local workers on one host; not a distributed queue."""
+
+    def __init__(self, database: str | Path):
+        self.jobs = JobStore(database)
+        self.database = str(database)
+        with sqlite3.connect(self.database) as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS worker_leases (
+                job_id TEXT PRIMARY KEY REFERENCES jobs(id), worker_id TEXT NOT NULL,
+                expires_at TEXT NOT NULL, heartbeat_at TEXT NOT NULL,
+                attempt_count INTEGER NOT NULL DEFAULT 1)""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_worker_leases_expiry ON worker_leases(expires_at)")
+            cols = {r[1] for r in db.execute("PRAGMA table_info(jobs)")}
+            if "available_at" not in cols:
+                db.execute("ALTER TABLE jobs ADD COLUMN available_at TEXT")
+                db.execute("UPDATE jobs SET available_at=created_at WHERE available_at IS NULL")
+            db.execute("CREATE TABLE IF NOT EXISTS worker_attempts (job_id TEXT PRIMARY KEY REFERENCES jobs(id), attempt_count INTEGER NOT NULL)")
+
+    def claim_next(self, worker_id: str, *, lease_seconds: int = 60,
+                   max_attempts: int = 3, now: str | None = None) -> Job | None:
+        if not worker_id.strip() or lease_seconds < 1 or max_attempts < 1:
+            raise ValueError("worker_id and positive lease_seconds/max_attempts are required")
+        current = now or utc_now()
+        expiry = (datetime.fromisoformat(current) + timedelta(seconds=lease_seconds)).isoformat()
+        with sqlite3.connect(self.database, timeout=10) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("BEGIN IMMEDIATE")
+            stale = db.execute("SELECT job_id, attempt_count FROM worker_leases WHERE expires_at <= ?", (current,)).fetchall()
+            for lease in stale:
+                attempts = db.execute("SELECT attempt_count FROM worker_attempts WHERE job_id=?", (lease["job_id"],)).fetchone()
+                count = attempts[0] if attempts else lease["attempt_count"]
+                status = "failed" if count >= max_attempts else "queued"
+                db.execute("UPDATE jobs SET status=?, updated_at=?, error=? WHERE id=? AND status='running'",
+                           (status, current, "worker lease expired", lease["job_id"]))
+                db.execute("DELETE FROM worker_leases WHERE job_id=?", (lease["job_id"],))
+            row = db.execute("""SELECT j.* FROM jobs j LEFT JOIN worker_leases l ON l.job_id=j.id
+                WHERE j.status='queued' AND l.job_id IS NULL AND (j.available_at IS NULL OR j.available_at<=?) ORDER BY j.created_at, j.id LIMIT 1""", (current,)).fetchone()
+            if row is None:
+                return None
+            db.execute("INSERT INTO worker_attempts(job_id,attempt_count) VALUES(?,1) ON CONFLICT(job_id) DO UPDATE SET attempt_count=attempt_count+1", (row["id"],))
+            attempt = db.execute("SELECT attempt_count FROM worker_attempts WHERE job_id=?", (row["id"],)).fetchone()[0]
+            db.execute("UPDATE jobs SET status='running', updated_at=?, error=NULL WHERE id=?", (current, row["id"]))
+            db.execute("INSERT INTO worker_leases(job_id,worker_id,expires_at,heartbeat_at,attempt_count) VALUES(?,?,?,?,?)",
+                       (row["id"], worker_id, expiry, current, attempt))
+            return self.jobs.get_job(row["id"])
+
+    def heartbeat(self, job_id: str, worker_id: str, *, lease_seconds: int = 60,
+                  now: str | None = None) -> bool:
+        if lease_seconds < 1:
+            raise ValueError("lease_seconds must be positive")
+        current = now or utc_now()
+        expiry = (datetime.fromisoformat(current) + timedelta(seconds=lease_seconds)).isoformat()
+        with sqlite3.connect(self.database, timeout=10) as db:
+            result = db.execute("UPDATE worker_leases SET heartbeat_at=?, expires_at=? WHERE job_id=? AND worker_id=? AND expires_at>?",
+                                (current, expiry, job_id, worker_id, current))
+            return result.rowcount == 1
+
+    def finish(self, job_id: str, worker_id: str, *, succeeded: bool,
+               error_code: str | None = None, max_attempts: int = 3,
+               retry_delay_seconds: int = 0, now: str | None = None) -> Job:
+        current = now or utc_now()
+        with sqlite3.connect(self.database, timeout=10) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("BEGIN IMMEDIATE")
+            lease = db.execute("SELECT * FROM worker_leases WHERE job_id=?", (job_id,)).fetchone()
+            if lease is None or lease["worker_id"] != worker_id or lease["expires_at"] <= current:
+                raise JobConflictError("Worker does not own an active lease for this job")
+            if succeeded:
+                status, error = "succeeded", None
+            elif lease["attempt_count"] >= max_attempts:
+                status, error = "failed", (error_code or "worker_error")[:128]
+            else:
+                status, error = "queued", (error_code or "worker_error")[:128]
+            retry_at = (datetime.fromisoformat(current) + timedelta(seconds=retry_delay_seconds * (2 ** (lease["attempt_count"] - 1)))).isoformat()
+            db.execute("UPDATE jobs SET status=?, updated_at=?, error=?, available_at=? WHERE id=?",
+                       (status, current, error, retry_at if status == "queued" else current, job_id))
+            db.execute("DELETE FROM worker_leases WHERE job_id=?", (job_id,))
+        return self.jobs.get_job(job_id)
