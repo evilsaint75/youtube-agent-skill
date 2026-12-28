@@ -84,6 +84,8 @@ def build_google_authorization_url(
         raise OAuthConfigurationError("OAuth scopes must be a unique non-empty tuple")
     if any(scope not in _ALLOWED_SCOPES for scope in scopes):
         raise OAuthConfigurationError("Requested OAuth scope is not allowed")
+    if not set(OIDC_SCOPES).issubset(scopes) or YOUTUBE_READONLY_SCOPE not in scopes:
+        raise OAuthConfigurationError("Google desktop sign-in requires OIDC and YouTube read-only scopes")
 
     try:
         redirect = urlsplit(redirect_uri)
