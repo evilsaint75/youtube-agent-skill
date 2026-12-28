@@ -1,5 +1,6 @@
 import importlib.util
 import io
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 
@@ -321,3 +322,53 @@ def test_end_to_end_approved_private_upload_pipeline_with_synthetic_google_respo
             made_for_kids=metadata.made_for_kids,
         )
     assert len(requests) == 2
+
+def test_exact_upload_approval_claim_is_atomic_under_concurrent_calls(monkeypatch, tmp_path):
+    server = load_server(monkeypatch, tmp_path)
+    scope = {
+        "channel_id": "UC-concurrent",
+        "job_id": "job-concurrent",
+        "file_sha256": "f" * 64,
+        "file_size": 123,
+        "privacy_status": "private",
+    }
+    request = server.audit_store.request_approval(
+        channel_id=scope["channel_id"],
+        job_id=scope["job_id"],
+        action="upload_private",
+        scope=scope,
+        requested_by="test-operator-unverified",
+    )
+    server.audit_store.decide_approval(
+        request["id"],
+        decision="approved",
+        decided_by="test-operator-unverified",
+    )
+
+    def claim(_index):
+        return server.audit_store.claim_exact_approval(
+            channel_id=scope["channel_id"],
+            job_id=scope["job_id"],
+            action="upload_private",
+            scope=scope,
+            consumed_by="test-operator-unverified",
+        )
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        outcomes = list(executor.map(claim, range(8)))
+    assert sum(outcomes) == 1
+
+    # A newly reviewed approval permits a deliberate new upload attempt.
+    new_request = server.audit_store.request_approval(
+        channel_id=scope["channel_id"],
+        job_id=scope["job_id"],
+        action="upload_private",
+        scope=scope,
+        requested_by="test-operator-unverified",
+    )
+    server.audit_store.decide_approval(
+        new_request["id"],
+        decision="approved",
+        decided_by="test-operator-unverified",
+    )
+    assert claim(99) is True
