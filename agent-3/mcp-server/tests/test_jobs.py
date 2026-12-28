@@ -68,6 +68,7 @@ def test_transition_keeps_store_guardrails(tmp_path):
     job = jobs.create_job(
         channel_id="channel-a", kind="draft", payload={}, idempotency_key="draft-4"
     )
+    jobs.transition(job.id, JobStatus.RUNNING)
     jobs.transition(job.id, JobStatus.SUCCEEDED)
 
     with pytest.raises(JobConflictError):
