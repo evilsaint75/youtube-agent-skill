@@ -396,3 +396,42 @@ def test_disconnect_clears_resumable_sessions_before_refresh_credential(monkeypa
         "upload_sessions_deleted": 2,
     }
     assert [entry[0] for entry in order] == ["sessions", "credential"]
+
+def test_clear_upload_session_requires_explicit_no_remote_video_confirmation(monkeypatch, tmp_path):
+    server = load_server(monkeypatch, tmp_path)
+    monkeypatch.setattr(
+        server, "KeyringCredentialVault",
+        lambda: pytest.fail("vault must not be touched without explicit confirmation"),
+    )
+    with pytest.raises(PermissionError, match="Check YouTube Studio"):
+        server.clear_youtube_upload_session(
+            "subject", "UC123", "job-1", confirmed_no_remote_video=False
+        )
+
+
+def test_clear_upload_session_deletes_only_local_capability_and_audits(monkeypatch, tmp_path):
+    server = load_server(monkeypatch, tmp_path)
+    audit = FakeAuditStore(True)
+    monkeypatch.setattr(server, "audit_store", audit)
+
+    class Vault:
+        pass
+
+    vault = Vault()
+    monkeypatch.setattr(server, "KeyringCredentialVault", lambda: vault)
+    calls = []
+
+    def delete_session(actual_vault, *, account_subject, channel_id, job_id):
+        calls.append((actual_vault, account_subject, channel_id, job_id))
+        return True
+
+    monkeypatch.setattr(server, "delete_resumable_upload_session", delete_session)
+    result = server.clear_youtube_upload_session(
+        "subject", "UC123", "job-1", confirmed_no_remote_video=True
+    )
+    assert calls == [(vault, "subject", "UC123", "job-1")]
+    assert result["session_deleted"] is True
+    assert result["remote_video_affected"] is False
+    assert audit.events[0]["action"] == "youtube.upload.session_cleared"
+    assert audit.events[0]["outcome"] == "operator_confirmed_no_remote_video"
+    assert "session_url" not in audit.events[0]["details"]

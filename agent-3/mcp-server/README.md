@@ -110,6 +110,7 @@ Supply `--made-for-kids` or `--not-made-for-kids` explicitly. The command displa
 - `connect_google_account(include_analytics=True)` — optional separate Analytics permission consent; default is `False`.
 - `connect_google_account(include_upload=True)` — optional separate YouTube upload permission consent; default is `False`. Upload consent alone does not initiate an upload.
 - `upload_youtube_video_private_unlisted` — upload one local video only after exact terminal approval for the channel, job, file hash, metadata and private/unlisted state. It never schedules or publishes publicly.
+- `clear_youtube_upload_session` — explicitly clear one stale local resumable-session capability after checking YouTube Studio and confirming no remote video exists. This does not cancel or delete a remote upload.
 - `get_youtube_channel_analytics` — read-only report for a connected channel with the Analytics scope. Supports bounded date ranges, allowlisted metrics and dimensions, and an optional video filter.
 - `local_ai_status` — inspect Ollama, offline TTS, FFmpeg and FFprobe.
 - `draft_video_script` — draft with local Ollama; accepts operator source notes and flags unsupported factual claims for verification.

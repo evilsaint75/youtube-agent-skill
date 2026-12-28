@@ -890,6 +890,50 @@ def get_youtube_channel_analytics(
 
 
 @mcp.tool()
+def clear_youtube_upload_session(
+    account_subject: str,
+    channel_id: str,
+    job_id: str,
+    confirmed_no_remote_video: bool,
+) -> dict[str, Any]:
+    """Clear one stale local resumable session after the operator checks YouTube Studio.
+
+    This removes only the local OS-vault session capability. It does not cancel
+    or delete a remote YouTube upload. Explicit confirmation is mandatory.
+    """
+    if confirmed_no_remote_video is not True:
+        raise PermissionError(
+            "Check YouTube Studio for this job and explicitly confirm no remote video exists"
+        )
+    if (
+        not isinstance(account_subject, str) or not account_subject.strip()
+        or not isinstance(channel_id, str) or not channel_id.strip()
+        or not isinstance(job_id, str) or not job_id.strip()
+    ):
+        raise ValueError("Account, channel and job identifiers are required")
+    vault = KeyringCredentialVault()
+    deleted = delete_resumable_upload_session(
+        vault, account_subject=account_subject, channel_id=channel_id, job_id=job_id
+    )
+    if deleted:
+        audit_store.append_event(
+            actor="local-operator-unverified",
+            channel_id=channel_id,
+            job_id=job_id,
+            action="youtube.upload.session_cleared",
+            outcome="operator_confirmed_no_remote_video",
+            details={"local_session_deleted": True},
+        )
+    return {
+        "session_deleted": deleted,
+        "channel_id": channel_id,
+        "job_id": job_id,
+        "remote_video_affected": False,
+        "note": "Only the local resumable session was cleared; no remote cancellation or deletion was performed.",
+    }
+
+
+@mcp.tool()
 def upload_youtube_video_private_unlisted(
     account_subject: str,
     channel_id: str,

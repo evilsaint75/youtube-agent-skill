@@ -52,6 +52,7 @@
 - For an interrupted transfer, retain the same approved file, metadata, channel and job ID. A retry should load the session from the OS vault and reconcile Google's accepted byte range before continuing, even if the original approval's time limit has since elapsed.
 - Once the upload has completed and the session is deleted, replaying the same approval must fail. A genuinely new upload requires a new job ID and a fresh interactive approval.
 - If the tool reports an ambiguous result, do not create a new job or approval immediately. Inspect the audit log and test channel first to rule out a completed upload whose response was lost.
+- If a resumable session is demonstrably stale or expired, first inspect YouTube Studio and the audit log for that exact job. Only after confirming no remote video exists, call `clear_youtube_upload_session(account_subject, channel_id, job_id, confirmed_no_remote_video=True)`. This clears only the local OS-vault session URL; it does not cancel or delete anything on YouTube. Then create a new job ID and fresh exact-hash approval for a new attempt.
 
 ## Cleanup
 
