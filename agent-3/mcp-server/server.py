@@ -55,7 +55,7 @@ from youtube_agent.scene_planner import write_scene_plan
 from youtube_agent.scene_review import create_scene_review_sheet
 from youtube_agent.store import JobStore
 from youtube_agent.video_pipeline import load_project, render_project, validate_project
-from youtube_agent.youtube_api import get_channel_details, list_recent_channel_videos
+from youtube_agent.youtube_api import get_channel_details, list_recent_channel_videos, get_video_details
 from youtube_agent.youtube_analytics import get_channel_analytics
 from youtube_agent.analytics_insights import summarize_daily_report
 from youtube_agent.youtube_upload import (
@@ -120,6 +120,7 @@ def agent3_status() -> dict[str, Any]:
             "OS-vault-backed resumable upload session persistence and server-offset reconciliation",
             "read-only YouTube Analytics reports with separate explicit analytics-scope consent",
             "deterministic daily analytics summaries with weighted view duration, half-period comparisons and cautious investigation prompts",
+            "read-only per-video analytics comparisons with title metadata and date-range views/watch-time ranking",
             "unit tests and GitHub Actions CI workflow",
         ],
         "not_implemented": [
@@ -932,6 +933,71 @@ def get_youtube_growth_summary(
     summary["credential_expires_in"] = expires_in
     summary["granted_scopes"] = list(scopes)
     return summary
+
+
+@mcp.tool()
+def get_youtube_video_performance(
+    account_subject: str,
+    channel_id: str,
+    start_date: str,
+    end_date: str,
+    limit: int = 25,
+) -> dict[str, Any]:
+    """Compare videos by owner-visible views and watch time for a date range."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
+        raise ValueError("Video comparison limit must be between 1 and 50")
+    access_token, expires_in, scopes = _refresh_channel_access_token(account_subject, channel_id)
+    if YOUTUBE_ANALYTICS_READONLY_SCOPE not in scopes:
+        raise PermissionError(
+            "YouTube Analytics permission is not connected; reconnect with "
+            "connect_google_account(include_analytics=True)"
+        )
+    report = get_channel_analytics(
+        access_token,
+        start_date=start_date,
+        end_date=end_date,
+        metrics=("views", "estimatedMinutesWatched", "averageViewDuration"),
+        dimension="video",
+    )
+    names = [item["name"] for item in report["column_headers"]]
+    if not all(name in names for name in ("video", "views", "estimatedMinutesWatched")):
+        raise ValueError("YouTube Analytics video report is missing required columns")
+    indexes = {name: names.index(name) for name in names}
+    parsed = []
+    for row in report["rows"]:
+        video_id = row[indexes["video"]]
+        if not isinstance(video_id, str) or len(video_id) != 11:
+            continue
+        parsed.append({
+            "video_id": video_id,
+            "views": row[indexes["views"]],
+            "estimated_minutes_watched": row[indexes["estimatedMinutesWatched"]],
+            "average_view_duration_seconds": (
+                row[indexes["averageViewDuration"]]
+                if "averageViewDuration" in indexes else None
+            ),
+        })
+    parsed.sort(key=lambda item: item["views"], reverse=True)
+    selected = parsed[:limit]
+    metadata = get_video_details(tuple(item["video_id"] for item in selected), access_token) if selected else []
+    metadata_by_id = {item["video_id"]: item for item in metadata}
+    for item in selected:
+        details = metadata_by_id.get(item["video_id"], {})
+        item["title"] = details.get("title")
+        item["published_at"] = details.get("published_at")
+        item["public_view_count"] = details.get("view_count")
+        item["like_count"] = details.get("like_count")
+        item["comment_count"] = details.get("comment_count")
+    return {
+        "start_date": start_date,
+        "end_date": end_date,
+        "videos": selected,
+        "video_count": len(selected),
+        "truncated": report["truncated"] or len(parsed) > limit,
+        "method_note": "Analytics metrics cover the selected date range; public metadata counts may be cumulative and are shown separately.",
+        "credential_expires_in": expires_in,
+        "granted_scopes": list(scopes),
+    }
 
 
 @mcp.tool()

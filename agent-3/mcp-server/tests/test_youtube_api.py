@@ -105,3 +105,34 @@ def test_read_rejects_oversized_response_and_redirect_or_http_failure():
 
     with pytest.raises(YouTubeReadError, match="invalid or too large"):
         get_channel_details("UC123", "token", opener=lambda *a, **k: FailedResponse(b"{}"))
+
+def test_get_video_details_is_bounded_and_projects_statistics():
+    opener, calls = opener_for({
+        "items": [{
+            "id": "abcdefghijk",
+            "snippet": {"title": "Example video", "publishedAt": "2026-12-01T00:00:00Z"},
+            "statistics": {"viewCount": "123", "likeCount": "8", "commentCount": "2", "secret": "discard"},
+        }]
+    })
+    from youtube_agent.youtube_api import get_video_details
+    result = get_video_details(("abcdefghijk",), "token", opener=opener)
+    assert result == [{
+        "video_id": "abcdefghijk",
+        "title": "Example video",
+        "published_at": "2026-12-01T00:00:00Z",
+        "view_count": "123",
+        "like_count": "8",
+        "comment_count": "2",
+    }]
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(calls[0][0].full_url).query)
+    assert calls[0][0].full_url.startswith("https://www.googleapis.com/youtube/v3/videos?")
+    assert query["id"] == ["abcdefghijk"]
+
+
+def test_get_video_details_rejects_invalid_ids_and_cross_id_response():
+    from youtube_agent.youtube_api import get_video_details
+    with pytest.raises(YouTubeReadError, match="valid IDs"):
+        get_video_details(("bad/id",), "token", opener=lambda *a, **k: None)
+    opener, _ = opener_for({"items": [{"id": "lmnopqrstuv", "snippet": {}}]})
+    with pytest.raises(YouTubeReadError, match="identity"):
+        get_video_details(("abcdefghijk",), "token", opener=opener)

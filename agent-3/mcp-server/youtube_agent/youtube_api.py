@@ -32,7 +32,7 @@ def _get_json(
     *,
     opener: Callable[..., Any] | None = None,
 ) -> dict[str, Any]:
-    if resource not in {"channels", "search"}:
+    if resource not in {"channels", "search", "videos"}:
         raise YouTubeReadError("YouTube API resource is not allowed")
     if not isinstance(access_token, str) or not access_token or len(access_token) > 16384:
         raise YouTubeReadError("Google access token is invalid")
@@ -153,5 +153,46 @@ def list_recent_channel_videos(
                 snippet.get("thumbnails", {}).get("medium", {}).get("url")
                 if isinstance(snippet.get("thumbnails"), dict) else None
             ),
+        })
+    return results
+
+def get_video_details(
+    video_ids: tuple[str, ...],
+    access_token: str,
+    *,
+    opener: Callable[..., Any] | None = None,
+) -> list[dict[str, Any]]:
+    """Read basic metadata for up to 50 exact video IDs; never returns private tokens."""
+    import re
+
+    if (
+        not isinstance(video_ids, tuple) or not 1 <= len(video_ids) <= 50
+        or len(set(video_ids)) != len(video_ids)
+        or any(not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{11}", value)
+               for value in video_ids)
+    ):
+        raise YouTubeReadError("Video IDs must contain 1 to 50 unique valid IDs")
+    payload = _get_json(
+        "videos",
+        {"part": "snippet,statistics", "id": ",".join(video_ids), "maxResults": str(len(video_ids))},
+        access_token,
+        opener=opener,
+    )
+    items = payload.get("items")
+    if not isinstance(items, list) or len(items) > len(video_ids):
+        raise YouTubeReadError("YouTube video details response is invalid")
+    results = []
+    for item in items:
+        if not isinstance(item, dict) or item.get("id") not in video_ids:
+            raise YouTubeReadError("YouTube video details identity is invalid")
+        snippet = item.get("snippet") if isinstance(item.get("snippet"), dict) else {}
+        stats = item.get("statistics") if isinstance(item.get("statistics"), dict) else {}
+        results.append({
+            "video_id": item["id"],
+            "title": snippet.get("title"),
+            "published_at": snippet.get("publishedAt"),
+            "view_count": stats.get("viewCount"),
+            "like_count": stats.get("likeCount"),
+            "comment_count": stats.get("commentCount"),
         })
     return results

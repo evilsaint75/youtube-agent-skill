@@ -87,7 +87,7 @@ def get_channel_analytics(
             "endDate": end_date,
             "metrics": ",".join(metrics),
             "dimensions": dimension,
-            "sort": dimension,
+            "sort": "-views" if dimension == "video" else dimension,
             "maxResults": "200",
             "startIndex": str(page * 200 + 1),
         }

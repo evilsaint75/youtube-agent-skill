@@ -138,3 +138,23 @@ def test_analytics_paginates_within_bounded_page_and_row_limits():
     assert calls == [1, 201]
     assert result["row_count"] == 203
     assert result["truncated"] is False
+
+def test_video_dimension_sorts_by_views_descending():
+    opener, calls = make_opener({
+        "columnHeaders": [
+            {"name": "video", "dataType": "STRING"},
+            {"name": "views", "dataType": "INTEGER"},
+        ],
+        "rows": [["abcdefghijk", 12]],
+    })
+    result = get_channel_analytics(
+        "token",
+        start_date="2026-12-01",
+        end_date="2026-12-02",
+        metrics=("views",),
+        dimension="video",
+        opener=opener,
+    )
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(calls[0][0].full_url).query)
+    assert query["sort"] == ["-views"]
+    assert result["rows"] == [["abcdefghijk", 12]]
