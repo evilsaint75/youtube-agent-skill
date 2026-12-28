@@ -367,6 +367,7 @@ def transfer_resumable_upload(
                 if next_offset <= offset or next_offset > end + 1:
                     raise YouTubeUploadError("Google did not acknowledge the uploaded chunk range")
                 offset = next_offset
+                stream.seek(offset)
     except YouTubeUploadError:
         raise
     except OSError:
