@@ -1,8 +1,8 @@
-"""Small, dependency-free security primitives for the desktop OAuth callback.
+"""Small, dependency-free primitives for Google's desktop OAuth boundary.
 
-These helpers do not perform OAuth, open a browser, exchange tokens, or verify
-Google identities. They are deliberately isolated so the callback boundary can
-be tested without live credentials or network access.
+The authorization URL builder never embeds a client secret. The callback
+validator returns an authorization code but does not exchange it or trust an
+identity. Token exchange and ID-token verification remain separate operations.
 """
 from __future__ import annotations
 
@@ -11,11 +11,27 @@ import hashlib
 import hmac
 import secrets
 from dataclasses import dataclass
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
+
+
+GOOGLE_AUTHORIZATION_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
+YOUTUBE_READONLY_SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
+YOUTUBE_ANALYTICS_READONLY_SCOPE = "https://www.googleapis.com/auth/yt-analytics.readonly"
+OIDC_SCOPES = ("openid", "email")
+DEFAULT_READ_SCOPES = (*OIDC_SCOPES, YOUTUBE_READONLY_SCOPE)
+_ALLOWED_SCOPES = frozenset((
+    *OIDC_SCOPES,
+    YOUTUBE_READONLY_SCOPE,
+    YOUTUBE_ANALYTICS_READONLY_SCOPE,
+))
 
 
 class OAuthCallbackError(ValueError):
     """Raised when a loopback OAuth callback is invalid or unsafe."""
+
+
+class OAuthConfigurationError(ValueError):
+    """Raised when a desktop OAuth authorization request is misconfigured."""
 
 
 @dataclass(frozen=True)
@@ -38,6 +54,63 @@ def create_pkce_pair() -> PKCEPair:
 def create_oauth_state() -> str:
     """Create an unpredictable, single-use OAuth state value."""
     return secrets.token_urlsafe(32)
+
+
+def build_google_authorization_url(
+    client_id: str,
+    redirect_uri: str,
+    state: str,
+    pkce: PKCEPair,
+    scopes: tuple[str, ...] = DEFAULT_READ_SCOPES,
+) -> str:
+    """Build a least-privilege Google authorization URL for a desktop client.
+
+    Only the read-only YouTube scopes and OIDC identity scopes are accepted.
+    The caller must bind a loopback listener before building this URL, retain
+    the verifier/state only in process memory, and open the URL in the system
+    browser. No client secret is accepted or serialized.
+    """
+    if not isinstance(client_id, str) or not client_id.strip() or client_id != client_id.strip():
+        raise OAuthConfigurationError("Google desktop client ID is required")
+    if not isinstance(state, str) or len(state) < 32:
+        raise OAuthConfigurationError("OAuth state is invalid")
+    if not isinstance(pkce, PKCEPair) or pkce.method != "S256":
+        raise OAuthConfigurationError("S256 PKCE is required")
+    if not isinstance(scopes, tuple) or not scopes or len(set(scopes)) != len(scopes):
+        raise OAuthConfigurationError("OAuth scopes must be a unique non-empty tuple")
+    if any(scope not in _ALLOWED_SCOPES for scope in scopes):
+        raise OAuthConfigurationError("Requested OAuth scope is not allowed")
+
+    try:
+        redirect = urlsplit(redirect_uri)
+        port = redirect.port
+    except (TypeError, ValueError):
+        raise OAuthConfigurationError("OAuth redirect URI is invalid") from None
+    if (
+        redirect.scheme != "http"
+        or redirect.hostname != "127.0.0.1"
+        or port is None
+        or port == 0
+        or redirect.username is not None
+        or redirect.password is not None
+        or redirect.query
+        or redirect.fragment
+        or not redirect.path.startswith("/")
+    ):
+        raise OAuthConfigurationError("OAuth redirect must use an explicit 127.0.0.1 loopback port")
+
+    parameters = {
+        "client_id": client_id,
+        "redirect_uri": redirect_uri,
+        "response_type": "code",
+        "scope": " ".join(scopes),
+        "state": state,
+        "code_challenge": pkce.challenge,
+        "code_challenge_method": "S256",
+        "access_type": "offline",
+        "include_granted_scopes": "true",
+    }
+    return f"{GOOGLE_AUTHORIZATION_ENDPOINT}?{urlencode(parameters)}"
 
 
 def validate_loopback_callback(
