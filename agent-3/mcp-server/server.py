@@ -696,6 +696,8 @@ def connect_google_account(include_analytics: bool = False, include_upload: bool
     Access tokens remain in memory; no refresh token is stored until a channel
     returned by Google's authenticated mine=true query is explicitly selected.
     """
+    if not isinstance(include_analytics, bool) or not isinstance(include_upload, bool):
+        raise ValueError("Optional Google permissions must be explicit boolean choices")
     client_id = os.environ.get("YOUTUBE_AGENT_GOOGLE_CLIENT_ID", "")
     requested_scopes = tuple(DEFAULT_READ_SCOPES) + ((YOUTUBE_ANALYTICS_READONLY_SCOPE,) if include_analytics else ()) + ((YOUTUBE_UPLOAD_SCOPE,) if include_upload else ())
     tokens = authorize_google_desktop(client_id, requested_scopes=requested_scopes)
