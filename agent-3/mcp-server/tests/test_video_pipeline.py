@@ -176,3 +176,63 @@ def test_crossfade_duration_requires_two_scenes(tmp_path, monkeypatch):
         "scenes": [{"image": "one.jpg", "duration_seconds": 5}],
     })
     assert any("requires at least two scenes" in error for error in report.errors)
+
+
+
+def test_render_failure_reports_ffmpeg_error_and_removes_temporary_clips(tmp_path, monkeypatch):
+    import pytest
+    from types import SimpleNamespace
+    from youtube_agent import video_pipeline
+
+    monkeypatch.setattr(
+        video_pipeline, "inspect_scene_assets",
+        lambda project: {"errors": [], "warnings": []},
+    )
+    monkeypatch.setattr(video_pipeline, "find_media_binary", lambda name: "/usr/bin/ffmpeg")
+    image = tmp_path / "scene.jpg"
+    image.write_bytes(b"fixture")
+    manifest = tmp_path / "project.json"
+    manifest.write_text(json.dumps({
+        "title": "Render failure",
+        "scenes": [{"image": "scene.jpg", "duration_seconds": 4}],
+    }))
+
+    calls = []
+
+    def failed_ffmpeg(args, **kwargs):
+        calls.append(args)
+        return SimpleNamespace(returncode=1, stderr="synthetic encoder failure")
+
+    monkeypatch.setattr(video_pipeline.subprocess, "run", failed_ffmpeg)
+    output = tmp_path / "out" / "video.mp4"
+
+    with pytest.raises(video_pipeline.VideoProjectError, match="synthetic encoder failure"):
+        video_pipeline.render_project(manifest, output)
+
+    assert len(calls) == 1
+    assert calls[0][0] == "/usr/bin/ffmpeg"
+    assert not (output.parent / ".video_render").exists()
+    assert not output.exists()
+
+
+def test_render_fails_before_creating_work_directory_when_ffmpeg_is_missing(tmp_path, monkeypatch):
+    import pytest
+    from youtube_agent import video_pipeline
+
+    monkeypatch.setattr(
+        video_pipeline, "inspect_scene_assets",
+        lambda project: {"errors": [], "warnings": []},
+    )
+    monkeypatch.setattr(video_pipeline, "find_media_binary", lambda name: None)
+    (tmp_path / "scene.jpg").write_bytes(b"fixture")
+    manifest = tmp_path / "project.json"
+    manifest.write_text(json.dumps({
+        "title": "Missing FFmpeg",
+        "scenes": [{"image": "scene.jpg", "duration_seconds": 4}],
+    }))
+    output = tmp_path / "out" / "video.mp4"
+
+    with pytest.raises(video_pipeline.VideoProjectError, match="FFmpeg was not found"):
+        video_pipeline.render_project(manifest, output)
+
+    assert not output.parent.exists()
