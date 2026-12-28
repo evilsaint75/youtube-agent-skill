@@ -10,6 +10,7 @@ from youtube_agent.oauth import (
     PKCEPair,
     YOUTUBE_ANALYTICS_READONLY_SCOPE,
     YOUTUBE_READONLY_SCOPE,
+    YOUTUBE_UPLOAD_SCOPE,
     build_google_authorization_url,
     create_oauth_state,
     create_pkce_pair,
@@ -62,6 +63,20 @@ def test_authorization_url_uses_google_endpoint_pkce_and_read_only_scopes():
     assert YOUTUBE_READONLY_SCOPE in params["scope"][0]
     assert "youtube.upload" not in params["scope"][0]
     assert "client_secret" not in params
+
+
+def test_authorization_url_can_request_upload_scope_only_when_explicitly_selected():
+    default_url = build_google_authorization_url(
+        "client-id", "http://127.0.0.1:49152/cb", create_oauth_state(),
+        create_pkce_pair(),
+    )
+    assert YOUTUBE_UPLOAD_SCOPE not in parse_qs(urlsplit(default_url).query)["scope"][0]
+    upload_url = build_google_authorization_url(
+        "client-id", "http://127.0.0.1:49152/cb", create_oauth_state(),
+        create_pkce_pair(), (*DEFAULT_READ_SCOPES, YOUTUBE_UPLOAD_SCOPE),
+    )
+    scopes = parse_qs(urlsplit(upload_url).query)["scope"][0]
+    assert YOUTUBE_UPLOAD_SCOPE in scopes
 
 
 def test_authorization_url_can_request_analytics_read_scope_incrementally():
