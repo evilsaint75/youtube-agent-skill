@@ -41,7 +41,8 @@ See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) for the binding project rules, [S
 | Local captions, approximate scene alignment and basic audiovisual QA | Implemented; human-led subjective visual review is recorded per asset; comprehensive audio QA and forced alignment remain future work |
 | Google desktop OAuth, verified channel connection and OS-vault credentials | Implemented; PKCE, state-validated loopback callback, verified Google identity and explicit channel selection |
 | YouTube channel/video reads and Analytics | Implemented; read-only Data API plus opt-in Analytics scope and bounded reports |
-| Upload, scheduling, reconciliation and public publishing | Not implemented; future work requires separate upload scope and exact approval gates |
+| Upload permission and private/unlisted resumable library foundation | Implemented; upload scope is opt-in, transfer requires exact approval bound to file hash and metadata, and resume offset reconciliation is covered by tests |
+| MCP upload execution, durable session recovery, scheduling and public publishing | Not implemented; operator identity authentication and non-production end-to-end validation remain required before execution is exposed |
 | Durable production workers and approval UI | Not implemented |
 | Production PostgreSQL and multi-tenant security | Not implemented |
 
