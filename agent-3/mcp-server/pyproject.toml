@@ -8,7 +8,7 @@ version = "1.0.0"
 description = "Zero-cost local AI YouTube Agent 3.0 with script, narration and video assembly"
 readme = "README.md"
 requires-python = ">=3.11"
-license = "MIT"
+license = { text = "MIT" }
 dependencies = [
   "mcp>=1.0.0,<2.0.0",
   "keyring>=25.0.0,<27.0.0",
