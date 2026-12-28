@@ -342,8 +342,8 @@ def test_authenticated_channel_list_rejects_invalid_or_duplicate_channels():
     ):
         with pytest.raises(GoogleTokenExchangeError):
             list_authenticated_youtube_channels(
-                "token", opener=lambda *_args, **_kwargs: FakeResponse(
-                    json.dumps({"items": items}).encode()
+                "token", opener=lambda *_args, _items=items, **_kwargs: FakeResponse(
+                    json.dumps({"items": _items}).encode()
                 )
             )
 

@@ -23,8 +23,7 @@ def test_audit_events_are_channel_scoped_and_append_only(tmp_path):
     assert store.list_events(channel_id="channel-a", job_id="job-1")[0]["id"] == event["id"]
     assert store.list_events(channel_id="channel-b") == []
 
-    with sqlite3.connect(path) as db:
-        with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+    with sqlite3.connect(path) as db, pytest.raises(sqlite3.IntegrityError, match="append-only"):
             db.execute("DELETE FROM audit_events WHERE id = ?", (event["id"],))
 
 

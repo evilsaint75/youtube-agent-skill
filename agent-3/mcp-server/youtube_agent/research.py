@@ -63,7 +63,7 @@ def _validate_source(source: ResearchSource) -> ResearchSource:
     if parsed.username is not None or parsed.password is not None:
         raise ResearchSourceError("source URL must not contain embedded credentials")
     try:
-        parsed.port
+        _ = parsed.port  # Force urllib to validate the explicit port.
     except ValueError as exc:
         raise ResearchSourceError("source URL contains an invalid port") from exc
     for field_name, value in (("published_at", source.published_at), ("accessed_at", source.accessed_at)):

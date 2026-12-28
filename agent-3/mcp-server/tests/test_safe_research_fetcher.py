@@ -13,8 +13,7 @@ from youtube_agent.research import ResearchSourceError, SafeHttpSourceFetcher, _
 ])
 def test_dns_resolution_rejects_non_public_addresses(address):
     record = (2, 1, 6, "", (address, 80))
-    with patch.object(research.socket, "getaddrinfo", return_value=[record]):
-        with pytest.raises(ResearchSourceError, match="non-public"):
+    with patch.object(research.socket, "getaddrinfo", return_value=[record]), pytest.raises(ResearchSourceError, match="non-public"):
             _public_addresses("example.org", 80)
 
 
@@ -23,8 +22,7 @@ def test_dns_resolution_rejects_mixed_public_and_private_answers():
         (2, 1, 6, "", ("93.184.216.34", 80)),
         (2, 1, 6, "", ("127.0.0.1", 80)),
     ]
-    with patch.object(research.socket, "getaddrinfo", return_value=records):
-        with pytest.raises(ResearchSourceError, match="non-public"):
+    with patch.object(research.socket, "getaddrinfo", return_value=records), pytest.raises(ResearchSourceError, match="non-public"):
             _public_addresses("example.org", 80)
 
 

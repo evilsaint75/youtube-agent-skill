@@ -22,7 +22,7 @@ def test_expired_lease_is_reclaimed_and_old_worker_rejected(tmp_path):
     db = tmp_path / "jobs.sqlite3"
     JobStore(db).create_job(channel_id="c1", kind="draft", payload={}, idempotency_key="a")
     workers = WorkerLeaseStore(db)
-    created = JobStore(db).get_job(next_id := __import__("sqlite3").connect(db).execute("SELECT id FROM jobs").fetchone()[0])
+    created = JobStore(db).get_job(__import__("sqlite3").connect(db).execute("SELECT id FROM jobs").fetchone()[0])
     start = created.created_at
     job = workers.claim_next("worker-a", lease_seconds=5, now=start)
     after = (datetime.fromisoformat(start) + timedelta(seconds=6)).isoformat()
