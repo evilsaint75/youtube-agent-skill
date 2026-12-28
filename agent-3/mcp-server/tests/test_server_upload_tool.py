@@ -60,6 +60,9 @@ def test_upload_mcp_tool_requires_upload_scope_and_returns_private_result(monkey
     audit = FakeAuditStore(True)
     monkeypatch.setattr(server, "audit_store", audit)
     monkeypatch.setattr(server, "KeyringCredentialVault", lambda: object())
+    monkeypatch.setattr(server, "load_resumable_upload_session", lambda *args, **kwargs: None)
+    monkeypatch.setattr(server, "store_resumable_upload_session", lambda *args, **kwargs: None)
+    monkeypatch.setattr(server, "delete_resumable_upload_session", lambda *args, **kwargs: True)
     monkeypatch.setattr(
         server, "load_channel_refresh_token",
         lambda *_args: {"scopes": [YOUTUBE_UPLOAD_SCOPE]},
@@ -121,3 +124,41 @@ def test_upload_mcp_tool_refuses_if_stored_channel_lacks_upload_scope(monkeypatc
             video_path="/tmp/draft.mp4", title="Title", privacy_status="private",
             made_for_kids=False,
         )
+
+def test_upload_mcp_tool_reconciles_persisted_session_without_refresh(monkeypatch, tmp_path):
+    server = load_server(monkeypatch, tmp_path)
+    audit = FakeAuditStore(True)
+    monkeypatch.setattr(server, "audit_store", audit)
+    monkeypatch.setattr(server, "KeyringCredentialVault", lambda: object())
+    monkeypatch.setattr(server, "load_channel_refresh_token", lambda *_args: {"scopes": [YOUTUBE_UPLOAD_SCOPE]})
+    monkeypatch.setattr(
+        server, "inspect_upload_file",
+        lambda _path: {"file_sha256": "e" * 64, "file_size": 123, "mime_type": "video/mp4", "path": "/tmp/draft.mp4"},
+    )
+    saved_session = object()
+    monkeypatch.setattr(server, "load_resumable_upload_session", lambda *args, **kwargs: saved_session)
+    monkeypatch.setattr(server, "query_resumable_upload", lambda session: session)
+    monkeypatch.setattr(
+        server, "_refresh_channel_access_token",
+        lambda *_args: pytest.fail("A stored resumable session must not need token refresh"),
+    )
+    monkeypatch.setattr(
+        server, "transfer_resumable_upload",
+        lambda session, path: UploadResult("abcdefghijk", "private", "e" * 64, 123),
+    )
+    deleted = []
+    monkeypatch.setattr(
+        server, "delete_resumable_upload_session",
+        lambda *args, **kwargs: deleted.append(kwargs) or True,
+    )
+    result = server.upload_youtube_video_private_unlisted(
+        account_subject="subject",
+        channel_id="UC123",
+        job_id="job-resume",
+        video_path="/tmp/draft.mp4",
+        title="Title",
+        privacy_status="private",
+        made_for_kids=False,
+    )
+    assert result["uploaded"] is True
+    assert deleted and deleted[0]["job_id"] == "job-resume"

@@ -229,3 +229,55 @@ def test_transfer_uses_immutable_approved_snapshot_if_source_changes_mid_upload(
     )
     assert result.video_id == "abcdefghijk"
     assert b"".join(sent_chunks) == original
+
+def test_resumable_session_is_stored_and_loaded_only_for_exact_scope():
+    from youtube_agent.youtube_upload import (
+        ResumableUploadSession,
+        store_resumable_upload_session,
+        load_resumable_upload_session,
+        delete_resumable_upload_session,
+    )
+
+    class Vault:
+        def __init__(self):
+            self.data = {}
+
+        def set(self, subject, channel, payload):
+            self.data[(subject, channel)] = payload
+
+        def get(self, subject, channel):
+            return self.data.get((subject, channel))
+
+        def delete(self, subject, channel):
+            return self.data.pop((subject, channel), None) is not None
+
+    vault = Vault()
+    scope = {
+        "channel_id": "UC123",
+        "job_id": "job-1",
+        "file_sha256": "d" * 64,
+        "privacy_status": "private",
+        "metadata": {"title": "approved"},
+    }
+    session = ResumableUploadSession(
+        "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=opaque-session",
+        123, "d" * 64, "video/mp4", "private",
+    )
+    store_resumable_upload_session(
+        vault, account_subject="subject", channel_id="UC123", job_id="job-1",
+        approval_scope=scope, session=session,
+    )
+    loaded = load_resumable_upload_session(
+        vault, account_subject="subject", channel_id="UC123", job_id="job-1",
+        approval_scope=scope,
+    )
+    assert loaded == session
+    changed_scope = {**scope, "privacy_status": "unlisted"}
+    with pytest.raises(YouTubeUploadError, match="does not match"):
+        load_resumable_upload_session(
+            vault, account_subject="subject", channel_id="UC123", job_id="job-1",
+            approval_scope=changed_scope,
+        )
+    assert delete_resumable_upload_session(
+        vault, account_subject="subject", channel_id="UC123", job_id="job-1"
+    )
