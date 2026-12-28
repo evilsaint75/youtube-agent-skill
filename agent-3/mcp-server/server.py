@@ -57,7 +57,7 @@ from youtube_agent.store import JobStore
 from youtube_agent.video_pipeline import load_project, render_project, validate_project
 from youtube_agent.youtube_api import get_channel_details, list_recent_channel_videos
 from youtube_agent.youtube_analytics import get_channel_analytics
-from youtube_agent.oauth import DEFAULT_READ_SCOPES, YOUTUBE_ANALYTICS_READONLY_SCOPE
+from youtube_agent.oauth import DEFAULT_READ_SCOPES, YOUTUBE_ANALYTICS_READONLY_SCOPE, YOUTUBE_UPLOAD_SCOPE
 from youtube_agent.google_oauth import load_channel_refresh_token, refresh_google_access_token
 from youtube_agent.credentials import KeyringCredentialVault
 
@@ -689,7 +689,7 @@ _google_refresh_lock = threading.RLock()
 
 
 @mcp.tool()
-def connect_google_account(include_analytics: bool = False) -> dict[str, Any]:
+def connect_google_account(include_analytics: bool = False, include_upload: bool = False) -> dict[str, Any]:
     """Start Google desktop OAuth and list channels for explicit operator selection.
 
     Requires YOUTUBE_AGENT_GOOGLE_CLIENT_ID and a supported OS credential vault.
@@ -697,7 +697,7 @@ def connect_google_account(include_analytics: bool = False) -> dict[str, Any]:
     returned by Google's authenticated mine=true query is explicitly selected.
     """
     client_id = os.environ.get("YOUTUBE_AGENT_GOOGLE_CLIENT_ID", "")
-    requested_scopes = tuple(DEFAULT_READ_SCOPES) + ((YOUTUBE_ANALYTICS_READONLY_SCOPE,) if include_analytics else ())
+    requested_scopes = tuple(DEFAULT_READ_SCOPES) + ((YOUTUBE_ANALYTICS_READONLY_SCOPE,) if include_analytics else ()) + ((YOUTUBE_UPLOAD_SCOPE,) if include_upload else ())
     tokens = authorize_google_desktop(client_id, requested_scopes=requested_scopes)
     channels = list_authenticated_youtube_channels(tokens.access_token)
     _pending_google_accounts[tokens.subject] = (tokens, channels)
@@ -713,6 +713,7 @@ def connect_google_account(include_analytics: bool = False) -> dict[str, Any]:
         ],
         "selection_required": True,
         "analytics_access_requested": include_analytics,
+        "upload_access_requested": include_upload,
         "refresh_token_persisted": False,
         "note": "Select one listed channel with select_google_channel before credentials are stored.",
     }
