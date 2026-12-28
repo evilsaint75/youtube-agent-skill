@@ -260,7 +260,11 @@ def test_end_to_end_approved_private_upload_pipeline_with_synthetic_google_respo
         )
 
     import youtube_agent.youtube_upload as upload_module
-    monkeypatch.setattr(upload_module, "_open", synthetic_google)
+
+    def synthetic_open(request, *, opener=None, timeout=15):
+        return synthetic_google(request, timeout)
+
+    monkeypatch.setattr(upload_module, "_open", synthetic_open)
 
     result = server.upload_youtube_video_private_unlisted(
         account_subject="synthetic-google-subject",
