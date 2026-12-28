@@ -1,4 +1,5 @@
 import ast
+import importlib.util
 from pathlib import Path
 
 
@@ -25,3 +26,23 @@ def test_public_server_functions_are_registered_as_mcp_tools():
             and decorator.func.attr == "tool"
             for decorator in decorators
         ), f"{name} is not registered with @mcp.tool()"
+
+
+def test_expected_tools_are_exposed_by_fastmcp(monkeypatch, tmp_path):
+    # Load the standalone server.py by path with an isolated database. The
+    # project installs youtube_agent as a package, but server.py is not one.
+    monkeypatch.setenv("YOUTUBE_AGENT_DB", str(tmp_path / "mcp-test.sqlite3"))
+    server_path = Path(__file__).parents[1] / "server.py"
+    spec = importlib.util.spec_from_file_location("agent3_test_server", server_path)
+    assert spec is not None and spec.loader is not None
+    server = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(server)
+
+    registered = {tool.name for tool in server.mcp._tool_manager.list_tools()}
+    expected = {
+        "agent3_status",
+        "search_operator_sources_local",
+        "export_evidence_linked_scene_plan_local",
+        "save_channel_style_profile_local",
+    }
+    assert expected <= registered
