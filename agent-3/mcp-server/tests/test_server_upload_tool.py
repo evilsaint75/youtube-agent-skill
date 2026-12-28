@@ -1,11 +1,17 @@
 import importlib.util
+import io
 import json
 from pathlib import Path
 
 import pytest
 
 from youtube_agent.oauth import YOUTUBE_UPLOAD_SCOPE
-from youtube_agent.youtube_upload import UploadResult
+from youtube_agent.youtube_upload import (
+    UploadMetadata,
+    UploadResult,
+    build_upload_approval_scope,
+    inspect_upload_file,
+)
 
 
 def load_server(monkeypatch, tmp_path):
@@ -162,3 +168,125 @@ def test_upload_mcp_tool_reconciles_persisted_session_without_refresh(monkeypatc
     )
     assert result["uploaded"] is True
     assert deleted and deleted[0]["job_id"] == "job-resume"
+
+def test_end_to_end_approved_private_upload_pipeline_with_synthetic_google_responses(
+    monkeypatch, tmp_path
+):
+    """Exercise approval -> OAuth scope -> session vault -> transfer -> audit."""
+    server = load_server(monkeypatch, tmp_path)
+    video = tmp_path / "final-draft.mp4"
+    video.write_bytes(b"synthetic video payload for integration test")
+
+    metadata = UploadMetadata(
+        title="Approved integration test",
+        description="Synthetic CI upload only",
+        tags=("agent3-test",),
+        privacy_status="private",
+        made_for_kids=False,
+    )
+    file_info = inspect_upload_file(video)
+    scope = build_upload_approval_scope(
+        channel_id="UCsynthetic123",
+        job_id="job-e2e-upload",
+        file_info=file_info,
+        metadata=metadata,
+    )
+    request = server.audit_store.request_approval(
+        channel_id="UCsynthetic123",
+        job_id="job-e2e-upload",
+        action="upload_private",
+        scope=scope,
+        requested_by="test-operator-unverified",
+    )
+    server.audit_store.decide_approval(
+        request["id"],
+        decision="approved",
+        decided_by="test-operator-unverified",
+        note="Synthetic end-to-end CI approval",
+    )
+
+    class FakeVault:
+        def __init__(self):
+            self.entries = {}
+
+        def set(self, subject, key, value):
+            self.entries[(subject, key)] = value
+
+        def get(self, subject, key):
+            return self.entries.get((subject, key))
+
+        def delete(self, subject, key):
+            return self.entries.pop((subject, key), None) is not None
+
+    vault = FakeVault()
+    monkeypatch.setattr(server, "KeyringCredentialVault", lambda: vault)
+    monkeypatch.setattr(
+        server,
+        "load_channel_refresh_token",
+        lambda *_args: {"scopes": [YOUTUBE_UPLOAD_SCOPE]},
+    )
+    monkeypatch.setattr(
+        server,
+        "_refresh_channel_access_token",
+        lambda *_args: ("synthetic-access-token", 3600, (YOUTUBE_UPLOAD_SCOPE,)),
+    )
+
+    class Response(io.BytesIO):
+        def __init__(self, body=b"", status=200, headers=None):
+            super().__init__(body)
+            self.status = status
+            self.headers = headers or {}
+
+    requests = []
+
+    def synthetic_google(request, timeout):
+        requests.append(request)
+        if request.get_method() == "POST":
+            return Response(
+                status=200,
+                headers={
+                    "Location": (
+                        "https://www.googleapis.com/upload/youtube/v3/videos"
+                        "?uploadType=resumable&upload_id=synthetic-session"
+                    )
+                },
+            )
+        assert request.get_method() == "PUT"
+        assert request.get_header("Content-range").startswith("bytes 0-")
+        assert request.data == video.read_bytes()
+        return Response(
+            json.dumps({"id": "abcdefghijk"}).encode("utf-8"),
+            status=201,
+        )
+
+    import youtube_agent.youtube_upload as upload_module
+    monkeypatch.setattr(upload_module, "_open", synthetic_google)
+
+    result = server.upload_youtube_video_private_unlisted(
+        account_subject="synthetic-google-subject",
+        channel_id="UCsynthetic123",
+        job_id="job-e2e-upload",
+        video_path=str(video),
+        title=metadata.title,
+        description=metadata.description,
+        tags_json=json.dumps(list(metadata.tags)),
+        privacy_status=metadata.privacy_status,
+        made_for_kids=metadata.made_for_kids,
+    )
+
+    assert result["uploaded"] is True
+    assert result["video_id"] == "abcdefghijk"
+    assert result["privacy_status"] == "private"
+    assert result["scheduled"] is False
+    assert result["publicly_published"] is False
+    assert result["audit_recorded"] is True
+    assert len(requests) == 2
+    assert requests[0].get_method() == "POST"
+    assert requests[1].get_method() == "PUT"
+    assert not vault.entries  # session capability deleted after completion
+    events = server.audit_store.list_events(channel_id="UCsynthetic123")
+    assert any(
+        event["action"] == "youtube.upload.private_unlisted"
+        and event["outcome"] == "uploaded"
+        for event in events
+    )
