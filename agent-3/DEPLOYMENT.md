@@ -1,0 +1,111 @@
+# Local Deployment and Operations Guide
+
+**Status:** single-operator local prototype guidance. This is not a production or multi-user deployment recipe.
+
+## 1. Scope and prerequisites
+
+Agent 3.0 currently runs as a local MCP server with SQLite state. It does not implement YouTube OAuth, upload, scheduling, public publishing, production authentication, PostgreSQL tenancy or distributed workers.
+
+Required:
+- Python 3.11 or newer.
+- A supported MCP client.
+- Local FFmpeg and FFprobe for media rendering and QA.
+
+Optional local tools:
+- Ollama with a model already installed for script drafting.
+- ComfyUI Desktop on loopback for local still-image generation.
+- The operating system's offline speech engine or eSpeak NG.
+- whisper.cpp and an already-installed local Whisper model for transcription.
+
+Install only the providers needed for the steps you intend to run. Review each model and tool's licence independently.
+
+## 2. Install
+
+From a clean checkout:
+
+```bash
+cd agent-3/mcp-server
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
+python -m compileall -q youtube_agent server.py
+pytest -q
+```
+
+On Windows PowerShell, create the environment with `py -3.11 -m venv .venv` and activate it with `.\.venv\Scripts\Activate.ps1`.
+
+## 3. Database configuration
+
+The server uses `./data/agent3.sqlite3` by default. Override the path with `YOUTUBE_AGENT_DB` before starting the server:
+
+macOS/Linux:
+
+```bash
+export YOUTUBE_AGENT_DB="$HOME/.local/share/youtube-agent-3/agent3.sqlite3"
+python server.py
+```
+
+Windows PowerShell:
+
+```powershell
+$env:YOUTUBE_AGENT_DB = "$env:LOCALAPPDATA\YouTubeAgent3\agent3.sqlite3"
+python server.py
+```
+
+A non-secret example is provided in `.env.example`. The current server does not automatically load dotenv files; copy the setting into your shell or MCP client environment. Ensure the database parent directory exists and is writable by the operator account.
+
+## 4. Local provider boundaries
+
+- Ollama is configured by the adapter for `127.0.0.1:11434`; do not expose it to an untrusted network.
+- ComfyUI is configured for local loopback access; do not bind its API to a public interface.
+- Keep local model downloads and provider setup manual. Agent 3.0 does not download models automatically.
+- Do not enable ComfyUI cloud features, Partner Nodes or any paid provider for this zero-spend workflow.
+- Treat model output and imported media as untrusted. Review scripts, images, subtitles, licences and source evidence.
+
+## 5. Filesystem and host hardening
+
+- Run under a dedicated, non-administrator operating-system account where practical.
+- Keep the repository, project directories and database writable only by the operator.
+- Do not run the MCP server from a directory containing unrelated sensitive files.
+- Keep project media and generated outputs in dedicated project roots; avoid broad shared directories.
+- Use patched Python, FFmpeg, FFprobe, ComfyUI, Ollama and OS packages.
+- Do not expose the MCP server or local provider ports to the public internet.
+- Back up project files and SQLite state only to storage controlled by the operator; protect backups with OS or storage encryption.
+- Keep credentials and private media out of source control, issue reports, logs and demo assets.
+
+## 6. MCP client setup
+
+Configure the MCP client to launch the virtual environment's Python interpreter with `server.py` as the script, using `agent-3/mcp-server` as the working directory. Pass `YOUTUBE_AGENT_DB` through the client's environment configuration if using a non-default path.
+
+The exact configuration format depends on the MCP client. Do not copy a configuration example from another client without checking its current documentation. Start with read-only status and diagnostics tools before invoking any local generation or filesystem-writing tools.
+
+## 7. Operational checks
+
+After installation:
+
+```bash
+youtube-agent3 status
+youtube-agent3 doctor
+pytest -q
+```
+
+The diagnostics command is read-only and does not create, migrate, repair or delete the database. A missing database is reported as a problem rather than silently created by diagnostics. The server itself initialises its local stores when started.
+
+Before a production render, inspect the project manifest and asset paths, run technical asset/video QA, review captions and factual claims, record human visual and rights decisions, and check the approval-readiness report. Technical checks do not establish factual accuracy, creative quality or legal rights.
+
+## 8. Updates and rollback
+
+1. Stop the MCP server and any local worker process.
+2. Back up the database and project directories if required.
+3. Update the source checkout to a reviewed commit or release.
+4. Recreate or update the virtual environment and install dependencies.
+5. Run compile and test commands before restarting.
+6. Run read-only diagnostics against the intended database.
+7. If a migration or schema change is ever introduced, follow its specific migration and rollback instructions; do not assume that restoring only the Python code is sufficient.
+
+Avoid running unreviewed code against valuable project data. Keep a known-good source revision and a tested backup.
+
+## 9. Not production deployment
+
+This guide does not supply network ingress, TLS termination, user authentication, tenant isolation, secret management, PostgreSQL, distributed queues, monitoring, high availability or disaster recovery. Do not expose this prototype as a shared hosted service. See the [security threat model](SECURITY_THREAT_MODEL.md), [data retention and deletion policy](DATA_RETENTION_AND_DELETION.md), and [roadmap](ROADMAP.md) for outstanding work.

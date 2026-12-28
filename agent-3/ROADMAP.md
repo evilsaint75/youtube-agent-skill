@@ -53,7 +53,7 @@
 ## Phase 6 — Public release
 - [x] Initial security threat-model baseline documented in [SECURITY_THREAT_MODEL.md](SECURITY_THREAT_MODEL.md); independent security review remains outstanding.
 - [x] Operator-facing retention and deletion baseline documented in [DATA_RETENTION_AND_DELETION.md](DATA_RETENTION_AND_DELETION.md); automated project-scoped erasure and backup lifecycle management remain outstanding.
-- [ ] Documentation, sample config, Docker and deployment guide.
+- [x] Local setup/operations guide and non-secret environment example documented; Docker and production deployment guide remain outstanding.
 - [ ] MCP compatibility and end-to-end tests.
 - [ ] Versioned releases and contribution guide.
 - [ ] Demo workflow using synthetic/sample assets.
