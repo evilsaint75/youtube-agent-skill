@@ -1,6 +1,8 @@
 import hashlib
 import io
 import json
+import urllib.error
+import urllib.request
 import pytest
 
 from youtube_agent.youtube_upload import (
@@ -340,3 +342,65 @@ def test_session_url_is_rolled_back_if_disconnect_index_cannot_be_saved():
             session=session,
         )
     assert not vault.data
+
+
+
+def test_transient_google_server_error_retries_with_bounded_backoff(monkeypatch):
+    from youtube_agent import youtube_upload
+
+    waits = []
+    monkeypatch.setattr(youtube_upload.time, "sleep", waits.append)
+    calls = []
+
+    def opener(request, timeout):
+        calls.append(request)
+        if len(calls) == 1:
+            raise urllib.error.HTTPError(
+                request.full_url, 503, "Unavailable", {"Retry-After": "1"}, io.BytesIO()
+            )
+        return Response(status=200)
+
+    response = youtube_upload._open(
+        urllib.request.Request("https://www.googleapis.com/upload/youtube/v3/videos"),
+        opener=opener,
+    )
+    assert response.status == 200
+    assert len(calls) == 2
+    assert waits == [1.0]
+
+
+def test_transient_google_server_error_uses_exponential_backoff_when_header_invalid(monkeypatch):
+    from youtube_agent import youtube_upload
+
+    waits = []
+    monkeypatch.setattr(youtube_upload.time, "sleep", waits.append)
+    calls = []
+
+    def opener(request, timeout):
+        calls.append(request)
+        raise urllib.error.HTTPError(
+            request.full_url, 503, "Unavailable", {"Retry-After": "later"}, io.BytesIO()
+        )
+
+    with pytest.raises(YouTubeUploadError, match="request was rejected"):
+        youtube_upload._open(
+            urllib.request.Request("https://www.googleapis.com/upload/youtube/v3/videos"),
+            opener=opener,
+        )
+    assert len(calls) == 4
+    assert waits == [0.25, 0.5, 1.0]
+
+
+def test_expired_resumable_session_returns_recovery_guidance():
+    from youtube_agent import youtube_upload
+
+    def opener(request, timeout):
+        raise urllib.error.HTTPError(
+            request.full_url, 404, "Not Found", {}, io.BytesIO()
+        )
+
+    with pytest.raises(YouTubeUploadError, match="verify YouTube Studio"):
+        youtube_upload._open(
+            urllib.request.Request("https://www.googleapis.com/upload/youtube/v3/videos"),
+            opener=opener,
+        )
