@@ -57,7 +57,7 @@ I’m building YouTube Agent 3.0: an open-source, local-first YouTube production
 
 Local drafting, offline narration/transcription, scene planning, ComfyUI visuals, FFmpeg assembly, evidence records and human asset review.
 
-It’s an active prototype — not a YouTube auto-uploader. No mandatory paid APIs or cloud credits; no silent paid fallback.
+It is an active prototype, not an autonomous YouTube publisher. Private/unlisted uploads require exact human approval; public publishing and scheduling are not implemented. No mandatory paid APIs or cloud credits; no silent paid fallback.
 
 See the actual local workflow: https://github.com/evilsaint75/youtube-agent-skill
 
@@ -71,7 +71,7 @@ I’m building a self-hostable YouTube production workflow for creators and smal
 
 The interesting part is the fail-closed approach: missing evidence or review blocks readiness; changing an asset invalidates its prior SHA-256-bound review; paid/hosted fallback is not silently invoked.
 
-It is still a prototype. There is no YouTube uploader/OAuth or analytics integration, and the evidence/rights records are human attestations rather than independent fact or legal verification.
+It is still a prototype. Google OAuth, read-only YouTube analytics and explicitly approved private/unlisted uploads are implemented; public publishing, scheduling and automated fact verification are not. Evidence and rights records are human attestations, not independent fact or legal verification.
 
 Repo: https://github.com/evilsaint75/youtube-agent-skill
 
