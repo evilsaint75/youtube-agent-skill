@@ -204,3 +204,57 @@ def exchange_google_authorization_code(
         access_token=access_token,
         refresh_token=refresh_token,
     )
+
+
+
+def authorize_google_desktop(
+    client_id: str,
+    *,
+    requested_scopes: tuple[str, ...] = DEFAULT_READ_SCOPES,
+    listener_factory: Callable[..., Any] | None = None,
+    browser_opener: Callable[..., Any] | None = None,
+    token_exchange: Callable[..., VerifiedGoogleTokens] | None = None,
+) -> VerifiedGoogleTokens:
+    """Run the desktop browser + loopback + PKCE code-exchange flow.
+
+    This function opens the operator's system browser and waits for one local
+    callback. It returns verified token material to its caller; it does not
+    persist tokens or choose a YouTube channel. The caller must place refresh
+    credentials in the OS vault only after the authenticated channel is known.
+    """
+    if not isinstance(client_id, str) or not client_id.strip() or client_id != client_id.strip():
+        raise OAuthConfigurationError("Set YOUTUBE_AGENT_GOOGLE_CLIENT_ID to a Google Desktop OAuth client ID")
+
+    from .oauth import (
+        LoopbackCallbackListener,
+        build_google_authorization_url,
+        create_oauth_state,
+        create_pkce_pair,
+    )
+
+    listener_factory = listener_factory or LoopbackCallbackListener
+    if browser_opener is None:
+        import webbrowser
+        browser_opener = webbrowser.open
+    exchange = token_exchange or exchange_google_authorization_code
+
+    state = create_oauth_state()
+    pkce = create_pkce_pair()
+    listener = listener_factory()
+    try:
+        authorization_url = build_google_authorization_url(
+            client_id, listener.redirect_uri, state, pkce, requested_scopes
+        )
+        opened = browser_opener(authorization_url, new=1, autoraise=True)
+        if opened is False:
+            raise GoogleTokenExchangeError("Could not open the system browser for Google sign-in")
+        code = listener.wait_for_code(state)
+        return exchange(
+            client_id=client_id,
+            authorization_code=code,
+            code_verifier=pkce.verifier,
+            redirect_uri=listener.redirect_uri,
+            requested_scopes=requested_scopes,
+        )
+    finally:
+        listener.close()
