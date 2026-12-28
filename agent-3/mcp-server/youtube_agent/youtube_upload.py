@@ -12,6 +12,7 @@ import mimetypes
 import re
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -194,18 +195,38 @@ def _response_status(response: Any) -> int:
 
 
 def _open(request: urllib.request.Request, *, opener: Callable[..., Any] | None, timeout: int = _TIMEOUT_SECONDS):
+    """Open a YouTube request with bounded retries for transient server errors."""
     if opener is None:
         opener = urllib.request.build_opener(_NoRedirectHandler()).open
-    try:
-        return opener(request, timeout=timeout)
-    except urllib.error.HTTPError as exc:
-        # 308 is the normal resumable protocol response; urllib exposes it as a
-        # response object on some transports and as HTTPError on others.
-        if exc.code == 308:
-            return exc
-        raise YouTubeUploadError("YouTube upload request was rejected") from None
-    except Exception:
-        raise YouTubeUploadError("YouTube upload request failed") from None
+    retryable_statuses = {500, 502, 503, 504}
+    max_attempts = 4
+    for attempt in range(max_attempts):
+        try:
+            return opener(request, timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            # 308 is the normal resumable protocol response; urllib exposes it
+            # as an HTTPError rather than a normal response.
+            if exc.code == 308:
+                return exc
+            if exc.code == 404:
+                raise YouTubeUploadError(
+                    "YouTube upload session was not found or has expired; verify YouTube Studio before clearing the local session"
+                ) from None
+            if exc.code not in retryable_statuses or attempt == max_attempts - 1:
+                raise YouTubeUploadError("YouTube upload request was rejected") from None
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            try:
+                delay = min(2.0, max(0.0, float(retry_after))) if retry_after is not None else 0.25 * (2 ** attempt)
+            except (TypeError, ValueError):
+                delay = 0.25 * (2 ** attempt)
+            try:
+                exc.close()
+            except Exception:
+                pass
+            time.sleep(delay)
+        except Exception:
+            raise YouTubeUploadError("YouTube upload request failed") from None
+    raise YouTubeUploadError("YouTube upload request failed")
 
 
 def initiate_resumable_upload(
