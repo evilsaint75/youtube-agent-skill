@@ -41,8 +41,8 @@ See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) for the binding project rules, [S
 | Local captions, approximate scene alignment and basic audiovisual QA | Implemented; human-led subjective visual review is recorded per asset; comprehensive audio QA and forced alignment remain future work |
 | Google desktop OAuth, verified channel connection and OS-vault credentials | Implemented; PKCE, state-validated loopback callback, verified Google identity and explicit channel selection |
 | YouTube channel/video reads and Analytics | Implemented; read-only Data API plus opt-in Analytics scope and bounded reports |
-| Upload permission and private/unlisted resumable library foundation | Implemented; upload scope is opt-in, transfer requires exact approval bound to file hash and metadata, and resume offset reconciliation is covered by tests |
-| Private/unlisted upload MCP tool | Implemented; requires separate upload scope and interactive exact-hash approval; resumable session URLs are stored in the OS vault and reconciled on retry; no scheduling or public publishing |
+| Upload permission and private/unlisted resumable upload | Implemented; opt-in upload scope, single-use exact approval, bearer-authenticated status/chunk requests, immutable source snapshot, OS-vault session recovery and explicit stale-session cleanup; synthetic tests pass, live non-production validation remains |
+| Private/unlisted upload MCP tool | Implemented; requires separate upload scope and interactive single-use exact-hash approval; refreshes bearer credentials for status/chunk requests, stores resumable session URLs in the OS vault, reconciles accepted byte ranges and supports explicit stale-session cleanup; no scheduling or public publishing |
 | Authenticated multi-user approval | Not implemented; non-production end-to-end validation remains required |
 | Durable production workers and approval UI | Not implemented |
 | Production PostgreSQL and multi-tenant security | Not implemented |
