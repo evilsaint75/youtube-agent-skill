@@ -49,6 +49,7 @@
 - [ ] Exact approval for scheduling and public publishing.
 
 ## Phase 5 — Growth intelligence
+- [x] Deterministic daily analytics summaries with weighted view duration, half-period comparisons and cautious investigation prompts.
 - [ ] CTR, retention and watch-time snapshots.
 - [ ] Video cohort and format comparisons.
 - [ ] Experiment registry and learning notes.

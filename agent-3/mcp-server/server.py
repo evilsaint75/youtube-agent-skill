@@ -57,6 +57,7 @@ from youtube_agent.store import JobStore
 from youtube_agent.video_pipeline import load_project, render_project, validate_project
 from youtube_agent.youtube_api import get_channel_details, list_recent_channel_videos
 from youtube_agent.youtube_analytics import get_channel_analytics
+from youtube_agent.analytics_insights import summarize_daily_report
 from youtube_agent.youtube_upload import (
     UploadMetadata,
     build_upload_approval_scope,
@@ -118,6 +119,7 @@ def agent3_status() -> dict[str, Any]:
             "optional YouTube upload-scope consent and exact-approval-gated private/unlisted resumable upload MCP tool",
             "OS-vault-backed resumable upload session persistence and server-offset reconciliation",
             "read-only YouTube Analytics reports with separate explicit analytics-scope consent",
+            "deterministic daily analytics summaries with weighted view duration, half-period comparisons and cautious investigation prompts",
             "unit tests and GitHub Actions CI workflow",
         ],
         "not_implemented": [
@@ -898,6 +900,38 @@ def get_youtube_channel_analytics(
     result["credential_expires_in"] = expires_in
     result["granted_scopes"] = list(scopes)
     return result
+
+
+@mcp.tool()
+def get_youtube_growth_summary(
+    account_subject: str,
+    channel_id: str,
+    start_date: str,
+    end_date: str,
+) -> dict[str, Any]:
+    """Return a deterministic, descriptive growth summary from live daily analytics.
+
+    This tool reads YouTube Analytics only. Recommendations are heuristic prompts
+    for operator investigation, not causal claims or automated publishing actions.
+    """
+    access_token, expires_in, scopes = _refresh_channel_access_token(account_subject, channel_id)
+    if YOUTUBE_ANALYTICS_READONLY_SCOPE not in scopes:
+        raise PermissionError(
+            "YouTube Analytics permission is not connected; reconnect with "
+            "connect_google_account(include_analytics=True)"
+        )
+    report = get_channel_analytics(
+        access_token,
+        start_date=start_date,
+        end_date=end_date,
+        metrics=("views", "estimatedMinutesWatched", "averageViewDuration"),
+        dimension="day",
+    )
+    summary = summarize_daily_report(report)
+    summary["channel_id"] = channel_id
+    summary["credential_expires_in"] = expires_in
+    summary["granted_scopes"] = list(scopes)
+    return summary
 
 
 @mcp.tool()
