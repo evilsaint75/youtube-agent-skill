@@ -18,6 +18,7 @@ from youtube_agent.claim_extractor import build_claim_extraction_prompt, parse_c
 from youtube_agent.claims import ClaimLedgerStore, load_source_snapshot
 from youtube_agent.editorial import plan_series, score_topic
 from youtube_agent.evidence_scene_plan import write_evidence_linked_scene_plan
+from youtube_agent.research import OperatorSuppliedSourceProvider, ResearchSource
 from youtube_agent.comfyui_local import (
     DEFAULT_CHECKPOINT,
     ComfyLocalError,
@@ -285,6 +286,52 @@ def plan_script_scenes(script: str, output_path: str, title: str = "Untitled vid
 
 
 @mcp.tool()
+
+
+@mcp.tool()
+def search_operator_sources_local(
+    query: str,
+    sources_json: str,
+    limit: int = 10,
+) -> dict[str, Any]:
+    """Search operator-supplied source metadata without making network requests.
+
+    sources_json is an array of source objects with source_id, url and title,
+    plus optional publisher, published_at, accessed_at, content_sha256 and
+    provenance. Results are discovery hints only, not authenticated sources
+    or verified evidence.
+    """
+    try:
+        payload = json.loads(sources_json)
+    except json.JSONDecodeError as exc:
+        raise ValueError("sources_json must be valid JSON") from exc
+    if not isinstance(payload, list):
+        raise ValueError("sources_json must decode to an array")
+    sources = [ResearchSource(**item) if isinstance(item, dict) else item for item in payload]
+    provider = OperatorSuppliedSourceProvider(sources)
+    matches = provider.search(query, limit=limit)
+    return {
+        "provider": provider.provider_name,
+        "query": query,
+        "matches": [
+            {
+                "source_id": item.source_id,
+                "url": item.url,
+                "title": item.title,
+                "publisher": item.publisher,
+                "published_at": item.published_at,
+                "accessed_at": item.accessed_at,
+                "content_sha256": item.content_sha256,
+                "provenance": item.provenance,
+            }
+            for item in matches
+        ],
+        "match_count": len(matches),
+        "network_requests_performed": False,
+        "claim_truth_assessed": False,
+    }
+
+
 def export_evidence_linked_scene_plan_local(
     scene_plan_path: str,
     output_path: str,

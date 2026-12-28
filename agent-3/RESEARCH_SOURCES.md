@@ -17,6 +17,10 @@ and publication/access timestamps, optional SHA-256 content digest, and an
 explicit provenance label. URLs with embedded credentials and non-HTTP schemes
 are rejected. Timestamps must include timezone offsets.
 
+## MCP access
+
+The `search_operator_sources_local` MCP tool accepts a JSON array of operator-supplied source metadata and a text query. It returns matching metadata and explicitly reports that no network requests or truth assessment occurred. This is a convenience wrapper around the offline catalogue adapter, not automated web research.
+
 ## Future retrieval providers
 
 A future network-backed provider must be added behind the same
