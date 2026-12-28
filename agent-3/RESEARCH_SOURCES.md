@@ -21,15 +21,34 @@ are rejected. Timestamps must include timezone offsets.
 
 The `search_operator_sources_local` MCP tool accepts a JSON array of operator-supplied source metadata and a text query. It returns matching metadata and explicitly reports that no network requests or truth assessment occurred. This is a convenience wrapper around the offline catalogue adapter, not automated web research.
 
-## Future retrieval providers
+## Bounded HTTP retrieval
 
-A future network-backed provider must be added behind the same
-`ResearchProvider.search` contract and must not be enabled until it has
-explicit protections for SSRF, DNS rebinding, redirect revalidation, private
-and link-local address blocking, scheme restrictions, response size and time
-limits, and content-type validation. It must preserve source provenance and
-content hashes. Provider results must never be treated as truth assessments;
-claim evidence still requires explicit human review.
+`SafeHttpSourceFetcher` is a separate library component for fetching a URL
+already selected by an operator. It is not a search engine and does not
+automatically discover URLs. It:
+
+- permits only HTTP/HTTPS on standard ports, with no embedded credentials;
+- resolves every hostname and rejects the whole DNS answer set if any address
+  is not globally routable;
+- pins the socket to a validated address and, for HTTPS, validates the TLS
+  certificate against the original hostname;
+- re-resolves and revalidates each redirect (maximum three by default);
+- applies connection timeouts, a strict response byte cap, and accepts only
+  UTF-8 HTML or plain text;
+- extracts visible HTML text without loading scripts, styles, images or other
+  external resources; and
+- returns the original-byte SHA-256, retrieval timestamp and provenance.
+
+No cookies, caller-supplied headers, proxy settings, or ambient credentials
+are used. This is a bounded retrieval primitive, not source authentication,
+quality scoring, claim verification, or a guarantee that arbitrary remote
+servers are trustworthy. It is not yet exposed as an MCP tool and does not
+write claim evidence automatically.
+
+A production deployment should additionally run retrieval in a restricted
+network sandbox and maintain security tests against platform-specific DNS,
+proxy and TLS behaviour. Automated source discovery and quality scoring remain
+future work. Claim evidence still requires explicit human review.
 
 ## Example
 
