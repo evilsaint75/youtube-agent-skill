@@ -6,11 +6,12 @@ from youtube_agent.credentials import CredentialVaultError, KeyringCredentialVau
 
 
 class FakeBackend:
-    __module__ = "keyring.backends.macOS"
-
     @property
     def priority(self):
         return 1
+
+
+FakeBackend.__module__ = "keyring.backends.macOS"
 
 
 class FakeKeyring:
@@ -100,9 +101,9 @@ def test_unsupported_or_plaintext_backend_fails_closed():
 
 def test_backend_with_zero_priority_fails_closed():
     class UnavailableBackend:
-        __module__ = "keyring.backends.macOS"
         priority = 0
 
+    UnavailableBackend.__module__ = "keyring.backends.macOS"
     keyring = FakeKeyring()
     keyring.backend = UnavailableBackend()
 
