@@ -273,7 +273,7 @@ def test_authorize_google_desktop_runs_browser_callback_and_token_exchange():
 
 
 def test_authorize_google_desktop_closes_listener_if_browser_cannot_open():
-    from youtube_agent.google_oauth import authorize_google_desktop, GoogleTokenExchangeError
+    from youtube_agent.google_oauth import GoogleTokenExchangeError, authorize_google_desktop
 
     class FakeListener:
         redirect_uri = "http://127.0.0.1:49152/callback"
@@ -350,8 +350,10 @@ def test_authenticated_channel_list_rejects_invalid_or_duplicate_channels():
 
 def test_persist_refresh_token_requires_verified_returned_channel():
     from youtube_agent.google_oauth import (
-        VerifiedGoogleTokens, YouTubeChannel,
-        persist_verified_channel_refresh_token, load_channel_refresh_token,
+        VerifiedGoogleTokens,
+        YouTubeChannel,
+        load_channel_refresh_token,
+        persist_verified_channel_refresh_token,
     )
 
     class Vault:
@@ -386,7 +388,9 @@ def test_persist_refresh_token_requires_verified_returned_channel():
 
 def test_persist_refresh_token_fails_when_google_did_not_issue_refresh_token():
     from youtube_agent.google_oauth import (
-        VerifiedGoogleTokens, YouTubeChannel, persist_verified_channel_refresh_token,
+        VerifiedGoogleTokens,
+        YouTubeChannel,
+        persist_verified_channel_refresh_token,
     )
 
     tokens = VerifiedGoogleTokens(

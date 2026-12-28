@@ -6,8 +6,8 @@ import json
 import os
 import sqlite3
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Sequence
 
 DEFAULT_DB = Path(os.environ.get("YOUTUBE_AGENT_DB", "./data/agent3.sqlite3"))
 REQUIRED_TABLES = {"jobs", "audit_events", "approval_requests", "approval_decisions"}

@@ -11,8 +11,9 @@ import json
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
 from .oauth import DEFAULT_READ_SCOPES, OAuthConfigurationError
 

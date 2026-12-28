@@ -142,6 +142,7 @@ def test_crossfade_filter_chains_video_and_audio_with_correct_offsets():
 
 def test_crossfade_filter_rejects_single_scene_or_zero_duration():
     import pytest
+
     from youtube_agent.video_pipeline import _build_crossfade_filter
     with pytest.raises(ValueError):
         _build_crossfade_filter([5.0], 0.5)
@@ -180,8 +181,10 @@ def test_crossfade_duration_requires_two_scenes(tmp_path, monkeypatch):
 
 
 def test_render_failure_reports_ffmpeg_error_and_removes_temporary_clips(tmp_path, monkeypatch):
-    import pytest
     from types import SimpleNamespace
+
+    import pytest
+
     from youtube_agent import video_pipeline
 
     monkeypatch.setattr(
@@ -217,6 +220,7 @@ def test_render_failure_reports_ffmpeg_error_and_removes_temporary_clips(tmp_pat
 
 def test_render_fails_before_creating_work_directory_when_ffmpeg_is_missing(tmp_path, monkeypatch):
     import pytest
+
     from youtube_agent import video_pipeline
 
     monkeypatch.setattr(
@@ -240,8 +244,10 @@ def test_render_fails_before_creating_work_directory_when_ffmpeg_is_missing(tmp_
 
 
 def test_narration_mux_failure_removes_partial_intermediate_output(tmp_path, monkeypatch):
-    import pytest
     from types import SimpleNamespace
+
+    import pytest
+
     from youtube_agent import video_pipeline
 
     monkeypatch.setattr(
@@ -287,8 +293,10 @@ def test_narration_mux_failure_removes_partial_intermediate_output(tmp_path, mon
 
 
 def test_subtitle_burn_failure_removes_partial_intermediate_output(tmp_path, monkeypatch):
-    import pytest
     from types import SimpleNamespace
+
+    import pytest
+
     from youtube_agent import video_pipeline
 
     monkeypatch.setattr(
@@ -342,6 +350,7 @@ def test_subtitle_burn_failure_removes_partial_intermediate_output(tmp_path, mon
 
 def test_successful_render_completes_local_pipeline_and_attaches_subtitles(tmp_path, monkeypatch):
     from types import SimpleNamespace
+
     from youtube_agent import video_pipeline
 
     monkeypatch.setattr(

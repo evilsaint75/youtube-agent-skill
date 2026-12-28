@@ -5,7 +5,7 @@ import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from .domain import Job, JobStatus, utc_now
+from .domain import Job, utc_now
 from .store import JobConflictError, JobStore
 
 

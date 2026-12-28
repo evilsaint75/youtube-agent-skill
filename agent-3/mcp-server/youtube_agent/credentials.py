@@ -9,7 +9,6 @@ import hashlib
 import importlib
 from typing import Any
 
-
 _SERVICE_NAME = "youtube-agent-3/google-oauth/v1"
 _SUPPORTED_BACKENDS = {
     ("keyring.backends.macOS", "Keyring"),
@@ -30,7 +29,7 @@ def _credential_key(account_subject: str, channel_id: str) -> str:
         if len(value) > 512 or any(ord(char) < 32 or ord(char) == 127 for char in value):
             raise ValueError(f"{label} contains invalid characters or is too long")
     digest = hashlib.sha256(
-        f"{account_subject}\0{channel_id}".encode("utf-8")
+        f"{account_subject}\0{channel_id}".encode()
     ).hexdigest()
     return f"google-oauth:{digest}"
 

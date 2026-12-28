@@ -2,7 +2,11 @@ import pytest
 
 from youtube_agent.audit import AuditApprovalStore
 from youtube_agent.upload_approval_cli import main
-from youtube_agent.youtube_upload import UploadMetadata, build_upload_approval_scope, inspect_upload_file
+from youtube_agent.youtube_upload import (
+    UploadMetadata,
+    build_upload_approval_scope,
+    inspect_upload_file,
+)
 
 
 def test_interactive_cli_records_exact_approval_for_private_upload(tmp_path):
@@ -85,6 +89,7 @@ def test_interactive_cli_requires_explicit_made_for_kids_choice():
 
 def test_google_operator_authentication_requires_verified_channel_access(monkeypatch):
     from types import SimpleNamespace
+
     import youtube_agent.upload_approval_cli as cli
     from youtube_agent.google_oauth import YouTubeChannel
 
@@ -105,6 +110,7 @@ def test_google_operator_authentication_requires_verified_channel_access(monkeyp
 
 def test_google_operator_authentication_rejects_unverified_email(monkeypatch):
     from types import SimpleNamespace
+
     import youtube_agent.upload_approval_cli as cli
 
     monkeypatch.setenv("YOUTUBE_AGENT_GOOGLE_CLIENT_ID", "desktop-client")

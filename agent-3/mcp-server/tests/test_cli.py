@@ -1,8 +1,8 @@
 import json
 import sqlite3
 
-from youtube_agent.cli import inspect_database, main
 from youtube_agent.audit import AuditApprovalStore
+from youtube_agent.cli import inspect_database, main
 from youtube_agent.store import JobStore
 
 

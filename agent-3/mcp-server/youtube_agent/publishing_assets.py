@@ -1,7 +1,6 @@
 """Local chapter and thumbnail helpers for Agent 3.0."""
 from __future__ import annotations
 
-import json
 import math
 import re
 import subprocess

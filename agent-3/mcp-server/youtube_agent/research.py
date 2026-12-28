@@ -12,7 +12,7 @@ import re
 import socket
 import ssl
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from html.parser import HTMLParser
 from typing import Protocol
 from urllib.parse import urljoin, urlsplit
@@ -310,7 +310,7 @@ class SafeHttpSourceFetcher:
                     content_text=text,
                     content_sha256=hashlib.sha256(body).hexdigest(),
                     byte_count=len(body),
-                    accessed_at=datetime.now(timezone.utc).isoformat(),
+                    accessed_at=datetime.now(UTC).isoformat(),
                 )
             except (OSError, http.client.HTTPException, ssl.SSLError, TimeoutError) as exc:
                 raise ResearchSourceError(f"source retrieval failed: {type(exc).__name__}") from exc

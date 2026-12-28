@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import pytest
 
-import youtube_agent.research as research
+from youtube_agent import research
 from youtube_agent.research import ResearchSourceError, SafeHttpSourceFetcher, _public_addresses
 
 

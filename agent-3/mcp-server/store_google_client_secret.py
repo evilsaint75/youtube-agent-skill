@@ -1,5 +1,6 @@
 """Store the Google Desktop OAuth client secret without echoing it."""
 from getpass import getpass
+
 from youtube_agent.credentials import KeyringCredentialVault
 
 secret = getpass("Paste Google Desktop OAuth client secret (input hidden): ").strip()

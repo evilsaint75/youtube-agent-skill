@@ -13,7 +13,6 @@ import secrets
 from dataclasses import dataclass
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-
 GOOGLE_AUTHORIZATION_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
 YOUTUBE_READONLY_SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
 YOUTUBE_ANALYTICS_READONLY_SCOPE = "https://www.googleapis.com/auth/yt-analytics.readonly"
@@ -193,8 +192,8 @@ class LoopbackCallbackListener:
     """
 
     def __init__(self, timeout: float = 180.0, path: str = "/oauth2/callback"):
-        from http.server import BaseHTTPRequestHandler, HTTPServer
         import math
+        from http.server import BaseHTTPRequestHandler, HTTPServer
 
         if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not math.isfinite(timeout) or timeout <= 0 or timeout > 600:
             raise OAuthConfigurationError("OAuth callback timeout must be between 0 and 600 seconds")
@@ -234,7 +233,7 @@ class LoopbackCallbackListener:
             def _reply(self, status, message):
                 body = ("<!doctype html><html><head><meta charset=utf-8>"
                         "<meta name=referrer content=no-referrer><title>YouTube Agent 3.0</title></head>"
-                        f"<body><p>{message}</p></body></html>").encode("utf-8")
+                        f"<body><p>{message}</p></body></html>").encode()
                 self.send_response(status)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))

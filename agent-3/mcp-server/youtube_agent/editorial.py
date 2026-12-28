@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from typing import Any
 
-
 SIGNALS = ("audience_demand", "channel_fit", "evidence_readiness", "production_feasibility")
 WEIGHTS = {
     "audience_demand": 0.30,

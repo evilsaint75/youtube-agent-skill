@@ -3,6 +3,7 @@ import io
 import json
 import urllib.error
 import urllib.request
+
 import pytest
 
 from youtube_agent.youtube_upload import (
@@ -243,10 +244,10 @@ def test_transfer_uses_immutable_approved_snapshot_if_source_changes_mid_upload(
 def test_resumable_session_is_stored_and_loaded_only_for_exact_scope():
     from youtube_agent.youtube_upload import (
         ResumableUploadSession,
-        store_resumable_upload_session,
-        load_resumable_upload_session,
-        delete_resumable_upload_session,
         delete_all_resumable_upload_sessions,
+        delete_resumable_upload_session,
+        load_resumable_upload_session,
+        store_resumable_upload_session,
     )
 
     class Vault:

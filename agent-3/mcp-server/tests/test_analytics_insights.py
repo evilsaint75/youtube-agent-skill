@@ -175,6 +175,7 @@ def test_content_type_report_uses_official_format_labels():
 
 def test_content_type_report_rejects_unknown_type():
     import pytest
+
     from youtube_agent.analytics_insights import summarize_content_type_report
 
     report = {

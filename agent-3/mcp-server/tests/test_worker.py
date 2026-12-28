@@ -1,7 +1,10 @@
-import pytest
 from datetime import datetime, timedelta
+
+import pytest
+
 from youtube_agent.store import JobConflictError, JobStore
 from youtube_agent.worker import WorkerLeaseStore
+
 
 def test_worker_claim_heartbeat_and_finish(tmp_path):
     db = tmp_path / "jobs.sqlite3"

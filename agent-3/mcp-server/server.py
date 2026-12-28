@@ -14,13 +14,16 @@ from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
+from youtube_agent.analytics_insights import (
+    summarize_content_type_report,
+    summarize_daily_report,
+    summarize_video_cohorts,
+    summarize_weekly_report,
+)
 from youtube_agent.asset_reviews import AssetReviewStore
 from youtube_agent.audit import AuditApprovalStore
 from youtube_agent.claim_extractor import build_claim_extraction_prompt, parse_claim_candidates
 from youtube_agent.claims import ClaimLedgerStore, load_source_snapshot
-from youtube_agent.editorial import plan_series, score_topic
-from youtube_agent.evidence_scene_plan import write_evidence_linked_scene_plan
-from youtube_agent.research import OperatorSuppliedSourceProvider, ResearchSource
 from youtube_agent.comfyui_local import (
     DEFAULT_CHECKPOINT,
     ComfyLocalError,
@@ -28,53 +31,61 @@ from youtube_agent.comfyui_local import (
     generate_manifest_scene_image,
     generate_manifest_scene_images,
 )
-from youtube_agent.local_media import DEFAULT_WHISPER_MODEL, inspect_video, transcribe_audio
-from youtube_agent.jobs import transition_work_item
-from youtube_agent.credentials import KeyringCredentialVault, CredentialVaultError
+from youtube_agent.credentials import KeyringCredentialVault
+from youtube_agent.editorial import plan_series, score_topic
+from youtube_agent.evidence_scene_plan import write_evidence_linked_scene_plan
+from youtube_agent.experiments import ExperimentRegistry
 from youtube_agent.google_oauth import (
     authorize_google_desktop,
     list_authenticated_youtube_channels,
-    persist_verified_channel_refresh_token,
     load_channel_refresh_token,
+    persist_verified_channel_refresh_token,
     refresh_google_access_token,
-    GoogleTokenExchangeError,
 )
+from youtube_agent.jobs import transition_work_item
+from youtube_agent.local_media import DEFAULT_WHISPER_MODEL, inspect_video, transcribe_audio
 from youtube_agent.local_providers import (
     DEFAULT_LOCAL_MODEL,
     LocalNarrator,
     OllamaLocalTextProvider,
     local_stack_status,
 )
-from youtube_agent.publishing_assets import create_thumbnail, generate_chapters
-from youtube_agent.production_profiles import (
-    list_channel_style_profiles, load_channel_style_profile, save_channel_style_profile,
+from youtube_agent.oauth import (
+    DEFAULT_READ_SCOPES,
+    YOUTUBE_ANALYTICS_READONLY_SCOPE,
+    YOUTUBE_UPLOAD_SCOPE,
 )
 from youtube_agent.policy import action_tier
+from youtube_agent.production_profiles import (
+    list_channel_style_profiles,
+    load_channel_style_profile,
+    save_channel_style_profile,
+)
+from youtube_agent.research import OperatorSuppliedSourceProvider, ResearchSource
 from youtube_agent.scene_alignment import write_aligned_scene_plan
 from youtube_agent.scene_asset_qa import inspect_scene_assets
 from youtube_agent.scene_planner import write_scene_plan
 from youtube_agent.scene_review import create_scene_review_sheet
 from youtube_agent.store import JobStore
 from youtube_agent.video_pipeline import load_project, render_project, validate_project
-from youtube_agent.youtube_api import get_channel_details, list_recent_channel_videos, get_video_details
 from youtube_agent.youtube_analytics import get_channel_analytics
-from youtube_agent.analytics_insights import summarize_content_type_report, summarize_daily_report, summarize_weekly_report, summarize_video_cohorts
-from youtube_agent.experiments import ExperimentRegistry
+from youtube_agent.youtube_api import (
+    get_channel_details,
+    get_video_details,
+    list_recent_channel_videos,
+)
 from youtube_agent.youtube_upload import (
     UploadMetadata,
     build_upload_approval_scope,
-    inspect_upload_file,
-    initiate_resumable_upload,
-    transfer_resumable_upload,
-    query_resumable_upload,
-    load_resumable_upload_session,
-    store_resumable_upload_session,
-    delete_resumable_upload_session,
     delete_all_resumable_upload_sessions,
+    delete_resumable_upload_session,
+    initiate_resumable_upload,
+    inspect_upload_file,
+    load_resumable_upload_session,
+    query_resumable_upload,
+    store_resumable_upload_session,
+    transfer_resumable_upload,
 )
-from youtube_agent.oauth import DEFAULT_READ_SCOPES, YOUTUBE_ANALYTICS_READONLY_SCOPE, YOUTUBE_UPLOAD_SCOPE
-from youtube_agent.google_oauth import load_channel_refresh_token, refresh_google_access_token
-from youtube_agent.credentials import KeyringCredentialVault
 
 mcp = FastMCP("YouTube Agent 3.0")
 DEFAULT_DB = Path(os.environ.get("YOUTUBE_AGENT_DB", "./data/agent3.sqlite3"))
