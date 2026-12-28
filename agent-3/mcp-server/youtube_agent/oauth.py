@@ -271,3 +271,9 @@ class LoopbackCallbackListener:
         if self._code is None:
             raise OAuthCallbackError("Timed out waiting for Google authorization callback")
         return self._code
+
+
+    def close(self) -> None:
+        """Close an unused listener, for example when the system browser fails."""
+        self._used = True
+        self._server.server_close()
