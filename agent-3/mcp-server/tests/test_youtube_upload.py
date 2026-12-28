@@ -65,6 +65,23 @@ def test_upload_refuses_without_exact_approval_and_does_not_call_google(tmp_path
     assert approval.calls[0]["action"] == "upload_private"
 
 
+def test_upload_scope_is_required_before_any_approval_or_network_request(tmp_path):
+    info = inspect_upload_file(make_file(tmp_path))
+    approval = Approval()
+    with pytest.raises(YouTubeUploadError, match="upload OAuth permission"):
+        initiate_resumable_upload(
+            access_token="token",
+            granted_scopes=("openid", "https://www.googleapis.com/auth/youtube.readonly"),
+            file_info=info,
+            metadata=UploadMetadata("Title"),
+            approval_store=approval,
+            channel_id="channel",
+            job_id="job",
+            opener=lambda *args, **kwargs: pytest.fail("Google must not be called"),
+        )
+    assert approval.calls == []
+
+
 def test_initiate_upload_uses_fixed_endpoint_and_validates_google_session_url(tmp_path):
     path = make_file(tmp_path)
     info = inspect_upload_file(path)
