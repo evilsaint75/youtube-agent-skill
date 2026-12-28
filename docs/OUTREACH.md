@@ -6,7 +6,7 @@ Project: https://github.com/evilsaint75/youtube-agent-skill
 
 An open-source, local-first YouTube production workflow for individual creators and small teams. The current prototype combines local drafting, offline narration and transcription, script-to-scene planning, local ComfyUI image generation, FFmpeg assembly, source-backed claim records, technical asset QA, and human visual/rights review.
 
-**Be precise:** this is an active prototype, not a finished autonomous uploader. YouTube OAuth/upload, analytics, automatic source retrieval, independent fact verification, and legal rights clearance are not implemented. Human rights records are attestations, not legal determinations. Do not imply that the hardware, electricity or internet have zero cost; the promise is no mandatory paid API or cloud-credit dependency.
+**Be precise:** this is an active prototype, not a finished autonomous publisher. Google OAuth, read-only YouTube analytics and explicitly approved private/unlisted uploads are implemented. Public publishing, scheduling, automated source retrieval, independent fact verification and legal rights clearance are not. Human rights records are attestations, not legal determinations. Do not imply that the hardware, electricity or internet have zero cost; the promise is no mandatory paid API or cloud-credit dependency.
 
 ## Demo links
 
@@ -35,7 +35,7 @@ The current prototype brings together:
 
 A design principle runs through the project: a missing approval must not silently become an approval. If an image changes, its SHA-256 changes and the earlier review record becomes stale. If a claim lacks reviewed evidence, readiness stays blocked. If a paid service or hosted fallback would be required, the local workflow stops rather than silently upgrading.
 
-There are important limits. This is an active prototype, not a one-click YouTube business. YouTube OAuth, uploading and analytics are not implemented. The claim ledger stores operator-supplied evidence; it does not independently verify facts. Rights records are human attestations, not legal clearance. Generated images still need human review, including review of the model licence and intended use.
+There are important limits. This is an active prototype, not a one-click YouTube business. Private/unlisted uploads require exact human approval; public publishing and scheduling are not implemented. The claim ledger stores operator-supplied evidence; it does not independently verify facts. Rights records are human attestations, not legal clearance. Generated images still need human review, including review of the model licence and intended use.
 
 I’ve published two demos: a narrated overview and a short recording of the local workflow running on a Windows development PC. The latter shows the actual script-planning, offline narration, Whisper transcription, approximate alignment, technical asset QA and local review-sheet steps.
 
