@@ -284,3 +284,57 @@ def test_narration_mux_failure_removes_partial_intermediate_output(tmp_path, mon
     assert len(calls) == 3
     assert not muxed.exists()
     assert not (output.parent / ".video_render").exists()
+
+
+def test_subtitle_burn_failure_removes_partial_intermediate_output(tmp_path, monkeypatch):
+    import pytest
+    from types import SimpleNamespace
+    from youtube_agent import video_pipeline
+
+    monkeypatch.setattr(
+        video_pipeline, "inspect_scene_assets",
+        lambda project: {"errors": [], "warnings": []},
+    )
+    monkeypatch.setattr(video_pipeline, "find_media_binary", lambda name: "/usr/bin/ffmpeg")
+    (tmp_path / "scene.jpg").write_bytes(b"fixture")
+    (tmp_path / "captions.srt").write_text(
+        "1\\n00:00:00,000 --> 00:00:02,000\\nHello world.\\n",
+        encoding="utf-8",
+    )
+    manifest = tmp_path / "project.json"
+    manifest.write_text(json.dumps({
+        "title": "Subtitle burn failure",
+        "subtitles": "captions.srt",
+        "burn_subtitles": True,
+        "scenes": [{"image": "scene.jpg", "duration_seconds": 4}],
+    }))
+
+    output = tmp_path / "out" / "video.mp4"
+    burned = output.with_name("video.subtitled.mp4")
+    sidecar = output.with_suffix(".srt")
+    calls = []
+
+    def ffmpeg(args, **kwargs):
+        calls.append(args)
+        if len(calls) == 1:
+            # Scene clip render succeeds.
+            return SimpleNamespace(returncode=0, stderr="")
+        if len(calls) == 2:
+            # Concat pass creates the base video for subtitle burn-in.
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_bytes(b"base render")
+            return SimpleNamespace(returncode=0, stderr="")
+        # Subtitle burn-in leaves a partial intermediate before failing.
+        burned.write_bytes(b"partial subtitle render")
+        return SimpleNamespace(returncode=1, stderr="synthetic subtitle burn failure")
+
+    monkeypatch.setattr(video_pipeline.subprocess, "run", ffmpeg)
+
+    with pytest.raises(video_pipeline.VideoProjectError, match="synthetic subtitle burn failure"):
+        video_pipeline.render_project(manifest, output)
+
+    assert len(calls) == 3
+    assert output.read_bytes() == b"base render"
+    assert sidecar.exists()
+    assert not burned.exists()
+    assert not (output.parent / ".video_render").exists()
