@@ -196,3 +196,98 @@ def test_audience_retention_rejects_invalid_report_combinations(kwargs):
     options.update(kwargs)
     with pytest.raises(YouTubeAnalyticsError):
         get_channel_analytics("token", **options)
+
+
+def test_analytics_rejects_provider_http_errors_without_leaking_provider_body():
+    import urllib.error
+
+    error = urllib.error.HTTPError(
+        "https://example.invalid", 403, "private provider message", {},
+        io.BytesIO(b'{"error":{"errors":[{"reason":"insufficientPermissions"}],"message":"secret detail"}}'),
+    )
+    with pytest.raises(YouTubeAnalyticsError, match="HTTP 403, reason insufficientPermissions") as caught:
+        get_channel_analytics(
+            "token", start_date="2026-01-01", end_date="2026-01-02",
+            opener=lambda *args, **kwargs: (_ for _ in ()).throw(error),
+        )
+    assert "secret detail" not in str(caught.value)
+    assert "private provider message" not in str(caught.value)
+
+
+def test_analytics_sanitizes_transport_errors():
+    def broken(request, timeout):
+        raise OSError("socket details and bearer token")
+
+    with pytest.raises(YouTubeAnalyticsError, match="request failed") as caught:
+        get_channel_analytics(
+            "token", start_date="2026-01-01", end_date="2026-01-02", opener=broken
+        )
+    assert "bearer token" not in str(caught.value)
+
+
+@pytest.mark.parametrize("raw", [b"not-json", b"\\xff", b"null", b"[]"])
+def test_analytics_rejects_invalid_json_and_non_object_payloads(raw):
+    with pytest.raises(YouTubeAnalyticsError):
+        get_channel_analytics(
+            "token", start_date="2026-01-01", end_date="2026-01-02",
+            opener=lambda *args, **kwargs: Response(raw),
+        )
+
+
+def test_analytics_rejects_header_changes_and_invalid_header_shapes():
+    calls = 0
+
+    def changed_headers(request, timeout):
+        nonlocal calls
+        calls += 1
+        header = "day" if calls == 1 else "views"
+        return Response(json.dumps({
+            "columnHeaders": [{"name": header}],
+            "rows": [["x"] for _ in range(200 if calls == 1 else 1)],
+        }).encode())
+
+    with pytest.raises(YouTubeAnalyticsError, match="headers changed"):
+        get_channel_analytics(
+            "token", start_date="2026-01-01", end_date="2026-01-02",
+            opener=changed_headers,
+        )
+
+    for headers in ([{"name": 3}], ["day"]):
+        payload = {"columnHeaders": headers, "rows": []}
+        with pytest.raises(YouTubeAnalyticsError, match="column header"):
+            get_channel_analytics(
+                "token", start_date="2026-01-01", end_date="2026-01-02",
+                opener=make_opener(payload)[0],
+            )
+
+
+def test_analytics_caps_five_full_pages_and_marks_truncation():
+    starts = []
+
+    def opener(request, timeout):
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(request.full_url).query)
+        start = int(query["startIndex"][0])
+        starts.append(start)
+        rows = [[f"row-{index}"] for index in range(start, start + 200)]
+        return Response(json.dumps({"columnHeaders": [{"name": "day"}], "rows": rows}).encode())
+
+    result = get_channel_analytics(
+        "token", start_date="2026-01-01", end_date="2026-01-02", opener=opener
+    )
+    assert starts == [1, 201, 401, 601, 801]
+    assert result["row_count"] == 1000
+    assert result["truncated"] is True
+
+
+def test_analytics_rejects_invalid_row_and_page_shapes():
+    cases = [
+        {"columnHeaders": "bad", "rows": []},
+        {"columnHeaders": [], "rows": "bad"},
+        {"columnHeaders": [{"name": "day"}], "rows": [["a"], ["b", "extra"]]},
+    ]
+    for payload in cases:
+        with pytest.raises(YouTubeAnalyticsError):
+            get_channel_analytics(
+                "token", start_date="2026-01-01", end_date="2026-01-02",
+                opener=make_opener(payload)[0],
+            )
