@@ -20,6 +20,7 @@ _ALLOWED_METRICS = frozenset({
 })
 _ALLOWED_DIMENSIONS = frozenset({
     "day", "video", "country", "deviceType", "trafficSourceType", "elapsedVideoTimeRatio",
+    "creatorContentType",
 })
 
 
@@ -94,7 +95,7 @@ def get_channel_analytics(
             "endDate": end_date,
             "metrics": ",".join(metrics),
             "dimensions": dimension,
-            "sort": "-views" if dimension == "video" else dimension,
+            "sort": "-views" if "video" in dimension.split(",") else dimension,
             "maxResults": "200",
             "startIndex": str(page * 200 + 1),
         }

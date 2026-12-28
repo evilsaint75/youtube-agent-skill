@@ -57,7 +57,7 @@ from youtube_agent.store import JobStore
 from youtube_agent.video_pipeline import load_project, render_project, validate_project
 from youtube_agent.youtube_api import get_channel_details, list_recent_channel_videos, get_video_details
 from youtube_agent.youtube_analytics import get_channel_analytics
-from youtube_agent.analytics_insights import summarize_daily_report, summarize_weekly_report, summarize_video_cohorts
+from youtube_agent.analytics_insights import summarize_content_type_report, summarize_daily_report, summarize_weekly_report, summarize_video_cohorts
 from youtube_agent.experiments import ExperimentRegistry
 from youtube_agent.youtube_upload import (
     UploadMetadata,
@@ -127,6 +127,7 @@ def agent3_status() -> dict[str, Any]:
             "publication-month video cohorts and runtime-band summaries with period views and watch-time metrics",
             "channel-scoped experiment registry with append-only observation and outcome notes",
             "weekly channel analytics reports grouped by ISO week with partial-week flags and leading videos",
+            "Shorts, on-demand video and livestream comparisons using official Analytics content-type labels",
             "unit tests and GitHub Actions CI workflow",
         ],
         "not_implemented": [
@@ -937,6 +938,34 @@ def add_youtube_experiment_note(
 def list_youtube_experiments(channel_id: str, limit: int = 50) -> dict[str, Any]:
     """List experiments for one channel, newest first."""
     return {"channel_id": channel_id, "experiments": experiment_registry.list(channel_id, limit)}
+
+
+@mcp.tool()
+def get_youtube_video_format_comparison(
+    account_subject: str, channel_id: str, start_date: str, end_date: str,
+) -> dict[str, Any]:
+    """Compare Shorts, on-demand videos and livestreams using official Analytics labels."""
+    access_token, expires_in, scopes = _refresh_channel_access_token(account_subject, channel_id)
+    if YOUTUBE_ANALYTICS_READONLY_SCOPE not in scopes:
+        raise PermissionError(
+            "YouTube Analytics permission is not connected; reconnect with "
+            "connect_google_account(include_analytics=True)"
+        )
+    report = get_channel_analytics(
+        access_token, start_date=start_date, end_date=end_date,
+        metrics=("views", "estimatedMinutesWatched"),
+        dimension="creatorContentType",
+    )
+    summary = summarize_content_type_report(report)
+    return {
+        "channel_id": channel_id,
+        "start_date": start_date,
+        "end_date": end_date,
+        **summary,
+        "truncated": report["truncated"],
+        "credential_expires_in": expires_in,
+        "granted_scopes": list(scopes),
+    }
 
 
 @mcp.tool()

@@ -55,7 +55,7 @@
 - [ ] Thumbnail impressions CTR: not exposed as a supported metric in the current YouTube Analytics API reporting surface; do not substitute ad-impression CTR.
 - [x] Per-video date-range views/watch-time comparisons with video title and metadata enrichment.
 - [x] Publication-month video cohorts with date-range views, estimated watch time and weighted average view duration.
-- [ ] Format comparisons (Shorts versus long-form) pending reliable format classification.
+- [x] Channel-level format comparisons using the official YouTube Analytics creatorContentType dimension (Shorts, video on demand, livestreams, stories and unspecified); aggregates by selected date range, not per-video format labels.
 - [x] Local channel-scoped experiment registry with hypotheses, change descriptions, success metrics, baselines and append-only outcome notes; no automatic causal attribution.
 - [x] Weekly channel reports for explicit date ranges, grouped by ISO week with partial-week flags, period summary, leading videos and cautious investigation prompts.
 

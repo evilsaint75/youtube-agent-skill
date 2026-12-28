@@ -151,3 +151,38 @@ def test_weekly_summary_rejects_duplicate_dates():
     import pytest
     with pytest.raises(ValueError, match="duplicate"):
         summarize_weekly_report(report)
+
+
+
+
+def test_content_type_report_uses_official_format_labels():
+    from youtube_agent.analytics_insights import summarize_content_type_report
+
+    report = {
+        "column_headers": [
+            {"name": "creatorContentType"}, {"name": "views"},
+            {"name": "estimatedMinutesWatched"},
+        ],
+        "rows": [["shorts", 12, 3], ["videoOnDemand", 7, 4], ["liveStream", 2, 8]],
+    }
+    result = summarize_content_type_report(report)
+    assert result["format_count"] == 3
+    assert result["formats"][0] == {
+        "content_type": "SHORTS", "views": 12, "estimated_minutes_watched": 3,
+    }
+    assert "does not classify individual video IDs" in result["method_note"]
+
+
+def test_content_type_report_rejects_unknown_type():
+    import pytest
+    from youtube_agent.analytics_insights import summarize_content_type_report
+
+    report = {
+        "column_headers": [
+            {"name": "creatorContentType"}, {"name": "views"},
+            {"name": "estimatedMinutesWatched"},
+        ],
+        "rows": [["notAType", 1, 1]],
+    }
+    with pytest.raises(ValueError, match="unknown format"):
+        summarize_content_type_report(report)

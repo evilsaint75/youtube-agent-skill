@@ -194,3 +194,37 @@ def summarize_video_cohorts(videos: list[dict[str, Any]]) -> dict[str, Any]:
         "videos_with_duration": sum(x["video_count"] for x in duration_bands),
         "method_note": "Groups only videos returned by the selected date-range Analytics report, by publication month and runtime band. Runtime bands are not a Shorts-versus-long-form classification: the Data API response does not establish aspect ratio or actual YouTube format. Period metrics are not lifetime totals; small or incomplete cohorts should not be treated as causal evidence.",
     }
+
+
+
+
+def summarize_content_type_report(report: dict[str, Any]) -> dict[str, Any]:
+    """Aggregate official creatorContentType Analytics rows; never infer format from runtime."""
+    headers, rows = report.get("column_headers"), report.get("rows")
+    if not isinstance(headers, list) or not isinstance(rows, list):
+        raise ValueError("Content type report must contain column_headers and rows")
+    names = [item.get("name") for item in headers if isinstance(item, dict)]
+    if len(names) != len(headers) or len(set(names)) != len(names):
+        raise ValueError("Content type report headers are invalid")
+    required = ("creatorContentType", "views", "estimatedMinutesWatched")
+    if any(name not in names for name in required):
+        raise ValueError("Content type report is missing required columns")
+    indexes = {name: names.index(name) for name in names}
+    type_labels = {"liveStream": "LIVE_STREAM", "shorts": "SHORTS", "story": "STORY", "videoOnDemand": "VIDEO_ON_DEMAND", "unspecified": "UNSPECIFIED"}
+    formats = []
+    for row in rows:
+        if not isinstance(row, list) or len(row) != len(names):
+            raise ValueError("Content type report row is invalid")
+        content_type = row[indexes["creatorContentType"]]
+        views, minutes = row[indexes["views"]], row[indexes["estimatedMinutesWatched"]]
+        if content_type not in type_labels:
+            raise ValueError("Content type report contains an unknown format")
+        if type(views) is not int or views < 0 or type(minutes) is not int or minutes < 0:
+            raise ValueError("Content type report contains invalid metrics")
+        formats.append({"content_type": type_labels[content_type], "views": views, "estimated_minutes_watched": minutes})
+    formats.sort(key=lambda item: item["views"], reverse=True)
+    return {
+        "formats": formats,
+        "format_count": len(formats),
+        "method_note": "Format labels come from YouTube Analytics creatorContentType values (SHORTS, VIDEO_ON_DEMAND, LIVE_STREAM, STORY, UNSPECIFIED), not duration heuristics. Metrics are aggregated by content type for the selected date range; this report does not classify individual video IDs. Types with no report rows are not assumed to have zero activity.",
+    }
