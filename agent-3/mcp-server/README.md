@@ -27,7 +27,7 @@ Local-first MCP foundation for YouTube Agent 3.0.
 - Google desktop OAuth 2.0 authorization-code flow with PKCE, state-checked loopback callback, verified Google identity, authenticated YouTube channel listing, explicit channel selection, and channel-isolated refresh-token storage in supported OS keyrings.
 - MCP tools for Google sign-in, channel selection, connection status, disconnect and bounded-scope access-token refresh; short-lived access tokens remain in process memory only.
 - Read-only YouTube Data API tools for channel details/statistics and recent videos, plus YouTube Analytics reporting for daily or selected-dimension views, watch time, engagement and subscriber metrics.
-- Separate opt-in consent for the YouTube upload scope and a library-only resumable upload foundation: private/unlisted privacy only, exact approval bound to channel/job/file SHA-256/metadata, bounded chunk transfer and byte-offset reconciliation. No MCP upload execution tool is exposed yet; durable session recovery and non-production end-to-end validation remain open.
+- Separate opt-in consent for the YouTube upload scope and a library-only resumable upload foundation: private/unlisted privacy only, exact approval bound to channel/job/file SHA-256/metadata, bounded chunk transfer and byte-offset reconciliation. The `youtube-agent3-approve-upload` command requires an interactive exact-hash confirmation and records approval only; no MCP upload execution tool is exposed yet. Durable session recovery and non-production end-to-end validation remain open.
 - Analytics permission is opt-in: call `connect_google_account(include_analytics=True)` to request the additional `yt-analytics.readonly` scope. Default sign-in does not request Analytics access. `get_youtube_channel_analytics` refuses to run unless that separate scope is stored for the selected channel.
 - Unit tests and GitHub Actions CI workflow.
 
@@ -77,7 +77,7 @@ python server.py
 
 The MCP server uses ./data/agent3.sqlite3 by default. Override with YOUTUBE_AGENT_DB. SQLite is local development storage only. The audit/approval store is also a single-process local foundation; it does not provide authenticated operator identities, distributed coordination or production-grade tamper evidence.
 
-## Command-line diagnostics
+## Command-line diagnostics and upload approval
 
 After installing the package in the Python environment, run the read-only diagnostics:
 
@@ -88,6 +88,14 @@ youtube-agent3 --db ./data/agent3.sqlite3 --json doctor
 ```
 
 `status` prints an informational summary. `doctor` exits non-zero if the database is missing, unreadable, fails SQLite integrity checking, or lacks the expected jobs/audit/approval tables. Diagnostics open an existing database in read-only mode and never create, migrate, repair, or delete data. Set `YOUTUBE_AGENT_DB` or pass `--db` to select the database.
+
+To create a one-time private/unlisted upload approval, run the separate interactive command after preparing a local video file:
+
+```bash
+youtube-agent3-approve-upload --db ./data/agent3.sqlite3 --channel-id UC... --job-id job-123 --video ./output/final.mp4 --title "Reviewed video title" --privacy private --not-made-for-kids
+```
+
+Supply `--made-for-kids` or `--not-made-for-kids` explicitly. The command displays the file SHA-256, metadata and privacy state, then requires the exact phrase containing the hash prefix. A wrong answer records a rejection. It does not upload anything. The actor label is local and unverified; this is not an authenticated multi-user approval service.
 
 ## MCP tools
 
