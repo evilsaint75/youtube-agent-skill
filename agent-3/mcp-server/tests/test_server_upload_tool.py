@@ -372,3 +372,27 @@ def test_exact_upload_approval_claim_is_atomic_under_concurrent_calls(monkeypatc
         decided_by="test-operator-unverified",
     )
     assert claim(99) is True
+
+def test_disconnect_clears_resumable_sessions_before_refresh_credential(monkeypatch, tmp_path):
+    server = load_server(monkeypatch, tmp_path)
+    order = []
+
+    class Vault:
+        def delete(self, subject, channel_id):
+            order.append(("credential", subject, channel_id))
+            return True
+
+    monkeypatch.setattr(server, "KeyringCredentialVault", lambda: Vault())
+
+    def clear_sessions(vault, *, account_subject, channel_id):
+        order.append(("sessions", account_subject, channel_id))
+        return 2
+
+    monkeypatch.setattr(server, "delete_all_resumable_upload_sessions", clear_sessions)
+    result = server.disconnect_google_channel("subject", "UC123")
+    assert result == {
+        "disconnected": True,
+        "channel_id": "UC123",
+        "upload_sessions_deleted": 2,
+    }
+    assert [entry[0] for entry in order] == ["sessions", "credential"]
