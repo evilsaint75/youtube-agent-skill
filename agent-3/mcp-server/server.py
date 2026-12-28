@@ -25,6 +25,7 @@ from youtube_agent.comfyui_local import (
     generate_manifest_scene_images,
 )
 from youtube_agent.local_media import DEFAULT_WHISPER_MODEL, inspect_video, transcribe_audio
+from youtube_agent.jobs import transition_work_item
 from youtube_agent.local_providers import (
     DEFAULT_LOCAL_MODEL,
     LocalNarrator,
@@ -411,6 +412,20 @@ def get_work_item(job_id: str) -> dict[str, Any] | None:
     """Read a persisted work item by its ID."""
     job = store.get_job(job_id)
     return job.to_dict() if job else None
+
+
+@mcp.tool()
+def transition_work_item_local(
+    job_id: str, channel_id: str, new_status: str,
+) -> dict[str, Any]:
+    """Record a guarded work-item state transition and append an audit event.
+
+    This updates bookkeeping only; it does not dispatch, upload or publish work.
+    """
+    return transition_work_item(
+        store, audit_store, job_id=job_id,
+        channel_id=channel_id, new_status=new_status,
+    )
 
 
 @mcp.tool()
