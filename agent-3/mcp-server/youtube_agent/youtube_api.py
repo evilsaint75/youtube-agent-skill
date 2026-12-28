@@ -1,0 +1,157 @@
+"""Bounded, read-only YouTube Data API helpers.
+
+Only fixed Google API origins and read-only GET operations are used. Responses
+are size-limited and projected onto a small set of fields before returning.
+"""
+from __future__ import annotations
+
+import json
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import Any, Callable
+
+_API_ROOT = "https://www.googleapis.com/youtube/v3/"
+_MAX_RESPONSE_BYTES = 256 * 1024
+_TIMEOUT_SECONDS = 15
+
+
+class YouTubeReadError(RuntimeError):
+    """Raised when a bounded YouTube read operation fails."""
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _get_json(
+    resource: str,
+    params: dict[str, str],
+    access_token: str,
+    *,
+    opener: Callable[..., Any] | None = None,
+) -> dict[str, Any]:
+    if resource not in {"channels", "search"}:
+        raise YouTubeReadError("YouTube API resource is not allowed")
+    if not isinstance(access_token, str) or not access_token or len(access_token) > 16384:
+        raise YouTubeReadError("Google access token is invalid")
+    query = urllib.parse.urlencode(params)
+    request = urllib.request.Request(
+        _API_ROOT + resource + "?" + query,
+        headers={"Accept": "application/json", "Authorization": f"Bearer {access_token}"},
+        method="GET",
+    )
+    if opener is None:
+        opener = urllib.request.build_opener(_NoRedirectHandler()).open
+    try:
+        response = opener(request, timeout=_TIMEOUT_SECONDS)
+        with response:
+            raw = response.read(_MAX_RESPONSE_BYTES + 1)
+            status = getattr(response, "status", 200)
+    except urllib.error.HTTPError:
+        raise YouTubeReadError("YouTube API rejected the read request") from None
+    except Exception:
+        raise YouTubeReadError("YouTube API request failed") from None
+    if status != 200 or len(raw) > _MAX_RESPONSE_BYTES:
+        raise YouTubeReadError("YouTube API response was invalid or too large")
+    try:
+        payload = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise YouTubeReadError("YouTube API response was not valid JSON") from None
+    if not isinstance(payload, dict):
+        raise YouTubeReadError("YouTube API response was invalid")
+    return payload
+
+
+def get_channel_details(
+    channel_id: str,
+    access_token: str,
+    *,
+    opener: Callable[..., Any] | None = None,
+) -> dict[str, Any]:
+    """Read public/owner-visible channel metadata and statistics for one channel."""
+    if not isinstance(channel_id, str) or not channel_id or len(channel_id) > 128:
+        raise YouTubeReadError("YouTube channel ID is invalid")
+    payload = _get_json(
+        "channels",
+        {"part": "snippet,statistics,contentDetails", "id": channel_id, "maxResults": "1"},
+        access_token,
+        opener=opener,
+    )
+    items = payload.get("items")
+    if not isinstance(items, list) or len(items) > 1:
+        raise YouTubeReadError("YouTube channel response is invalid")
+    if not items:
+        return {"found": False, "channel_id": channel_id}
+    item = items[0]
+    if not isinstance(item, dict) or item.get("id") != channel_id:
+        raise YouTubeReadError("YouTube channel identity did not match the request")
+    snippet = item.get("snippet") if isinstance(item.get("snippet"), dict) else {}
+    statistics = item.get("statistics") if isinstance(item.get("statistics"), dict) else {}
+    return {
+        "found": True,
+        "channel_id": channel_id,
+        "title": snippet.get("title"),
+        "description": snippet.get("description"),
+        "published_at": snippet.get("publishedAt"),
+        "custom_url": snippet.get("customUrl"),
+        "statistics": {
+            key: statistics[key]
+            for key in ("viewCount", "subscriberCount", "hiddenSubscriberCount", "videoCount")
+            if key in statistics
+        },
+    }
+
+
+def list_recent_channel_videos(
+    channel_id: str,
+    access_token: str,
+    *,
+    limit: int = 10,
+    opener: Callable[..., Any] | None = None,
+) -> list[dict[str, Any]]:
+    """List recent video search results for a channel, with bounded result count."""
+    if not isinstance(channel_id, str) or not channel_id or len(channel_id) > 128:
+        raise YouTubeReadError("YouTube channel ID is invalid")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 25:
+        raise YouTubeReadError("Video result limit must be between 1 and 25")
+    payload = _get_json(
+        "search",
+        {
+            "part": "snippet",
+            "channelId": channel_id,
+            "type": "video",
+            "order": "date",
+            "maxResults": str(limit),
+        },
+        access_token,
+        opener=opener,
+    )
+    items = payload.get("items")
+    if not isinstance(items, list) or len(items) > limit:
+        raise YouTubeReadError("YouTube video list response is invalid")
+    results = []
+    for item in items:
+        if not isinstance(item, dict):
+            raise YouTubeReadError("YouTube video entry is invalid")
+        identifier = item.get("id")
+        snippet = item.get("snippet")
+        video_id = identifier.get("videoId") if isinstance(identifier, dict) else None
+        if (
+            not isinstance(video_id, str) or not video_id or len(video_id) > 64
+            or not isinstance(snippet, dict)
+            or snippet.get("channelId") != channel_id
+        ):
+            raise YouTubeReadError("YouTube video identity is invalid")
+        results.append({
+            "video_id": video_id,
+            "title": snippet.get("title"),
+            "description": snippet.get("description"),
+            "published_at": snippet.get("publishedAt"),
+            "thumbnail_url": (
+                snippet.get("thumbnails", {}).get("medium", {}).get("url")
+                if isinstance(snippet.get("thumbnails"), dict) else None
+            ),
+        })
+    return results
