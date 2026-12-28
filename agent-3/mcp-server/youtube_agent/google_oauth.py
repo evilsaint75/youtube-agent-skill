@@ -172,7 +172,7 @@ def exchange_google_authorization_code(
         or "https://www.googleapis.com/auth/youtube.readonly" not in granted_scopes
         or "openid" not in granted_scopes
     ):
-        raise GoogleTokenExchangeError("Google granted scopes do not match requested read-only access")
+        raise GoogleTokenExchangeError("Google granted scopes do not match requested access")
 
     verifier = id_token_verifier or _google_id_token_verifier
     try:
