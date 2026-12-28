@@ -17,12 +17,14 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 GOOGLE_AUTHORIZATION_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
 YOUTUBE_READONLY_SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
 YOUTUBE_ANALYTICS_READONLY_SCOPE = "https://www.googleapis.com/auth/yt-analytics.readonly"
+YOUTUBE_UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload"
 OIDC_SCOPES = ("openid", "email")
 DEFAULT_READ_SCOPES = (*OIDC_SCOPES, YOUTUBE_READONLY_SCOPE)
 _ALLOWED_SCOPES = frozenset((
     *OIDC_SCOPES,
     YOUTUBE_READONLY_SCOPE,
     YOUTUBE_ANALYTICS_READONLY_SCOPE,
+    YOUTUBE_UPLOAD_SCOPE,
 ))
 
 
