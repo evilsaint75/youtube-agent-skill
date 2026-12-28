@@ -1,5 +1,6 @@
 import ast
 import importlib.util
+import inspect
 from pathlib import Path
 
 
@@ -61,3 +62,5 @@ def test_expected_tools_are_exposed_by_fastmcp(monkeypatch, tmp_path):
         "list_youtube_channel_videos",
     }
     assert expected <= registered
+    assert inspect.signature(server.connect_google_account).parameters["include_upload"].default is False
+    assert "upload_video_resumable" not in registered

@@ -1,0 +1,200 @@
+import hashlib
+import io
+import json
+import pytest
+
+from youtube_agent.youtube_upload import (
+    UploadMetadata,
+    YouTubeUploadError,
+    build_upload_approval_scope,
+    initiate_resumable_upload,
+    inspect_upload_file,
+    query_resumable_upload,
+    transfer_resumable_upload,
+)
+
+
+class Response(io.BytesIO):
+    def __init__(self, body=b"", status=200, headers=None):
+        super().__init__(body)
+        self.status = status
+        self.headers = headers or {}
+
+
+class Approval:
+    def __init__(self, allowed=True):
+        self.allowed = allowed
+        self.calls = []
+
+    def has_exact_approval(self, **kwargs):
+        self.calls.append(kwargs)
+        return self.allowed
+
+
+def make_file(tmp_path, name="draft.mp4", body=b"video bytes"):
+    path = tmp_path / name
+    path.write_bytes(body)
+    return path
+
+
+def test_approval_scope_binds_channel_job_file_metadata_and_private_status(tmp_path):
+    path = make_file(tmp_path)
+    info = inspect_upload_file(path)
+    metadata = UploadMetadata("Reviewed title", "Description", ("tag",), "22", "unlisted", False)
+    scope = build_upload_approval_scope(
+        channel_id="channel-1", job_id="job-1", file_info=info, metadata=metadata
+    )
+    assert scope["channel_id"] == "channel-1"
+    assert scope["job_id"] == "job-1"
+    assert scope["file_sha256"] == info["file_sha256"]
+    assert scope["metadata"]["snippet"]["title"] == "Reviewed title"
+    assert scope["privacy_status"] == "unlisted"
+    assert scope["scheduled_at"] is None
+
+
+def test_upload_refuses_without_exact_approval_and_does_not_call_google(tmp_path):
+    path = make_file(tmp_path)
+    info = inspect_upload_file(path)
+    approval = Approval(False)
+    with pytest.raises(YouTubeUploadError, match="Exact human approval"):
+        initiate_resumable_upload(
+            access_token="token", granted_scopes=("https://www.googleapis.com/auth/youtube.upload",), file_info=info, metadata=UploadMetadata("Title"),
+            approval_store=approval, channel_id="channel-1", job_id="job-1",
+            opener=lambda *args, **kwargs: pytest.fail("Google must not be called"),
+        )
+    assert approval.calls[0]["action"] == "upload_private"
+
+
+def test_upload_scope_is_required_before_any_approval_or_network_request(tmp_path):
+    info = inspect_upload_file(make_file(tmp_path))
+    approval = Approval()
+    with pytest.raises(YouTubeUploadError, match="upload OAuth permission"):
+        initiate_resumable_upload(
+            access_token="token",
+            granted_scopes=("openid", "https://www.googleapis.com/auth/youtube.readonly"),
+            file_info=info,
+            metadata=UploadMetadata("Title"),
+            approval_store=approval,
+            channel_id="channel",
+            job_id="job",
+            opener=lambda *args, **kwargs: pytest.fail("Google must not be called"),
+        )
+    assert approval.calls == []
+
+
+def test_initiate_upload_uses_fixed_endpoint_and_validates_google_session_url(tmp_path):
+    path = make_file(tmp_path)
+    info = inspect_upload_file(path)
+    approval = Approval()
+    captured = []
+
+    def opener(request, timeout):
+        captured.append(request)
+        return Response(
+            status=200,
+            headers={"Location": "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=session-123"},
+        )
+
+    session = initiate_resumable_upload(
+        access_token="token", granted_scopes=("https://www.googleapis.com/auth/youtube.upload",), file_info=info, metadata=UploadMetadata("Title", privacy_status="private"),
+        approval_store=approval, channel_id="channel-1", job_id="job-1", opener=opener,
+    )
+    request = captured[0]
+    assert request.full_url.startswith("https://www.googleapis.com/upload/youtube/v3/videos?")
+    assert request.get_method() == "POST"
+    assert request.get_header("Authorization") == "Bearer token"
+    assert request.get_header("X-upload-content-length") == str(info["file_size"])
+    assert session.file_sha256 == info["file_sha256"]
+    assert session.privacy_status == "private"
+    assert "session-123" not in repr(session)
+
+
+@pytest.mark.parametrize("privacy", ["public", "scheduled", ""])
+def test_upload_metadata_rejects_public_or_unknown_privacy(privacy):
+    with pytest.raises(YouTubeUploadError):
+        build_upload_approval_scope(
+            channel_id="channel", job_id="job",
+            file_info={"file_sha256": "a" * 64, "file_size": 1, "mime_type": "video/mp4"},
+            metadata=UploadMetadata("Title", privacy_status=privacy),
+        )
+
+
+def test_initiate_rejects_untrusted_session_url(tmp_path):
+    info = inspect_upload_file(make_file(tmp_path))
+    with pytest.raises(YouTubeUploadError, match="unsafe upload session"):
+        initiate_resumable_upload(
+            access_token="token", granted_scopes=("https://www.googleapis.com/auth/youtube.upload",), file_info=info, metadata=UploadMetadata("Title"),
+            approval_store=Approval(), channel_id="channel", job_id="job",
+            opener=lambda *args, **kwargs: Response(
+                headers={"Location": "https://attacker.example/session"}
+            ),
+        )
+
+
+def test_reconcile_upload_offset_and_transfer_completed_video(tmp_path):
+    body = b"x" * 300000
+    path = make_file(tmp_path, body=body)
+    info = inspect_upload_file(path)
+    approval = Approval()
+    session = initiate_resumable_upload(
+        access_token="token", granted_scopes=("https://www.googleapis.com/auth/youtube.upload",), file_info=info, metadata=UploadMetadata("Title", privacy_status="unlisted"),
+        approval_store=approval, channel_id="channel", job_id="job",
+        opener=lambda *args, **kwargs: Response(
+            headers={"Location": "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=session"}
+        ),
+    )
+    reconciled = query_resumable_upload(
+        session,
+        opener=lambda *args, **kwargs: Response(status=308, headers={"Range": "bytes=0-99999"}),
+    )
+    assert reconciled.next_byte_offset == 100000
+
+    sent = []
+    def transfer(request, timeout):
+        sent.append(request)
+        return Response(json.dumps({"id": "abcdefghijk"}).encode(), status=201)
+
+    result = transfer_resumable_upload(reconciled, path, chunk_size=256 * 1024, opener=transfer)
+    assert result.video_id == "abcdefghijk"
+    assert result.privacy_status == "unlisted"
+    assert len(sent) == 1
+    assert sent[0].get_header("Content-range") == f"bytes 100000-{len(body)-1}/{len(body)}"
+
+
+def test_transfer_rejects_file_changed_after_approval(tmp_path):
+    path = make_file(tmp_path)
+    info = inspect_upload_file(path)
+    session = initiate_resumable_upload(
+        access_token="token", granted_scopes=("https://www.googleapis.com/auth/youtube.upload",), file_info=info, metadata=UploadMetadata("Title"),
+        approval_store=Approval(), channel_id="channel", job_id="job",
+        opener=lambda *args, **kwargs: Response(
+            headers={"Location": "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=session"}
+        ),
+    )
+    path.write_bytes(b"changed")
+    with pytest.raises(YouTubeUploadError, match="changed after approval"):
+        transfer_resumable_upload(session, path, opener=lambda *args, **kwargs: pytest.fail("No request expected"))
+
+def test_reconcile_detects_upload_already_completed(tmp_path):
+    path_body = b"video bytes"
+    digest_info = {
+        "file_size": len(path_body),
+        "file_sha256": hashlib.sha256(path_body).hexdigest(),
+        "mime_type": "video/mp4",
+    }
+    from youtube_agent.youtube_upload import ResumableUploadSession
+
+    session = ResumableUploadSession(
+        "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=session",
+        len(path_body), digest_info["file_sha256"], "video/mp4", "private",
+    )
+    reconciled = query_resumable_upload(
+        session,
+        opener=lambda *args, **kwargs: Response(
+            json.dumps({"id": "abcdefghijk"}).encode(), status=200
+        ),
+    )
+    assert reconciled.completed_video_id == "abcdefghijk"
+    result = transfer_resumable_upload(reconciled, make_file(tmp_path, body=path_body))
+    assert result.video_id == "abcdefghijk"
+    assert result.privacy_status == "private"

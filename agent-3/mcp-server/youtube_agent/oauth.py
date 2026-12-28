@@ -17,12 +17,14 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 GOOGLE_AUTHORIZATION_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
 YOUTUBE_READONLY_SCOPE = "https://www.googleapis.com/auth/youtube.readonly"
 YOUTUBE_ANALYTICS_READONLY_SCOPE = "https://www.googleapis.com/auth/yt-analytics.readonly"
+YOUTUBE_UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.upload"
 OIDC_SCOPES = ("openid", "email")
 DEFAULT_READ_SCOPES = (*OIDC_SCOPES, YOUTUBE_READONLY_SCOPE)
 _ALLOWED_SCOPES = frozenset((
     *OIDC_SCOPES,
     YOUTUBE_READONLY_SCOPE,
     YOUTUBE_ANALYTICS_READONLY_SCOPE,
+    YOUTUBE_UPLOAD_SCOPE,
 ))
 
 
@@ -65,8 +67,10 @@ def build_google_authorization_url(
 ) -> str:
     """Build a least-privilege Google authorization URL for a desktop client.
 
-    Only the read-only YouTube scopes and OIDC identity scopes are accepted.
-    The caller must bind a loopback listener before building this URL, retain
+    Only approved read-only, Analytics-read-only, upload and OIDC scopes are
+    accepted. Upload scope is never requested by default and must be an explicit
+    operator choice. The caller must bind a loopback listener before building
+    this URL, retain
     the verifier/state only in process memory, and open the URL in the system
     browser. No client secret is accepted or serialized.
     """
@@ -80,6 +84,8 @@ def build_google_authorization_url(
         raise OAuthConfigurationError("OAuth scopes must be a unique non-empty tuple")
     if any(scope not in _ALLOWED_SCOPES for scope in scopes):
         raise OAuthConfigurationError("Requested OAuth scope is not allowed")
+    if not set(OIDC_SCOPES).issubset(scopes) or YOUTUBE_READONLY_SCOPE not in scopes:
+        raise OAuthConfigurationError("Google desktop sign-in requires OIDC and YouTube read-only scopes")
 
     try:
         redirect = urlsplit(redirect_uri)
