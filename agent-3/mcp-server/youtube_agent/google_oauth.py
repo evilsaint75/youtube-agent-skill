@@ -458,7 +458,11 @@ def refresh_google_access_token(
     access_token = payload.get("access_token")
     expires_in = payload.get("expires_in")
     scope_text = payload.get("scope")
-    scopes = tuple(sorted(set(scope_text.split()))) if isinstance(scope_text, str) else expected_scopes
+    granted_scope_set = set(scope_text.split()) if isinstance(scope_text, str) else set(expected_scopes)
+    if "https://www.googleapis.com/auth/userinfo.email" in granted_scope_set:
+        granted_scope_set.remove("https://www.googleapis.com/auth/userinfo.email")
+        granted_scope_set.add("email")
+    scopes = tuple(sorted(granted_scope_set))
     if (
         not isinstance(access_token, str) or not access_token or len(access_token) > 16384
         or isinstance(expires_in, bool) or not isinstance(expires_in, int)

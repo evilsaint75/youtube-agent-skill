@@ -476,3 +476,23 @@ def test_refresh_includes_configured_desktop_client_secret():
         opener=opener,
     )
     assert seen["form"]["client_secret"] == ["synthetic-desktop-secret"]
+
+def test_refresh_token_exchange_normalizes_google_canonical_email_scope():
+    from youtube_agent.google_oauth import refresh_google_access_token
+
+    canonical_scopes = tuple(
+        "https://www.googleapis.com/auth/userinfo.email" if scope == "email" else scope
+        for scope in DEFAULT_READ_SCOPES
+    )
+
+    def opener(request, timeout):
+        return FakeResponse(json.dumps({
+            "access_token": "new-access-token", "expires_in": 3600,
+            "scope": " ".join(canonical_scopes),
+        }).encode())
+
+    refreshed = refresh_google_access_token(
+        client_id="desktop-client", refresh_token="refresh-secret",
+        expected_scopes=tuple(DEFAULT_READ_SCOPES), opener=opener,
+    )
+    assert refreshed.scopes == tuple(sorted(DEFAULT_READ_SCOPES))
