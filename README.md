@@ -89,8 +89,9 @@ For local production setup, follow the [MCP server README](agent-3/mcp-server/RE
 
 This project is a prototype. In particular:
 
-- YouTube OAuth, uploading and publishing are **not implemented**.
-- YouTube analytics integration is **not implemented**.
+- Google desktop OAuth with PKCE, verified identity, explicit channel selection and OS-vault-backed credentials is implemented.
+- Read-only YouTube channel/video access and opt-in YouTube Analytics reporting are implemented.
+- YouTube uploading, scheduling, reconciliation and publishing are **not implemented**.
 - Automatic web research/source retrieval and independent fact verification are **not implemented**.
 - Claim evidence is operator-supplied and must be assessed by a person.
 - Asset rights records are human attestations, not legal advice or legal clearance.
