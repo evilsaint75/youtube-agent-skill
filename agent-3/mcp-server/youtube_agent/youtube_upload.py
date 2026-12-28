@@ -348,7 +348,7 @@ def transfer_resumable_upload(
                 )
                 response = _open(request, opener=opener)
                 with response:
-                    status = getattr(response, "status", 200)
+                    status = _response_status(response)
                     range_header = response.headers.get("Range", "")
                     payload = response.read(_MAX_METADATA_BYTES + 1)
                 if status in (200, 201):
