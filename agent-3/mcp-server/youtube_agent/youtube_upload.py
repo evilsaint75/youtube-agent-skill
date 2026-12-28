@@ -265,14 +265,21 @@ def initiate_resumable_upload(
 def query_resumable_upload(
     session: ResumableUploadSession,
     *,
+    access_token: str,
     opener: Callable[..., Any] | None = None,
 ) -> ResumableUploadSession:
     """Reconcile server-accepted byte offset after an interrupted transfer."""
     if not isinstance(session, ResumableUploadSession):
         raise YouTubeUploadError("Upload session is invalid")
+    if not isinstance(access_token, str) or not access_token or len(access_token) > 16384:
+        raise YouTubeUploadError("Google access token is invalid")
     request = urllib.request.Request(
         _validate_session_url(session.session_url),
-        headers={"Content-Length": "0", "Content-Range": f"bytes */{session.file_size}"},
+        headers={
+            "Authorization": f"Bearer {access_token}",
+            "Content-Length": "0",
+            "Content-Range": f"bytes */{session.file_size}",
+        },
         method="PUT",
     )
     response = _open(request, opener=opener)
@@ -313,12 +320,15 @@ def transfer_resumable_upload(
     session: ResumableUploadSession,
     file_path: str | Path,
     *,
+    access_token: str,
     chunk_size: int = _DEFAULT_CHUNK_BYTES,
     opener: Callable[..., Any] | None = None,
 ) -> UploadResult:
     """Transfer chunks from a reconciled offset; never changes privacy status."""
     if not isinstance(session, ResumableUploadSession):
         raise YouTubeUploadError("Upload session is invalid")
+    if not isinstance(access_token, str) or not access_token or len(access_token) > 16384:
+        raise YouTubeUploadError("Google access token is invalid")
     if session.completed_video_id:
         return UploadResult(
             session.completed_video_id, session.privacy_status,
@@ -355,6 +365,7 @@ def transfer_resumable_upload(
                     _validate_session_url(session.session_url),
                     data=chunk,
                     headers={
+                        "Authorization": f"Bearer {access_token}",
                         "Content-Length": str(len(chunk)),
                         "Content-Type": session.mime_type,
                         "Content-Range": f"bytes {offset}-{end}/{session.file_size}",
