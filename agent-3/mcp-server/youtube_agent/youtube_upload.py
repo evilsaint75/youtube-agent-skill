@@ -1,8 +1,8 @@
-"""Approval-gated, private/unlisted YouTube resumable upload foundation.
+"""Approval-gated, private/unlisted YouTube resumable upload primitives.
 
-No upload tool is exposed by this module. Callers must obtain an exact approval
-for the complete channel/job/file/metadata/privacy scope before initiating an
-upload. Public privacy states and scheduling are deliberately unsupported.
+Callers must obtain an exact approval for the complete channel/job/file/
+metadata/privacy scope before initiating an upload. Public privacy states and
+scheduling are deliberately unsupported.
 """
 from __future__ import annotations
 
