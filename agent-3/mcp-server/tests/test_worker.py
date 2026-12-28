@@ -106,3 +106,49 @@ def test_end_to_end_job_retry_and_completion_lifecycle(tmp_path):
     assert completed.status.value == "succeeded"
     assert persisted.status.value == "succeeded"
     assert persisted.error is None
+
+@pytest.mark.parametrize("kwargs", [
+    {"lease_seconds": 0},
+    {"lease_seconds": -1},
+    {"max_attempts": 0},
+    {"max_attempts": -1},
+    {"worker_id": "   "},
+])
+def test_claim_next_rejects_invalid_worker_lease_parameters(tmp_path, kwargs):
+    db = tmp_path / "jobs.sqlite3"
+    JobStore(db).create_job(channel_id="c1", kind="draft", payload={}, idempotency_key="a")
+    workers = WorkerLeaseStore(db)
+    options = {"worker_id": "worker-a", "lease_seconds": 60, "max_attempts": 3}
+    options.update(kwargs)
+    with pytest.raises(ValueError):
+        workers.claim_next(**options)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"lease_seconds": 0},
+    {"lease_seconds": -5},
+])
+def test_heartbeat_rejects_non_positive_lease_duration(tmp_path, kwargs):
+    db = tmp_path / "jobs.sqlite3"
+    job = JobStore(db).create_job(channel_id="c1", kind="draft", payload={}, idempotency_key="a")
+    workers = WorkerLeaseStore(db)
+    workers.claim_next("worker-a", now=job.created_at)
+    with pytest.raises(ValueError, match="lease_seconds"):
+        workers.heartbeat(job.id, "worker-a", **kwargs)
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"max_attempts": 0},
+    {"max_attempts": -1},
+    {"retry_delay_seconds": -1},
+    {"retry_delay_seconds": -100},
+])
+def test_finish_rejects_invalid_retry_policy(tmp_path, kwargs):
+    db = tmp_path / "jobs.sqlite3"
+    job = JobStore(db).create_job(channel_id="c1", kind="draft", payload={}, idempotency_key="a")
+    workers = WorkerLeaseStore(db)
+    workers.claim_next("worker-a", now=job.created_at)
+    options = {"succeeded": False, "max_attempts": 3, "retry_delay_seconds": 0}
+    options.update(kwargs)
+    with pytest.raises(ValueError):
+        workers.finish(job.id, "worker-a", now=job.created_at, **options)

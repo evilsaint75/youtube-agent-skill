@@ -29,8 +29,14 @@ class WorkerLeaseStore:
 
     def claim_next(self, worker_id: str, *, lease_seconds: int = 60,
                    max_attempts: int = 3, now: str | None = None) -> Job | None:
-        if not worker_id.strip() or lease_seconds < 1 or max_attempts < 1:
-            raise ValueError("worker_id and positive lease_seconds/max_attempts are required")
+        if (
+            not isinstance(worker_id, str) or not worker_id.strip()
+            or not isinstance(lease_seconds, int) or isinstance(lease_seconds, bool)
+            or not 1 <= lease_seconds <= 86400
+            or not isinstance(max_attempts, int) or isinstance(max_attempts, bool)
+            or max_attempts < 1
+        ):
+            raise ValueError("worker_id and valid positive lease_seconds/max_attempts are required")
         current = now or utc_now()
         expiry = (datetime.fromisoformat(current) + timedelta(seconds=lease_seconds)).isoformat()
         with sqlite3.connect(self.database, timeout=10) as db:
@@ -57,8 +63,8 @@ class WorkerLeaseStore:
 
     def heartbeat(self, job_id: str, worker_id: str, *, lease_seconds: int = 60,
                   now: str | None = None) -> bool:
-        if lease_seconds < 1:
-            raise ValueError("lease_seconds must be positive")
+        if not isinstance(lease_seconds, int) or isinstance(lease_seconds, bool) or not 1 <= lease_seconds <= 86400:
+            raise ValueError("lease_seconds must be between 1 and 86400")
         current = now or utc_now()
         expiry = (datetime.fromisoformat(current) + timedelta(seconds=lease_seconds)).isoformat()
         with sqlite3.connect(self.database, timeout=10) as db:
@@ -69,6 +75,12 @@ class WorkerLeaseStore:
     def finish(self, job_id: str, worker_id: str, *, succeeded: bool,
                error_code: str | None = None, max_attempts: int = 3,
                retry_delay_seconds: int = 0, now: str | None = None) -> Job:
+        if (
+            not isinstance(max_attempts, int) or isinstance(max_attempts, bool) or max_attempts < 1
+            or not isinstance(retry_delay_seconds, int) or isinstance(retry_delay_seconds, bool)
+            or not 0 <= retry_delay_seconds <= 86400
+        ):
+            raise ValueError("max_attempts must be positive and retry_delay_seconds must be between 0 and 86400")
         current = now or utc_now()
         with sqlite3.connect(self.database, timeout=10) as db:
             db.row_factory = sqlite3.Row
