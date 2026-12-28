@@ -257,6 +257,7 @@ def render_project(
     work = output.parent / f".{output.stem}_render"
     work.mkdir(parents=True, exist_ok=True)
     clips: list[Path] = []
+    temporary_outputs: list[Path] = []
     try:
         for index, scene in enumerate(project["scenes"], start=1):
             image = (base / scene["image"]).resolve()
@@ -312,6 +313,7 @@ def render_project(
         if narration_audio:
             total_duration = sum(float(scene["duration_seconds"]) for scene in project["scenes"])
             muxed = output.with_name(f".{output.stem}.narrated{output.suffix}")
+            temporary_outputs.append(muxed)
             audio_filter = "loudnorm=I=-16:TP=-1.5:LRA=11" if project.get(
                 "audio_normalization", "loudnorm"
             ) == "loudnorm" else "anull"
@@ -334,6 +336,7 @@ def render_project(
             subtitle_sidecar = str(sidecar)
             if project.get("burn_subtitles", False):
                 burned = output.with_name(f"{output.stem}.subtitled{output.suffix}")
+                temporary_outputs.append(burned)
                 subtitle_filter = f"subtitles=filename='{_subtitle_filter_path(sidecar)}'"
                 burn_result = subprocess.run(
                     [ffmpeg, "-y", "-i", str(output), "-vf", subtitle_filter,
@@ -345,6 +348,8 @@ def render_project(
                 burned.replace(output)
     finally:
         shutil.rmtree(work, ignore_errors=True)
+        for temporary_output in temporary_outputs:
+            temporary_output.unlink(missing_ok=True)
     from youtube_agent.local_media import inspect_video
     quality = (
         inspect_video(str(output), subtitle_path=subtitle_sidecar)
