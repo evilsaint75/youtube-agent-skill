@@ -106,6 +106,10 @@ youtube-agent3-approve-upload --db ./data/agent3.sqlite3 --channel-id UC... --jo
 
 Supply `--made-for-kids` or `--not-made-for-kids` explicitly. Before displaying the approval review, the command performs Google desktop OAuth sign-in, requires a verified Google email identity, and confirms that the authenticated account has access to the selected channel. The Google OIDC subject is recorded as the approval actor; no access or refresh token is written to the audit database. The command then displays the file SHA-256, metadata and privacy state and requires the exact phrase containing the hash prefix. A wrong answer records a rejection. A successful approval is consumed by one upload attempt; retries continue only through the matching persisted resumable session. It does not upload anything. This authenticates the Google account for the local approval step, but it is still a single-host local workflow, not a multi-user approval service with independent approver roles or centralized identity policy.
 
+## Upload verification semantics
+
+The upload tool distinguishes byte-transfer acceptance from YouTube-side verification. `uploaded=true` means the resumable transfer was accepted; it does not by itself prove that the video is visible to the channel owner. Only `verified=true` means a subsequent owner-authorized `videos.list` read found the exact video and confirmed the requested privacy state. Check `verification_status`, `video_privacy_status`, `upload_status` and processing fields before treating an upload as complete. `pending_or_not_visible`, `rejected_or_failed` and `privacy_mismatch` are unverified outcomes and require operator investigation in YouTube Studio. Never retry by creating a fresh approval until the prior resumable session and remote state have been reconciled.
+
 ## MCP tools
 
 - inspect_scene_assets_local - inspect scene-image integrity, dimensions, decoding, aspect ratio and generated provenance before rendering.

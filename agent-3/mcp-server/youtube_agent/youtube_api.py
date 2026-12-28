@@ -10,7 +10,8 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 _API_ROOT = "https://www.googleapis.com/youtube/v3/"
 _MAX_RESPONSE_BYTES = 256 * 1024
@@ -164,8 +165,6 @@ def get_video_details(
     opener: Callable[..., Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Read basic metadata for up to 50 exact video IDs; never returns private tokens."""
-    import re
-
     if (
         not isinstance(video_ids, tuple) or not 1 <= len(video_ids) <= 50
         or len(set(video_ids)) != len(video_ids)
