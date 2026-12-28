@@ -1,4 +1,5 @@
 import sqlite3
+import time
 
 import pytest
 
@@ -68,16 +69,26 @@ def test_rejected_approval_does_not_authorize_and_decision_is_immutable(tmp_path
         store.decide_approval(request["id"], decision="approved", decided_by="operator")
 
 
+def test_approval_requests_are_append_only(tmp_path):
+    path = tmp_path / "audit.sqlite3"
+    store = AuditApprovalStore(path)
+    request = store.request_approval(
+        channel_id="channel-a", job_id="job-1", action="upload_private",
+        scope={"file_sha256": "abc"}, requested_by="operator",
+    )
+    with sqlite3.connect(path) as db:
+        with pytest.raises(sqlite3.IntegrityError, match="approval requests are append-only"):
+            db.execute("UPDATE approval_requests SET action = 'publish_public' WHERE id = ?", (request["id"],))
+        with pytest.raises(sqlite3.IntegrityError, match="approval requests are append-only"):
+            db.execute("DELETE FROM approval_requests WHERE id = ?", (request["id"],))
+
+
 def test_expired_approval_cannot_be_decided(tmp_path):
     store = AuditApprovalStore(tmp_path / "audit.sqlite3")
     request = store.request_approval(
         channel_id="channel-a", job_id="job-1", action="publish_public",
         scope={"video_id": "v1"}, requested_by="operator", ttl_seconds=1,
     )
-    with sqlite3.connect(store.database) as db:
-        db.execute(
-            "UPDATE approval_requests SET expires_at = ? WHERE id = ?",
-            ("2000-01-01T00:00:00+00:00", request["id"]),
-        )
+    time.sleep(1.05)
     with pytest.raises(ValueError, match="expired"):
         store.decide_approval(request["id"], decision="approved", decided_by="operator")

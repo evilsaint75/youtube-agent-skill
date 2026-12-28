@@ -83,6 +83,14 @@ class AuditApprovalStore:
                     requested_at TEXT NOT NULL,
                     expires_at TEXT NOT NULL
                 );
+                CREATE TRIGGER IF NOT EXISTS approval_requests_no_update
+                    BEFORE UPDATE ON approval_requests BEGIN
+                    SELECT RAISE(ABORT, 'approval requests are append-only');
+                END;
+                CREATE TRIGGER IF NOT EXISTS approval_requests_no_delete
+                    BEFORE DELETE ON approval_requests BEGIN
+                    SELECT RAISE(ABORT, 'approval requests are append-only');
+                END;
                 CREATE TABLE IF NOT EXISTS approval_decisions (
                     id TEXT PRIMARY KEY,
                     request_id TEXT NOT NULL REFERENCES approval_requests(id),
