@@ -17,7 +17,7 @@
 - [x] Provider-neutral research source contract and operator-supplied metadata adapter; no automated retrieval or truth assessment.
 - [ ] Automated source retrieval and source-quality scoring, with SSRF-safe network controls.
 - [x] Topic scoring and series planning (local operator-supplied scoring implemented; automated research and competitor monitoring remain future work).
-- [ ] Script writer with channel style profiles and evidence-linked structured scene plans.
+- [ ] Script writer with channel style profiles and evidence-linked structured scene plans (scene-plan evidence-link export helper implemented; end-to-end script generation and MCP workflow remain outstanding).
 - [x] Claim ledger MVP: local-model verbatim candidate suggestions, operator-supplied source evidence, provenance hashes, explicit review history and fail-closed contradictory-evidence checks. Automated source retrieval, source-quality scoring and truth assessment remain future work.
 
 ## Phase 3 — Faceless production
