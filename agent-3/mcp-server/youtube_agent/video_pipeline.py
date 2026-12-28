@@ -317,16 +317,22 @@ def render_project(
             audio_filter = "loudnorm=I=-16:TP=-1.5:LRA=11" if project.get(
                 "audio_normalization", "loudnorm"
             ) == "loudnorm" else "anull"
-            mux_result = subprocess.run(
-                [ffmpeg, "-y", "-i", str(output), "-i", str((base / narration_audio).resolve()),
-                 "-map", "0:v:0", "-map", "1:a:0", "-af", f"aresample=48000,{audio_filter},apad",
-                 "-t", f"{total_duration:.3f}", "-c:v", "copy", "-c:a", "aac",
-                 "-b:a", "192k", "-ar", "48000", "-ac", "2",
-                 "-movflags", "+faststart", str(muxed)],
-                capture_output=True, text=True, check=False)
-            if mux_result.returncode:
-                raise VideoProjectError(f"Narration mux/normalization failed: {mux_result.stderr[-1200:]}")
-            muxed.replace(output)
+            try:
+                mux_result = subprocess.run(
+                    [ffmpeg, "-y", "-i", str(output), "-i", str((base / narration_audio).resolve()),
+                     "-map", "0:v:0", "-map", "1:a:0", "-af", f"aresample=48000,{audio_filter},apad",
+                     "-t", f"{total_duration:.3f}", "-c:v", "copy", "-c:a", "aac",
+                     "-b:a", "192k", "-ar", "48000", "-ac", "2",
+                     "-movflags", "+faststart", str(muxed)],
+                    capture_output=True, text=True, check=False)
+                if mux_result.returncode:
+                    raise VideoProjectError(
+                        f"Narration mux/normalization failed: {mux_result.stderr[-1200:]}"
+                    )
+                muxed.replace(output)
+            except Exception:
+                muxed.unlink(missing_ok=True)
+                raise
         subtitle_sidecar: str | None = None
         if project.get("subtitles"):
             subtitle_source = (base / project["subtitles"]).resolve()
