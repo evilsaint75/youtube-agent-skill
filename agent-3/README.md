@@ -39,7 +39,9 @@ See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) for the binding project rules, [S
 | Automated research, source retrieval and independent claim truth verification | Not implemented |
 | Scene planning and local visual generation | Implemented; ComfyUI creates individual scene images locally; bounded sequential batch generation, technical image QA and local human-review contact sheets and a per-asset append-only visual/rights decision ledger are implemented |
 | Local captions, approximate scene alignment and basic audiovisual QA | Implemented; human-led subjective visual review is recorded per asset; comprehensive audio QA and forced alignment remain future work |
-| YouTube OAuth, upload and analytics | Not implemented |
+| Google desktop OAuth, verified channel connection and OS-vault credentials | Implemented; PKCE, state-validated loopback callback, verified Google identity and explicit channel selection |
+| YouTube channel/video reads and Analytics | Implemented; read-only Data API plus opt-in Analytics scope and bounded reports |
+| Upload, scheduling, reconciliation and public publishing | Not implemented; future work requires separate upload scope and exact approval gates |
 | Durable production workers and approval UI | Not implemented |
 | Production PostgreSQL and multi-tenant security | Not implemented |
 
