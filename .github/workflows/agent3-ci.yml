@@ -1,4 +1,4 @@
-name: YouTube Agent 3.0 CI
+﻿name: YouTube Agent 3.0 CI
 
 on:
   push:
@@ -30,8 +30,9 @@ jobs:
       - name: Compile
         run: python -m compileall -q youtube_agent server.py
       - name: Test
-        run: pytest -q
+        run: pytest --cov=youtube_agent --cov-fail-under=80 -q
       - name: Dependency consistency
         run: python -m pip check
       - name: Build wheel
         run: python -m pip wheel --no-deps --no-build-isolation . --wheel-dir dist
+
