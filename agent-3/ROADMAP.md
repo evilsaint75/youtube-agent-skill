@@ -54,7 +54,8 @@
 - [x] Per-video watch-time and average-view-duration snapshots (included in date-range video comparisons).
 - [ ] Thumbnail impressions CTR: not exposed as a supported metric in the current YouTube Analytics API reporting surface; do not substitute ad-impression CTR.
 - [x] Per-video date-range views/watch-time comparisons with video title and metadata enrichment.
-- [ ] Broader video cohort and format comparisons.
+- [x] Publication-month video cohorts with date-range views, estimated watch time and weighted average view duration.
+- [ ] Format comparisons (Shorts versus long-form) pending reliable format classification.
 - [ ] Experiment registry and learning notes.
 - [ ] Weekly channel reports and recommendations.
 

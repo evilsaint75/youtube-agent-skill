@@ -1,4 +1,4 @@
-"""Deterministic, evidence-bounded summaries of YouTube Analytics reports."""
+﻿"""Deterministic, evidence-bounded summaries of YouTube Analytics reports."""
 from __future__ import annotations
 
 from datetime import date
@@ -73,3 +73,56 @@ def summarize_daily_report(report: dict[str, Any]) -> dict[str, Any]:
         "truncated": bool(report.get("truncated", False)),
         "method_note": "Descriptive statistics only; changes are not attributed to causes. Averages use days returned by YouTube Analytics.",
     }
+
+
+
+def summarize_video_cohorts(videos: list[dict[str, Any]]) -> dict[str, Any]:
+    """Aggregate date-range video metrics by publication month, without causal claims."""
+    if not isinstance(videos, list) or len(videos) > 50:
+        raise ValueError("Video cohort input must be a list of at most 50 videos")
+    cohorts: dict[str, list[dict[str, Any]]] = {}
+    for video in videos:
+        if not isinstance(video, dict):
+            raise TypeError("Video cohort entry is invalid")
+        published = video.get("published_at")
+        if not isinstance(published, str) or len(published) < 7:
+            continue
+        try:
+            date.fromisoformat(published[:10])
+        except ValueError:
+            continue
+        views = video.get("views")
+        minutes = video.get("estimated_minutes_watched")
+        duration = video.get("average_view_duration_seconds")
+        if type(views) is not int or views < 0 or type(minutes) is not int or minutes < 0:
+            raise ValueError("Video cohort metrics must be non-negative integers")
+        if duration is not None and (type(duration) is not int or duration < 0):
+            raise ValueError("Video cohort duration must be a non-negative integer")
+        cohorts.setdefault(published[:7], []).append(video)
+    results = []
+    for month, entries in sorted(cohorts.items()):
+        views = sum(item["views"] for item in entries)
+        minutes = sum(item["estimated_minutes_watched"] for item in entries)
+        duration_weight = sum(
+            item["views"] * item["average_view_duration_seconds"]
+            for item in entries if item.get("average_view_duration_seconds") is not None
+        )
+        duration_views = sum(
+            item["views"] for item in entries if item.get("average_view_duration_seconds") is not None
+        )
+        results.append({
+            "publication_month": month,
+            "video_count": len(entries),
+            "period_views": views,
+            "period_estimated_minutes_watched": minutes,
+            "average_period_views_per_video": round(views / len(entries), 1),
+            "weighted_average_view_duration_seconds": round(duration_weight / duration_views) if duration_views else None,
+            "video_titles": [item.get("title") for item in entries if isinstance(item.get("title"), str)],
+        })
+    return {
+        "cohorts": results,
+        "cohort_count": len(results),
+        "videos_with_publication_month": sum(item["video_count"] for item in results),
+        "method_note": "Groups only videos returned by the selected date-range Analytics report, by their YouTube publication month. Period metrics are not lifetime totals; small or incomplete cohorts should not be treated as causal evidence.",
+    }
+

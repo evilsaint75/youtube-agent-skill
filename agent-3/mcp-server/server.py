@@ -57,7 +57,7 @@ from youtube_agent.store import JobStore
 from youtube_agent.video_pipeline import load_project, render_project, validate_project
 from youtube_agent.youtube_api import get_channel_details, list_recent_channel_videos, get_video_details
 from youtube_agent.youtube_analytics import get_channel_analytics
-from youtube_agent.analytics_insights import summarize_daily_report
+from youtube_agent.analytics_insights import summarize_daily_report, summarize_video_cohorts
 from youtube_agent.youtube_upload import (
     UploadMetadata,
     build_upload_approval_scope,
@@ -122,6 +122,7 @@ def agent3_status() -> dict[str, Any]:
             "deterministic daily analytics summaries with weighted view duration, half-period comparisons and cautious investigation prompts",
             "read-only per-video analytics comparisons with title metadata and date-range views/watch-time ranking",
             "single-video audience-retention curves from YouTube Analytics retention reports",
+            "publication-month video cohorts with period views and watch-time summaries",
             "unit tests and GitHub Actions CI workflow",
         ],
         "not_implemented": [
@@ -998,6 +999,32 @@ def get_youtube_video_performance(
         "method_note": "Analytics metrics cover the selected date range; public metadata counts may be cumulative and are shown separately.",
         "credential_expires_in": expires_in,
         "granted_scopes": list(scopes),
+    }
+
+
+@mcp.tool()
+def get_youtube_video_cohorts(
+    account_subject: str,
+    channel_id: str,
+    start_date: str,
+    end_date: str,
+    limit: int = 50,
+) -> dict[str, Any]:
+    """Compare date-range video performance grouped by publication month."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
+        raise ValueError("Video cohort limit must be between 1 and 50")
+    performance = get_youtube_video_performance(
+        account_subject, channel_id, start_date, end_date, limit
+    )
+    summary = summarize_video_cohorts(performance["videos"])
+    return {
+        "start_date": start_date,
+        "end_date": end_date,
+        **summary,
+        "video_count": performance["video_count"],
+        "truncated": performance["truncated"],
+        "credential_expires_in": performance["credential_expires_in"],
+        "granted_scopes": performance["granted_scopes"],
     }
 
 

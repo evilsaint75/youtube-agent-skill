@@ -1,6 +1,6 @@
-import pytest
+﻿import pytest
 
-from youtube_agent.analytics_insights import summarize_daily_report
+from youtube_agent.analytics_insights import summarize_daily_report, summarize_video_cohorts
 
 
 def report(rows, headers=None):
@@ -65,3 +65,34 @@ def test_summary_rejects_malformed_rows(rows):
 def test_summary_rejects_missing_required_columns():
     with pytest.raises(ValueError, match="missing required metrics"):
         summarize_daily_report(report([], headers=[{"name": "day"}, {"name": "views"}]))
+
+
+
+def test_video_cohorts_group_publication_month_and_weight_duration():
+    result = summarize_video_cohorts([
+        {"title": "A", "published_at": "2026-12-02T10:00:00Z", "views": 10,
+         "estimated_minutes_watched": 8, "average_view_duration_seconds": 30},
+        {"title": "B", "published_at": "2026-12-20T10:00:00Z", "views": 30,
+         "estimated_minutes_watched": 20, "average_view_duration_seconds": 60},
+        {"title": "C", "published_at": "2026-11-20T10:00:00Z", "views": 5,
+         "estimated_minutes_watched": 2, "average_view_duration_seconds": 24},
+    ])
+    assert result["cohort_count"] == 2
+    december = result["cohorts"][1]
+    assert december["publication_month"] == "2026-12"
+    assert december["video_count"] == 2
+    assert december["period_views"] == 40
+    assert december["average_period_views_per_video"] == 20
+    assert december["weighted_average_view_duration_seconds"] == 52
+
+
+def test_video_cohorts_skip_missing_publication_dates_and_validate_metrics():
+    result = summarize_video_cohorts([
+        {"title": "Unknown", "published_at": None, "views": 1,
+         "estimated_minutes_watched": 0},
+    ])
+    assert result["cohorts"] == []
+    with pytest.raises(ValueError):
+        summarize_video_cohorts([{"published_at": "2026-12-01", "views": -1,
+                                 "estimated_minutes_watched": 0}])
+
