@@ -48,6 +48,11 @@ def test_upload_mcp_tool_refuses_before_refresh_when_exact_approval_missing(monk
     server = load_server(monkeypatch, tmp_path)
     audit = FakeAuditStore(False)
     monkeypatch.setattr(server, "audit_store", audit)
+    monkeypatch.setattr(server, "KeyringCredentialVault", lambda: object())
+    monkeypatch.setattr(
+        server, "load_channel_refresh_token",
+        lambda *_args: {"scopes": [YOUTUBE_UPLOAD_SCOPE]},
+    )
     monkeypatch.setattr(
         server, "inspect_upload_file",
         lambda _path: {"file_sha256": "a" * 64, "file_size": 100, "mime_type": "video/mp4", "path": "/tmp/draft.mp4"},
