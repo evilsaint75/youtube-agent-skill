@@ -91,7 +91,7 @@ This project is a prototype. In particular:
 
 - Google desktop OAuth with PKCE, verified identity, explicit channel selection and OS-vault-backed credentials is implemented.
 - Read-only YouTube channel/video access and opt-in YouTube Analytics reporting are implemented.
-- Private/unlisted resumable upload is implemented behind separate upload-scope consent and an interactive exact-hash approval command, with OS-vault-backed resumable session recovery. Scheduling and public publishing are **not implemented**.
+- Private/unlisted resumable upload is implemented behind separate upload-scope consent and single-use exact-hash approval, with OS-vault-backed resumable session recovery, authenticated status/chunk requests and explicit stale-session cleanup. It has synthetic CI coverage but has **not** been validated against a live non-production channel. Scheduling and public publishing are **not implemented**.
 - Automatic web research/source retrieval and independent fact verification are **not implemented**.
 - Claim evidence is operator-supplied and must be assessed by a person.
 - Asset rights records are human attestations, not legal advice or legal clearance.
