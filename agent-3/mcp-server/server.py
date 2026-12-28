@@ -67,6 +67,7 @@ from youtube_agent.youtube_upload import (
     load_resumable_upload_session,
     store_resumable_upload_session,
     delete_resumable_upload_session,
+    delete_all_resumable_upload_sessions,
 )
 from youtube_agent.oauth import DEFAULT_READ_SCOPES, YOUTUBE_ANALYTICS_READONLY_SCOPE, YOUTUBE_UPLOAD_SCOPE
 from youtube_agent.google_oauth import load_channel_refresh_token, refresh_google_access_token
@@ -774,11 +775,18 @@ def google_channel_status(account_subject: str, channel_id: str) -> dict[str, An
 def disconnect_google_channel(account_subject: str, channel_id: str) -> dict[str, Any]:
     """Delete the channel-scoped refresh credential from the operating-system vault."""
     vault = KeyringCredentialVault()
+    sessions_deleted = delete_all_resumable_upload_sessions(
+        vault, account_subject=account_subject, channel_id=channel_id
+    )
     deleted = vault.delete(account_subject, channel_id)
     _pending_google_accounts.pop(account_subject, None)
     with _google_refresh_lock:
         _active_google_access_tokens.pop((account_subject, channel_id), None)
-    return {"disconnected": deleted, "channel_id": channel_id}
+    return {
+        "disconnected": deleted,
+        "channel_id": channel_id,
+        "upload_sessions_deleted": sessions_deleted,
+    }
 
 
 @mcp.tool()

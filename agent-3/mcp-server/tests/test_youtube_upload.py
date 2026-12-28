@@ -236,6 +236,7 @@ def test_resumable_session_is_stored_and_loaded_only_for_exact_scope():
         store_resumable_upload_session,
         load_resumable_upload_session,
         delete_resumable_upload_session,
+        delete_all_resumable_upload_sessions,
     )
 
     class Vault:
@@ -281,3 +282,53 @@ def test_resumable_session_is_stored_and_loaded_only_for_exact_scope():
     assert delete_resumable_upload_session(
         vault, account_subject="subject", channel_id="UC123", job_id="job-1"
     )
+
+    second = ResumableUploadSession(
+        "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=opaque-session-2",
+        123, "d" * 64, "video/mp4", "private",
+    )
+    store_resumable_upload_session(
+        vault, account_subject="subject", channel_id="UC123", job_id="job-2",
+        approval_scope={**scope, "job_id": "job-2"}, session=second,
+    )
+    assert delete_all_resumable_upload_sessions(
+        vault, account_subject="subject", channel_id="UC123"
+    ) == 1
+    assert not vault.data
+
+def test_session_url_is_rolled_back_if_disconnect_index_cannot_be_saved():
+    from youtube_agent.youtube_upload import (
+        ResumableUploadSession,
+        store_resumable_upload_session,
+    )
+
+    class FailingIndexVault:
+        def __init__(self):
+            self.data = {}
+
+        def get(self, subject, key):
+            return self.data.get((subject, key))
+
+        def set(self, subject, key, value):
+            if key.endswith(":upload-session-index"):
+                raise RuntimeError("simulated keyring index failure")
+            self.data[(subject, key)] = value
+
+        def delete(self, subject, key):
+            return self.data.pop((subject, key), None) is not None
+
+    vault = FailingIndexVault()
+    session = ResumableUploadSession(
+        "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=rollback-session",
+        123, "a" * 64, "video/mp4", "private",
+    )
+    with pytest.raises(YouTubeUploadError, match="storage failed"):
+        store_resumable_upload_session(
+            vault,
+            account_subject="subject",
+            channel_id="UC123",
+            job_id="job-rollback",
+            approval_scope={"channel_id": "UC123", "job_id": "job-rollback"},
+            session=session,
+        )
+    assert not vault.data
