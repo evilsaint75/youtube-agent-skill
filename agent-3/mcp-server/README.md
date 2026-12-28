@@ -84,7 +84,7 @@ pytest -q
 python server.py
 ```
 
-The MCP server uses ./data/agent3.sqlite3 by default. Override with YOUTUBE_AGENT_DB. SQLite is local development storage only. The audit/approval store is also a single-process local foundation; it does not provide authenticated operator identities, distributed coordination or production-grade tamper evidence.
+The MCP server uses ./data/agent3.sqlite3 by default. Override with YOUTUBE_AGENT_DB. SQLite is local development storage only. The upload-approval CLI authenticates a Google OIDC subject and checks selected-channel access, but the audit/approval store remains a single-process local foundation without independent approver roles, centralized identity policy, distributed coordination or production-grade tamper evidence.
 
 ## Command-line diagnostics and upload approval
 
@@ -104,7 +104,7 @@ To create a one-time private/unlisted upload approval, run the separate interact
 youtube-agent3-approve-upload --db ./data/agent3.sqlite3 --channel-id UC... --job-id job-123 --video ./output/final.mp4 --title "Reviewed video title" --privacy private --not-made-for-kids
 ```
 
-Supply `--made-for-kids` or `--not-made-for-kids` explicitly. The command displays the file SHA-256, metadata and privacy state, then requires the exact phrase containing the hash prefix. A wrong answer records a rejection. A successful approval is consumed by one upload attempt; retries continue only through the matching persisted resumable session. It does not upload anything. The actor label is local and unverified; this is not an authenticated multi-user approval service.
+Supply `--made-for-kids` or `--not-made-for-kids` explicitly. Before displaying the approval review, the command performs Google desktop OAuth sign-in, requires a verified Google email identity, and confirms that the authenticated account has access to the selected channel. The Google OIDC subject is recorded as the approval actor; no access or refresh token is written to the audit database. The command then displays the file SHA-256, metadata and privacy state and requires the exact phrase containing the hash prefix. A wrong answer records a rejection. A successful approval is consumed by one upload attempt; retries continue only through the matching persisted resumable session. It does not upload anything. This authenticates the Google account for the local approval step, but it is still a single-host local workflow, not a multi-user approval service with independent approver roles or centralized identity policy.
 
 ## MCP tools
 

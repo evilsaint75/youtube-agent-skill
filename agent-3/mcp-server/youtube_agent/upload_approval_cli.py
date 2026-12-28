@@ -1,8 +1,8 @@
-"""Interactive local-terminal approval for an exact private/unlisted upload scope.
+"""Google-authenticated local-terminal approval for an exact upload scope.
 
-This command records an approval decision only. It never contacts YouTube and
-does not authenticate the operating-system user beyond requiring interactive
-terminal input; the actor label remains explicitly unverified.
+This command verifies a Google OIDC identity and checks that account's access
+to the selected YouTube channel before recording a local approval decision.
+It never contacts YouTube's upload endpoint.
 """
 from __future__ import annotations
 
@@ -13,12 +13,34 @@ from pathlib import Path
 from typing import Sequence
 
 from .audit import AuditApprovalStore
+from .credentials import KeyringCredentialVault
+from .google_oauth import authorize_google_desktop, list_authenticated_youtube_channels
+from .oauth import DEFAULT_READ_SCOPES
 from .youtube_upload import (
     UploadMetadata,
     YouTubeUploadError,
     build_upload_approval_scope,
     inspect_upload_file,
 )
+
+
+def authenticate_google_operator(channel_id: str) -> str:
+    """Authenticate the approving operator with Google and verify channel access."""
+    client_id = os.environ.get("YOUTUBE_AGENT_GOOGLE_CLIENT_ID", "").strip()
+    if not client_id:
+        raise ValueError("YOUTUBE_AGENT_GOOGLE_CLIENT_ID is required for authenticated approval")
+    vault = KeyringCredentialVault()
+    tokens = authorize_google_desktop(
+        client_id,
+        requested_scopes=tuple(DEFAULT_READ_SCOPES),
+        client_secret=vault.get_application_secret(),
+    )
+    if not tokens.email_verified:
+        raise PermissionError("Google account email must be verified before approving uploads")
+    channels = list_authenticated_youtube_channels(tokens.access_token)
+    if not any(channel.channel_id == channel_id for channel in channels):
+        raise PermissionError("Authenticated Google account does not have access to the selected channel")
+    return tokens.subject
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -47,6 +69,7 @@ def main(
     *,
     input_fn=None,
     output_fn=None,
+    authenticate_fn=None,
 ) -> int:
     args = build_parser().parse_args(argv)
     read_input = input_fn or input
@@ -67,16 +90,17 @@ def main(
             file_info=file_info,
             metadata=metadata,
         )
+        operator_subject = (authenticate_fn or authenticate_google_operator)(args.channel_id)
         store = AuditApprovalStore(args.db)
         request = store.request_approval(
             channel_id=args.channel_id,
             job_id=args.job_id,
             action="upload_private",
             scope=scope,
-            requested_by="local-terminal-operator-unverified",
+            requested_by=f"google-oidc:{operator_subject}",
             ttl_seconds=args.ttl_seconds,
         )
-    except (OSError, ValueError, YouTubeUploadError) as exc:
+    except (OSError, ValueError, PermissionError, YouTubeUploadError, RuntimeError) as exc:
         write_output(f"Approval request not created: {type(exc).__name__}: {exc}")
         return 2
 
@@ -103,8 +127,8 @@ def main(
         store.decide_approval(
             request["id"],
             decision=decision,
-            decided_by="local-terminal-operator-unverified",
-            note="Interactive exact-scope terminal confirmation; actor identity is not authenticated.",
+            decided_by=f"google-oidc:{operator_subject}",
+            note="Interactive exact-scope terminal confirmation after verified Google OIDC sign-in and channel-access check.",
         )
     except (OSError, ValueError, KeyError) as exc:
         write_output(f"Approval decision could not be recorded: {type(exc).__name__}")
