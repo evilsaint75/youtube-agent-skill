@@ -405,3 +405,53 @@ def test_expired_resumable_session_returns_recovery_guidance():
             urllib.request.Request("https://www.googleapis.com/upload/youtube/v3/videos"),
             opener=opener,
         )
+
+@pytest.mark.parametrize("metadata, message", [
+    (None, "metadata is invalid"),
+    (UploadMetadata("  "), "title must be"),
+    (UploadMetadata("x" * 101), "title must be"),
+    (UploadMetadata("Title", description="x" * 5001), "description is too long"),
+    (UploadMetadata("Title", tags=["tag"]), "tags are invalid"),
+    (UploadMetadata("Title", tags=("",)), "tags are invalid"),
+    (UploadMetadata("Title", category_id="1x"), "category ID is invalid"),
+    (UploadMetadata("Title", made_for_kids=None), "declaration must be explicit"),
+])
+def test_upload_metadata_validation_rejects_invalid_fields(metadata, message):
+    from youtube_agent.youtube_upload import _validate_metadata
+
+    with pytest.raises(YouTubeUploadError, match=message):
+        _validate_metadata(metadata)
+
+
+@pytest.mark.parametrize("url", [
+    "http://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=x",
+    "https://evil.example/upload/youtube/v3/videos?uploadType=resumable&upload_id=x",
+    "https://www.googleapis.com.evil.example/upload/youtube/v3/videos?uploadType=resumable&upload_id=x",
+    "https://user@www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=x",
+    "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable",
+    "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=x#fragment",
+    "https://www.googleapis.com:444/upload/youtube/v3/videos?uploadType=resumable&upload_id=x",
+    "not a url",
+])
+def test_upload_session_url_rejects_untrusted_or_malformed_values(url):
+    from youtube_agent.youtube_upload import _validate_session_url
+
+    with pytest.raises(YouTubeUploadError):
+        _validate_session_url(url)
+
+
+@pytest.mark.parametrize("raw", ["not-json", "{}", "[\"job\", 3]", "[\"job\", \"job\"]", "[\" padded \"]"])
+def test_upload_session_index_rejects_corrupt_or_unsafe_values(raw):
+    from youtube_agent.youtube_upload import _decode_upload_session_index
+
+    with pytest.raises(YouTubeUploadError, match="index is invalid"):
+        _decode_upload_session_index(raw)
+
+
+def test_upload_file_inspection_rejects_empty_and_unsupported_files(tmp_path):
+    empty = make_file(tmp_path, "empty.mp4", b"")
+    with pytest.raises(YouTubeUploadError, match="size"):
+        inspect_upload_file(empty)
+    unsupported = make_file(tmp_path, "notes.txt", b"not a video")
+    with pytest.raises(YouTubeUploadError, match="MIME"):
+        inspect_upload_file(unsupported)
