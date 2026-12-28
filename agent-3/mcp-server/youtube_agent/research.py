@@ -60,7 +60,7 @@ def _validate_source(source: ResearchSource) -> ResearchSource:
     parsed = urlsplit(source.url)
     if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
         raise ResearchSourceError("source URL must be an absolute HTTP or HTTPS URL")
-    if parsed.username or parsed.password:
+    if parsed.username is not None or parsed.password is not None:
         raise ResearchSourceError("source URL must not contain embedded credentials")
     try:
         parsed.port
