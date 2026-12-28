@@ -198,3 +198,34 @@ def test_reconcile_detects_upload_already_completed(tmp_path):
     result = transfer_resumable_upload(reconciled, make_file(tmp_path, body=path_body))
     assert result.video_id == "abcdefghijk"
     assert result.privacy_status == "private"
+
+def test_transfer_uses_immutable_approved_snapshot_if_source_changes_mid_upload(tmp_path):
+    original = b"v" * 400000
+    path = make_file(tmp_path, body=original)
+    info = inspect_upload_file(path)
+    session = initiate_resumable_upload(
+        access_token="token",
+        granted_scopes=("https://www.googleapis.com/auth/youtube.upload",),
+        file_info=info,
+        metadata=UploadMetadata("Title"),
+        approval_store=Approval(),
+        channel_id="channel",
+        job_id="job",
+        opener=lambda *args, **kwargs: Response(
+            headers={"Location": "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=session"}
+        ),
+    )
+    sent_chunks = []
+
+    def transfer(request, timeout):
+        sent_chunks.append(request.data)
+        if len(sent_chunks) == 1:
+            path.write_bytes(b"tampered after first chunk")
+            return Response(status=308, headers={"Range": "bytes=0-262143"})
+        return Response(json.dumps({"id": "abcdefghijk"}).encode(), status=201)
+
+    result = transfer_resumable_upload(
+        session, path, chunk_size=256 * 1024, opener=transfer
+    )
+    assert result.video_id == "abcdefghijk"
+    assert b"".join(sent_chunks) == original

@@ -10,6 +10,7 @@ import hashlib
 import json
 import mimetypes
 import re
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -329,12 +330,23 @@ def transfer_resumable_upload(
     if not 0 <= offset <= session.file_size:
         raise YouTubeUploadError("Upload resume offset is invalid")
     try:
-        with Path(file_path).open("rb") as stream:
-            stream.seek(offset)
+        # Upload from a private temporary snapshot rather than reopening the
+        # mutable source path. Hash the snapshot before sending any bytes so
+        # the bytes transferred are exactly the approved content.
+        with Path(file_path).open("rb") as source, tempfile.TemporaryFile(mode="w+b") as snapshot:
+            snapshot_hash = hashlib.sha256()
+            snapshot_size = 0
+            for source_chunk in iter(lambda: source.read(1024 * 1024), b""):
+                snapshot.write(source_chunk)
+                snapshot_hash.update(source_chunk)
+                snapshot_size += len(source_chunk)
+            if snapshot_size != session.file_size or snapshot_hash.hexdigest() != session.file_sha256:
+                raise YouTubeUploadError("Source video changed after approval; a new approval is required")
+            snapshot.seek(offset)
             while offset < session.file_size:
-                chunk = stream.read(min(chunk_size, session.file_size - offset))
+                chunk = snapshot.read(min(chunk_size, session.file_size - offset))
                 if not chunk:
-                    raise YouTubeUploadError("Source video ended before the approved size")
+                    raise YouTubeUploadError("Approved video snapshot ended before the expected size")
                 end = offset + len(chunk) - 1
                 request = urllib.request.Request(
                     _validate_session_url(session.session_url),
@@ -372,7 +384,7 @@ def transfer_resumable_upload(
                 if next_offset <= offset or next_offset > end + 1:
                     raise YouTubeUploadError("Google did not acknowledge the uploaded chunk range")
                 offset = next_offset
-                stream.seek(offset)
+                snapshot.seek(offset)
     except YouTubeUploadError:
         raise
     except OSError:
