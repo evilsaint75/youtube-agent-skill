@@ -44,8 +44,7 @@
 - [x] Desktop OAuth 2.0 authorization-code flow with PKCE, state-validated loopback callback, verified Google identity, least-privilege read-only scopes and refresh-token storage.
 - [x] MCP sign-in, authenticated channel discovery, explicit channel selection, channel credential status/disconnect and in-memory access-token refresh tools.
 - [x] Read-only YouTube channel metadata/statistics and recent-video MCP operations with channel-scoped credential refresh.
-- [ ] YouTube Analytics reporting.
-- [ ] Channel/video read operations and Analytics reporting.
+- [x] Read-only YouTube Analytics reporting with separately consented analytics scope and bounded report parameters.
 - [ ] Private/unlisted resumable upload and reconciliation.
 - [ ] Exact approval for scheduling and public publishing.
 
