@@ -420,9 +420,14 @@ def store_resumable_upload_session(
     if session.completed_video_id:
         raise YouTubeUploadError("A completed upload session must not be persisted")
     if (
-        not re.fullmatch(r"[a-f0-9]{64}", session.file_sha256)
+        not isinstance(session.file_sha256, str)
+        or not re.fullmatch(r"[a-f0-9]{64}", session.file_sha256)
+        or isinstance(session.file_size, bool)
+        or not isinstance(session.file_size, int)
         or not 0 < session.file_size <= _MAX_VIDEO_BYTES
+        or not isinstance(session.mime_type, str)
         or session.mime_type not in _ALLOWED_MIME
+        or not isinstance(session.privacy_status, str)
         or session.privacy_status not in _ALLOWED_PRIVACY
     ):
         raise YouTubeUploadError("Upload session metadata is invalid")
@@ -471,6 +476,12 @@ def load_resumable_upload_session(
         or not isinstance(payload.get("file_sha256"), str)
         or not isinstance(payload.get("mime_type"), str)
         or not isinstance(payload.get("privacy_status"), str)
+        or not re.fullmatch(r"[a-f0-9]{64}", payload.get("file_sha256", ""))
+        or isinstance(payload.get("file_size"), bool)
+        or not isinstance(payload.get("file_size"), int)
+        or not 0 < payload["file_size"] <= _MAX_VIDEO_BYTES
+        or payload.get("mime_type") not in _ALLOWED_MIME
+        or payload.get("privacy_status") not in _ALLOWED_PRIVACY
     ):
         raise YouTubeUploadError("Stored upload session does not match the approved scope")
     return ResumableUploadSession(
