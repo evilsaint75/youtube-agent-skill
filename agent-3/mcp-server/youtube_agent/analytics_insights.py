@@ -1,4 +1,4 @@
-﻿"""Deterministic, evidence-bounded summaries of YouTube Analytics reports."""
+"""Deterministic, evidence-bounded summaries of YouTube Analytics reports."""
 from __future__ import annotations
 
 from datetime import date
@@ -33,8 +33,7 @@ def summarize_daily_report(report: dict[str, Any]) -> dict[str, Any]:
     total_minutes = sum(item[2] for item in parsed)
     best = max(parsed, key=lambda item: item[1], default=None)
     split = len(parsed) // 2
-    first = parsed[:split]
-    second = parsed[split:]
+    first, second = parsed[:split], parsed[split:]
     first_avg = sum(item[1] for item in first) / len(first) if first else None
     second_avg = sum(item[1] for item in second) / len(second) if second else None
     change_pct = (
@@ -75,6 +74,64 @@ def summarize_daily_report(report: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def summarize_weekly_report(report: dict[str, Any]) -> dict[str, Any]:
+    """Group daily Analytics rows into ISO weeks; partial weeks remain explicitly partial."""
+    headers, rows = report.get("column_headers"), report.get("rows")
+    if not isinstance(headers, list) or not isinstance(rows, list):
+        raise ValueError("Analytics report must contain column_headers and rows")
+    names = [item.get("name") for item in headers if isinstance(item, dict)]
+    if len(names) != len(headers) or len(set(names)) != len(names):
+        raise ValueError("Analytics report headers are invalid")
+    required = ("day", "views", "estimatedMinutesWatched")
+    if any(name not in names for name in required):
+        raise ValueError("Daily report is missing required metrics")
+    indexes = {name: names.index(name) for name in names}
+    weeks: dict[str, list[tuple[date, int, int, int | None]]] = {}
+    seen: set[date] = set()
+    for row in rows:
+        if not isinstance(row, list) or len(row) != len(names):
+            raise ValueError("Analytics report row is invalid")
+        day = date.fromisoformat(row[indexes["day"]])
+        views, minutes = row[indexes["views"]], row[indexes["estimatedMinutesWatched"]]
+        duration = row[indexes["averageViewDuration"]] if "averageViewDuration" in indexes else None
+        if day in seen:
+            raise ValueError("Analytics report contains duplicate dates")
+        seen.add(day)
+        if type(views) is not int or views < 0 or type(minutes) is not int or minutes < 0:
+            raise ValueError("Analytics report contains invalid metric values")
+        if duration is not None and (type(duration) is not int or duration < 0):
+            raise ValueError("Analytics report contains invalid average view duration")
+        iso = day.isocalendar()
+        key = f"{iso.year}-W{iso.week:02d}"
+        weeks.setdefault(key, []).append((day, views, minutes, duration))
+    weekly = []
+    for key, entries in sorted(weeks.items()):
+        entries.sort(key=lambda item: item[0])
+        views = sum(item[1] for item in entries)
+        minutes = sum(item[2] for item in entries)
+        weighted_views = sum(item[1] for item in entries if item[3] is not None)
+        weighted_seconds = sum(item[1] * item[3] for item in entries if item[3] is not None)
+        weekly.append({
+            "iso_week": key,
+            "week_start": entries[0][0].isoformat(),
+            "week_end": entries[-1][0].isoformat(),
+            "days_reported": len(entries),
+            "partial_week": len(entries) < 7,
+            "views": views,
+            "estimated_minutes_watched": minutes,
+            "average_views_per_reported_day": round(views / len(entries), 1),
+            "weighted_average_view_duration_seconds": round(weighted_seconds / weighted_views) if weighted_views else None,
+        })
+    return {
+        "start_date": report.get("start_date"),
+        "end_date": report.get("end_date"),
+        "weeks_reported": len(weekly),
+        "days_reported": len(seen),
+        "weeks": weekly,
+        "truncated": bool(report.get("truncated", False)),
+        "method_note": "Weeks use ISO Monday-to-Sunday boundaries. Weeks with fewer than seven returned daily observations are marked partial; missing days are not imputed. Descriptive comparisons do not establish causes.",
+    }
+
 
 def summarize_video_cohorts(videos: list[dict[str, Any]]) -> dict[str, Any]:
     """Aggregate date-range video metrics by publication month, without causal claims."""
@@ -91,8 +148,7 @@ def summarize_video_cohorts(videos: list[dict[str, Any]]) -> dict[str, Any]:
             date.fromisoformat(published[:10])
         except ValueError:
             continue
-        views = video.get("views")
-        minutes = video.get("estimated_minutes_watched")
+        views, minutes = video.get("views"), video.get("estimated_minutes_watched")
         duration = video.get("average_view_duration_seconds")
         if type(views) is not int or views < 0 or type(minutes) is not int or minutes < 0:
             raise ValueError("Video cohort metrics must be non-negative integers")
@@ -101,64 +157,40 @@ def summarize_video_cohorts(videos: list[dict[str, Any]]) -> dict[str, Any]:
         cohorts.setdefault(published[:7], []).append(video)
     results = []
     for month, entries in sorted(cohorts.items()):
-        views = sum(item["views"] for item in entries)
-        minutes = sum(item["estimated_minutes_watched"] for item in entries)
-        duration_weight = sum(
-            item["views"] * item["average_view_duration_seconds"]
-            for item in entries if item.get("average_view_duration_seconds") is not None
-        )
-        duration_views = sum(
-            item["views"] for item in entries if item.get("average_view_duration_seconds") is not None
-        )
+        views, minutes = sum(x["views"] for x in entries), sum(x["estimated_minutes_watched"] for x in entries)
+        weighted = sum(x["views"] * x["average_view_duration_seconds"] for x in entries if x.get("average_view_duration_seconds") is not None)
+        weighted_views = sum(x["views"] for x in entries if x.get("average_view_duration_seconds") is not None)
         results.append({
-            "publication_month": month,
-            "video_count": len(entries),
-            "period_views": views,
+            "publication_month": month, "video_count": len(entries), "period_views": views,
             "period_estimated_minutes_watched": minutes,
             "average_period_views_per_video": round(views / len(entries), 1),
-            "weighted_average_view_duration_seconds": round(duration_weight / duration_views) if duration_views else None,
-            "video_titles": [item.get("title") for item in entries if isinstance(item.get("title"), str)],
+            "weighted_average_view_duration_seconds": round(weighted / weighted_views) if weighted_views else None,
+            "video_titles": [x.get("title") for x in entries if isinstance(x.get("title"), str)],
         })
-    duration_groups: dict[str, list[dict[str, Any]]] = {
-        "under_60_seconds": [], "60_to_180_seconds": [], "over_180_seconds": [],
-    }
+    duration_groups: dict[str, list[dict[str, Any]]] = {"under_60_seconds": [], "60_to_180_seconds": [], "over_180_seconds": []}
     for video in videos:
         duration = video.get("duration_seconds")
         if type(duration) is not int or duration < 0:
             continue
-        if duration < 60:
-            duration_groups["under_60_seconds"].append(video)
-        elif duration <= 180:
-            duration_groups["60_to_180_seconds"].append(video)
-        else:
-            duration_groups["over_180_seconds"].append(video)
+        band = "under_60_seconds" if duration < 60 else "60_to_180_seconds" if duration <= 180 else "over_180_seconds"
+        duration_groups[band].append(video)
     duration_bands = []
     for band, entries in duration_groups.items():
         if not entries:
             continue
-        views = sum(item["views"] for item in entries)
-        minutes = sum(item["estimated_minutes_watched"] for item in entries)
-        weighted = sum(
-            item["views"] * item["average_view_duration_seconds"]
-            for item in entries if item.get("average_view_duration_seconds") is not None
-        )
-        weighted_views = sum(
-            item["views"] for item in entries if item.get("average_view_duration_seconds") is not None
-        )
+        views, minutes = sum(x["views"] for x in entries), sum(x["estimated_minutes_watched"] for x in entries)
+        weighted = sum(x["views"] * x["average_view_duration_seconds"] for x in entries if x.get("average_view_duration_seconds") is not None)
+        weighted_views = sum(x["views"] for x in entries if x.get("average_view_duration_seconds") is not None)
         duration_bands.append({
-            "duration_band": band,
-            "video_count": len(entries),
-            "period_views": views,
+            "duration_band": band, "video_count": len(entries), "period_views": views,
             "period_estimated_minutes_watched": minutes,
             "average_period_views_per_video": round(views / len(entries), 1),
             "weighted_average_view_duration_seconds": round(weighted / weighted_views) if weighted_views else None,
         })
     return {
-        "cohorts": results,
-        "cohort_count": len(results),
-        "videos_with_publication_month": sum(item["video_count"] for item in results),
+        "cohorts": results, "cohort_count": len(results),
+        "videos_with_publication_month": sum(x["video_count"] for x in results),
         "duration_bands": duration_bands,
-        "videos_with_duration": sum(item["video_count"] for item in duration_bands),
+        "videos_with_duration": sum(x["video_count"] for x in duration_bands),
         "method_note": "Groups only videos returned by the selected date-range Analytics report, by publication month and runtime band. Runtime bands are not a Shorts-versus-long-form classification: the Data API response does not establish aspect ratio or actual YouTube format. Period metrics are not lifetime totals; small or incomplete cohorts should not be treated as causal evidence.",
     }
-

@@ -57,7 +57,7 @@ from youtube_agent.store import JobStore
 from youtube_agent.video_pipeline import load_project, render_project, validate_project
 from youtube_agent.youtube_api import get_channel_details, list_recent_channel_videos, get_video_details
 from youtube_agent.youtube_analytics import get_channel_analytics
-from youtube_agent.analytics_insights import summarize_daily_report, summarize_video_cohorts
+from youtube_agent.analytics_insights import summarize_daily_report, summarize_weekly_report, summarize_video_cohorts
 from youtube_agent.experiments import ExperimentRegistry
 from youtube_agent.youtube_upload import (
     UploadMetadata,
@@ -126,6 +126,7 @@ def agent3_status() -> dict[str, Any]:
             "single-video audience-retention curves from YouTube Analytics retention reports",
             "publication-month video cohorts and runtime-band summaries with period views and watch-time metrics",
             "channel-scoped experiment registry with append-only observation and outcome notes",
+            "weekly channel analytics reports grouped by ISO week with partial-week flags and leading videos",
             "unit tests and GitHub Actions CI workflow",
         ],
         "not_implemented": [
@@ -936,6 +937,52 @@ def add_youtube_experiment_note(
 def list_youtube_experiments(channel_id: str, limit: int = 50) -> dict[str, Any]:
     """List experiments for one channel, newest first."""
     return {"channel_id": channel_id, "experiments": experiment_registry.list(channel_id, limit)}
+
+
+@mcp.tool()
+def get_youtube_weekly_growth_report(
+    account_subject: str, channel_id: str, start_date: str, end_date: str,
+) -> dict[str, Any]:
+    """Return ISO-week channel analytics and leading videos for an explicit date range.
+
+    Partial weeks are marked rather than padded. All comparisons are descriptive,
+    and the video list is ranked by views in the same reporting period.
+    """
+    access_token, expires_in, scopes = _refresh_channel_access_token(account_subject, channel_id)
+    if YOUTUBE_ANALYTICS_READONLY_SCOPE not in scopes:
+        raise PermissionError(
+            "YouTube Analytics permission is not connected; reconnect with "
+            "connect_google_account(include_analytics=True)"
+        )
+    report = get_channel_analytics(
+        access_token, start_date=start_date, end_date=end_date,
+        metrics=("views", "estimatedMinutesWatched", "averageViewDuration"),
+        dimension="day",
+    )
+    weekly = summarize_weekly_report(report)
+    daily = summarize_daily_report(report)
+    performance = get_youtube_video_performance(
+        account_subject, channel_id, start_date, end_date, limit=5,
+    )
+    return {
+        "channel_id": channel_id,
+        "start_date": start_date,
+        "end_date": end_date,
+        "weekly": weekly,
+        "period_summary": {
+            "views": daily["views"],
+            "estimated_minutes_watched": daily["estimated_minutes_watched"],
+            "average_views_per_reported_day": daily["average_views_per_reported_day"],
+            "weighted_average_view_duration_seconds": daily["weighted_average_view_duration_seconds"],
+        },
+        "leading_videos": performance["videos"],
+        "video_count": performance["video_count"],
+        "video_list_truncated": performance["truncated"],
+        "recommendations": daily["recommendations"],
+        "method_note": "Weekly totals group returned daily Analytics rows into ISO weeks. Leading videos are ranked by views over the same selected date range. Partial weeks are marked; no missing days are imputed. Recommendations are prompts for investigation, not causal conclusions.",
+        "credential_expires_in": expires_in,
+        "granted_scopes": list(scopes),
+    }
 
 
 @mcp.tool()

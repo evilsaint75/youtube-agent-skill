@@ -113,3 +113,41 @@ def test_video_cohorts_report_runtime_bands_without_claiming_shorts_format():
     ]
     assert result["videos_with_duration"] == 3
     assert "not a Shorts-versus-long-form classification" in result["method_note"]
+from youtube_agent.analytics_insights import summarize_weekly_report
+
+
+def test_weekly_summary_groups_iso_weeks_and_marks_partial_weeks():
+    report = {
+        "start_date": "2026-12-28", "end_date": "2027-01-05", "truncated": False,
+        "column_headers": [
+            {"name": "day"}, {"name": "views"},
+            {"name": "estimatedMinutesWatched"}, {"name": "averageViewDuration"},
+        ],
+        "rows": [
+            ["2026-12-28", 10, 5, 20],
+            ["2026-12-29", 20, 10, 30],
+            ["2027-01-04", 30, 15, 40],
+            ["2027-01-05", 40, 20, 50],
+        ],
+    }
+    result = summarize_weekly_report(report)
+    assert result["weeks_reported"] == 2
+    assert result["weeks"][0]["iso_week"] == "2026-W53"
+    assert result["weeks"][0]["views"] == 30
+    assert result["weeks"][0]["partial_week"] is True
+    assert result["weeks"][1]["iso_week"] == "2027-W01"
+    assert result["weeks"][1]["views"] == 70
+    assert result["weeks"][1]["weighted_average_view_duration_seconds"] == 46
+    assert result["weeks"][1]["days_reported"] == 2
+
+
+def test_weekly_summary_rejects_duplicate_dates():
+    report = {
+        "column_headers": [
+            {"name": "day"}, {"name": "views"}, {"name": "estimatedMinutesWatched"},
+        ],
+        "rows": [["2026-12-28", 1, 1], ["2026-12-28", 2, 2]],
+    }
+    import pytest
+    with pytest.raises(ValueError, match="duplicate"):
+        summarize_weekly_report(report)
