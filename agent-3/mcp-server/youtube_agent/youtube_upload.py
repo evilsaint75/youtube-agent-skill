@@ -55,6 +55,7 @@ class ResumableUploadSession:
     mime_type: str
     privacy_status: str
     next_byte_offset: int = 0
+    completed_video_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -78,7 +79,7 @@ def _validate_metadata(metadata: UploadMetadata) -> dict[str, Any]:
         raise YouTubeUploadError("Video tags are invalid")
     if not isinstance(metadata.category_id, str) or not re.fullmatch(r"[0-9]{1,3}", metadata.category_id):
         raise YouTubeUploadError("YouTube category ID is invalid")
-    if metadata.privacy_status not in _ALLOWED_PRIVACY:
+    if not isinstance(metadata.privacy_status, str) or metadata.privacy_status not in _ALLOWED_PRIVACY:
         raise YouTubeUploadError("Only private or unlisted uploads are allowed")
     if not isinstance(metadata.made_for_kids, bool):
         raise YouTubeUploadError("Made-for-kids declaration must be explicit")
@@ -141,6 +142,7 @@ def build_upload_approval_scope(
         or isinstance(file_info.get("file_size"), bool)
         or not isinstance(file_info.get("file_size"), int)
         or not 0 < file_info["file_size"] <= _MAX_VIDEO_BYTES
+        or not isinstance(file_info.get("mime_type"), str)
         or file_info.get("mime_type") not in _ALLOWED_MIME
     ):
         raise YouTubeUploadError("Inspected video file information is invalid")
@@ -179,6 +181,10 @@ def _validate_session_url(value: str) -> str:
 class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+def _response_status(response: Any) -> int:
+    return getattr(response, "status", None) or getattr(response, "code", 200)
 
 
 def _open(request: urllib.request.Request, *, opener: Callable[..., Any] | None, timeout: int = _TIMEOUT_SECONDS):
@@ -233,7 +239,7 @@ def initiate_resumable_upload(
     )
     response = _open(request, opener=opener)
     with response:
-        status = getattr(response, "status", 200)
+        status = _response_status(response)
         location = response.headers.get("Location", "")
         response.read(_MAX_METADATA_BYTES + 1)
     if status not in (200, 201):
@@ -264,11 +270,18 @@ def query_resumable_upload(
     with response:
         status = getattr(response, "status", 200)
         range_header = response.headers.get("Range", "")
-        response.read(64 * 1024)
+        payload = response.read(_MAX_METADATA_BYTES + 1)
     if status in (200, 201):
+        try:
+            completed = json.loads(payload.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise YouTubeUploadError("Completed upload reconciliation response was invalid") from None
+        video_id = completed.get("id") if isinstance(completed, dict) else None
+        if not isinstance(video_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id):
+            raise YouTubeUploadError("Completed upload reconciliation omitted a valid video ID")
         return ResumableUploadSession(
             session.session_url, session.file_size, session.file_sha256,
-            session.mime_type, session.privacy_status, session.file_size,
+            session.mime_type, session.privacy_status, session.file_size, video_id,
         )
     if status != 308:
         raise YouTubeUploadError("Upload session reconciliation failed")
@@ -297,6 +310,11 @@ def transfer_resumable_upload(
     """Transfer chunks from a reconciled offset; never changes privacy status."""
     if not isinstance(session, ResumableUploadSession):
         raise YouTubeUploadError("Upload session is invalid")
+    if session.completed_video_id:
+        return UploadResult(
+            session.completed_video_id, session.privacy_status,
+            session.file_sha256, session.file_size,
+        )
     if isinstance(chunk_size, bool) or not isinstance(chunk_size, int) or chunk_size < 256 * 1024 or chunk_size % (256 * 1024):
         raise YouTubeUploadError("Chunk size must be a positive multiple of 256 KiB")
     info = inspect_upload_file(file_path, session.mime_type)
