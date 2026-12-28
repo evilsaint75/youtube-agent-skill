@@ -324,6 +324,7 @@ def render_project(
                      "-movflags", "+faststart", str(muxed)],
                     capture_output=True, text=True, check=False)
                 if mux_result.returncode:
+                    muxed.unlink(missing_ok=True)
                     raise VideoProjectError(
                         f"Narration mux/normalization failed: {mux_result.stderr[-1200:]}"
                     )
