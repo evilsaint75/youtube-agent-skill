@@ -236,3 +236,51 @@ def test_render_fails_before_creating_work_directory_when_ffmpeg_is_missing(tmp_
         video_pipeline.render_project(manifest, output)
 
     assert not output.parent.exists()
+
+
+
+def test_narration_mux_failure_removes_partial_intermediate_output(tmp_path, monkeypatch):
+    import pytest
+    from types import SimpleNamespace
+    from youtube_agent import video_pipeline
+
+    monkeypatch.setattr(
+        video_pipeline, "inspect_scene_assets",
+        lambda project: {"errors": [], "warnings": []},
+    )
+    monkeypatch.setattr(video_pipeline, "find_media_binary", lambda name: "/usr/bin/ffmpeg")
+    (tmp_path / "scene.jpg").write_bytes(b"fixture")
+    (tmp_path / "voice.wav").write_bytes(b"fixture")
+    manifest = tmp_path / "project.json"
+    manifest.write_text(json.dumps({
+        "title": "Narration mux failure",
+        "narration_audio": "voice.wav",
+        "scenes": [{"image": "scene.jpg", "duration_seconds": 4}],
+    }))
+
+    output = tmp_path / "out" / "video.mp4"
+    muxed = output.with_name(".video.narrated.mp4")
+    calls = []
+
+    def ffmpeg(args, **kwargs):
+        calls.append(args)
+        if len(calls) == 1:
+            # Scene clip render: succeed without creating the final output.
+            return SimpleNamespace(returncode=0, stderr="")
+        if len(calls) == 2:
+            # Concat pass: create the base video consumed by narration mux.
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_bytes(b"base render")
+            return SimpleNamespace(returncode=0, stderr="")
+        # Narration mux: simulate FFmpeg leaving a partial intermediate.
+        muxed.write_bytes(b"partial mux")
+        return SimpleNamespace(returncode=1, stderr="synthetic mux failure")
+
+    monkeypatch.setattr(video_pipeline.subprocess, "run", ffmpeg)
+
+    with pytest.raises(video_pipeline.VideoProjectError, match="synthetic mux failure"):
+        video_pipeline.render_project(manifest, output)
+
+    assert len(calls) == 3
+    assert not muxed.exists()
+    assert not (output.parent / ".video_render").exists()

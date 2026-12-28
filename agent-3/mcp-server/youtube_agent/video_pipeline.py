@@ -315,16 +315,23 @@ def render_project(
             audio_filter = "loudnorm=I=-16:TP=-1.5:LRA=11" if project.get(
                 "audio_normalization", "loudnorm"
             ) == "loudnorm" else "anull"
-            mux_result = subprocess.run(
-                [ffmpeg, "-y", "-i", str(output), "-i", str((base / narration_audio).resolve()),
-                 "-map", "0:v:0", "-map", "1:a:0", "-af", f"aresample=48000,{audio_filter},apad",
-                 "-t", f"{total_duration:.3f}", "-c:v", "copy", "-c:a", "aac",
-                 "-b:a", "192k", "-ar", "48000", "-ac", "2",
-                 "-movflags", "+faststart", str(muxed)],
-                capture_output=True, text=True, check=False)
-            if mux_result.returncode:
-                raise VideoProjectError(f"Narration mux/normalization failed: {mux_result.stderr[-1200:]}")
-            muxed.replace(output)
+            try:
+                mux_result = subprocess.run(
+                    [ffmpeg, "-y", "-i", str(output), "-i", str((base / narration_audio).resolve()),
+                     "-map", "0:v:0", "-map", "1:a:0", "-af", f"aresample=48000,{audio_filter},apad",
+                     "-t", f"{total_duration:.3f}", "-c:v", "copy", "-c:a", "aac",
+                     "-b:a", "192k", "-ar", "48000", "-ac", "2",
+                     "-movflags", "+faststart", str(muxed)],
+                    capture_output=True, text=True, check=False)
+                if mux_result.returncode:
+                    muxed.unlink(missing_ok=True)
+                    raise VideoProjectError(
+                        f"Narration mux/normalization failed: {mux_result.stderr[-1200:]}"
+                    )
+                muxed.replace(output)
+            except Exception:
+                muxed.unlink(missing_ok=True)
+                raise
         subtitle_sidecar: str | None = None
         if project.get("subtitles"):
             subtitle_source = (base / project["subtitles"]).resolve()
@@ -335,14 +342,20 @@ def render_project(
             if project.get("burn_subtitles", False):
                 burned = output.with_name(f"{output.stem}.subtitled{output.suffix}")
                 subtitle_filter = f"subtitles=filename='{_subtitle_filter_path(sidecar)}'"
-                burn_result = subprocess.run(
-                    [ffmpeg, "-y", "-i", str(output), "-vf", subtitle_filter,
-                     "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
-                     "-c:a", "copy", "-movflags", "+faststart", str(burned)],
-                    capture_output=True, text=True, check=False)
-                if burn_result.returncode:
-                    raise VideoProjectError(f"Subtitle burn-in failed: {burn_result.stderr[-1200:]}")
-                burned.replace(output)
+                try:
+                    burn_result = subprocess.run(
+                        [ffmpeg, "-y", "-i", str(output), "-vf", subtitle_filter,
+                         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+                         "-c:a", "copy", "-movflags", "+faststart", str(burned)],
+                        capture_output=True, text=True, check=False)
+                    if burn_result.returncode:
+                        raise VideoProjectError(
+                            f"Subtitle burn-in failed: {burn_result.stderr[-1200:]}"
+                        )
+                    burned.replace(output)
+                except Exception:
+                    burned.unlink(missing_ok=True)
+                    raise
     finally:
         shutil.rmtree(work, ignore_errors=True)
     from youtube_agent.local_media import inspect_video
