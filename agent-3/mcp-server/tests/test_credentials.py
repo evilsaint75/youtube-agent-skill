@@ -12,6 +12,7 @@ class FakeBackend:
 
 
 FakeBackend.__module__ = "keyring.backends.macOS"
+FakeBackend.__name__ = "Keyring"
 
 
 class FakeKeyring:
@@ -104,6 +105,7 @@ def test_backend_with_zero_priority_fails_closed():
         priority = 0
 
     UnavailableBackend.__module__ = "keyring.backends.macOS"
+    UnavailableBackend.__name__ = "Keyring"
     keyring = FakeKeyring()
     keyring.backend = UnavailableBackend()
 
