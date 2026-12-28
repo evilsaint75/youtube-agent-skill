@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from .oauth import YOUTUBE_UPLOAD_SCOPE
+
 _UPLOAD_ENDPOINT = "https://www.googleapis.com/upload/youtube/v3/videos"
 _UPLOAD_HOST = "www.googleapis.com"
 _UPLOAD_PATH = "/upload/youtube/v3/videos"
@@ -205,6 +207,7 @@ def _open(request: urllib.request.Request, *, opener: Callable[..., Any] | None,
 def initiate_resumable_upload(
     *,
     access_token: str,
+    granted_scopes: tuple[str, ...],
     file_info: dict[str, Any],
     metadata: UploadMetadata,
     approval_store: Any,
@@ -215,6 +218,8 @@ def initiate_resumable_upload(
     """Initiate a session only when an exact, unexpired approval exists."""
     if not isinstance(access_token, str) or not access_token or len(access_token) > 16384:
         raise YouTubeUploadError("Google access token is invalid")
+    if not isinstance(granted_scopes, tuple) or YOUTUBE_UPLOAD_SCOPE not in granted_scopes:
+        raise YouTubeUploadError("Explicit YouTube upload OAuth permission is required")
     scope = build_upload_approval_scope(
         channel_id=channel_id, job_id=job_id, file_info=file_info, metadata=metadata
     )
