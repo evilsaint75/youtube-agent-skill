@@ -455,3 +455,74 @@ def test_upload_file_inspection_rejects_empty_and_unsupported_files(tmp_path):
     unsupported = make_file(tmp_path, "notes.txt", b"not a video")
     with pytest.raises(YouTubeUploadError, match="MIME"):
         inspect_upload_file(unsupported)
+
+@pytest.mark.parametrize("range_header", ["bytes=1-10", "bytes=0-x", "bytes=0-999999"])
+def test_reconcile_rejects_invalid_or_out_of_bounds_google_ranges(tmp_path, range_header):
+    from youtube_agent.youtube_upload import ResumableUploadSession
+
+    session = ResumableUploadSession(
+        "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=session",
+        100, hashlib.sha256(b"x" * 100).hexdigest(), "video/mp4", "private",
+    )
+    with pytest.raises(YouTubeUploadError, match="byte range"):
+        query_resumable_upload(
+            session, access_token="token",
+            opener=lambda *args, **kwargs: Response(status=308, headers={"Range": range_header}),
+        )
+
+
+@pytest.mark.parametrize("status, payload, message", [
+    (200, b"not-json", "response was invalid"),
+    (201, b"{}", "omitted a valid video ID"),
+    (201, json.dumps({"id": "short"}).encode(), "omitted a valid video ID"),
+    (500, b"{}", "reconciliation failed"),
+])
+def test_reconcile_rejects_ambiguous_or_failed_completion(status, payload, message):
+    from youtube_agent.youtube_upload import ResumableUploadSession
+
+    session = ResumableUploadSession(
+        "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=session",
+        100, "a" * 64, "video/mp4", "private",
+    )
+    with pytest.raises(YouTubeUploadError, match=message):
+        query_resumable_upload(
+            session, access_token="token",
+            opener=lambda *args, **kwargs: Response(payload, status=status),
+        )
+
+
+def test_transfer_rejects_server_acknowledgement_outside_sent_chunk(tmp_path):
+    body = b"v" * 300000
+    path = make_file(tmp_path, body=body)
+    info = inspect_upload_file(path)
+    from youtube_agent.youtube_upload import ResumableUploadSession
+
+    session = ResumableUploadSession(
+        "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=session",
+        info["file_size"], info["file_sha256"], "video/mp4", "private",
+    )
+    with pytest.raises(YouTubeUploadError, match="did not acknowledge"):
+        transfer_resumable_upload(
+            session, path, access_token="token", chunk_size=256 * 1024,
+            opener=lambda *args, **kwargs: Response(status=308, headers={"Range": "bytes=0-299999"}),
+        )
+
+
+def test_upload_retry_exhaustion_stops_after_bounded_attempts(monkeypatch):
+    from youtube_agent import youtube_upload
+
+    waits = []
+    calls = []
+    monkeypatch.setattr(youtube_upload.time, "sleep", waits.append)
+
+    def opener(request, timeout):
+        calls.append(request)
+        raise urllib.error.HTTPError(request.full_url, 503, "Unavailable", {}, io.BytesIO())
+
+    with pytest.raises(YouTubeUploadError, match="request was rejected"):
+        youtube_upload._open(
+            urllib.request.Request("https://www.googleapis.com/upload/youtube/v3/videos"),
+            opener=opener,
+        )
+    assert len(calls) == 4
+    assert waits == [0.25, 0.5, 1.0]
