@@ -29,10 +29,15 @@ class FakeAuditStore:
         self.approved = approved
         self.events = []
         self.checked = []
+        self.claimed = []
 
     def has_exact_approval(self, **kwargs):
         self.checked.append(kwargs)
         return self.approved
+
+    def claim_exact_approval(self, **kwargs):
+        self.claimed.append(kwargs)
+        return self.approved and len(self.claimed) == 1
 
     def append_event(self, **kwargs):
         self.events.append(kwargs)
@@ -43,6 +48,12 @@ def test_upload_mcp_tool_refuses_before_refresh_when_exact_approval_missing(monk
     server = load_server(monkeypatch, tmp_path)
     audit = FakeAuditStore(False)
     monkeypatch.setattr(server, "audit_store", audit)
+    monkeypatch.setattr(server, "KeyringCredentialVault", lambda: object())
+    monkeypatch.setattr(server, "load_resumable_upload_session", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        server, "load_channel_refresh_token",
+        lambda *_args: {"scopes": [YOUTUBE_UPLOAD_SCOPE]},
+    )
     monkeypatch.setattr(
         server, "inspect_upload_file",
         lambda _path: {"file_sha256": "a" * 64, "file_size": 100, "mime_type": "video/mp4", "path": "/tmp/draft.mp4"},
@@ -294,3 +305,19 @@ def test_end_to_end_approved_private_upload_pipeline_with_synthetic_google_respo
         and event["outcome"] == "uploaded"
         for event in events
     )
+
+    # The exact approval cannot be replayed to create a second video after
+    # the completed session has been removed from the OS vault.
+    with pytest.raises(PermissionError, match="already been used"):
+        server.upload_youtube_video_private_unlisted(
+            account_subject="synthetic-google-subject",
+            channel_id="UCsynthetic123",
+            job_id="job-e2e-upload",
+            video_path=str(video),
+            title=metadata.title,
+            description=metadata.description,
+            tags_json=json.dumps(list(metadata.tags)),
+            privacy_status=metadata.privacy_status,
+            made_for_kids=metadata.made_for_kids,
+        )
+    assert len(requests) == 2

@@ -93,6 +93,19 @@ class AuditApprovalStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_approval_request_decisions
                     ON approval_decisions(request_id, decided_at);
+                CREATE TABLE IF NOT EXISTS approval_consumptions (
+                    request_id TEXT PRIMARY KEY REFERENCES approval_requests(id),
+                    consumed_at TEXT NOT NULL,
+                    consumed_by TEXT NOT NULL
+                );
+                CREATE TRIGGER IF NOT EXISTS approval_consumptions_no_update
+                    BEFORE UPDATE ON approval_consumptions BEGIN
+                    SELECT RAISE(ABORT, 'approval consumptions are append-only');
+                END;
+                CREATE TRIGGER IF NOT EXISTS approval_consumptions_no_delete
+                    BEFORE DELETE ON approval_consumptions BEGIN
+                    SELECT RAISE(ABORT, 'approval consumptions are append-only');
+                END;
                 CREATE TRIGGER IF NOT EXISTS approval_decisions_no_update
                     BEFORE UPDATE ON approval_decisions BEGIN
                     SELECT RAISE(ABORT, 'approval decisions are append-only');
@@ -215,6 +228,51 @@ class AuditApprovalStore:
             details={"request_id": request_id, "scope_hash": request["scope_hash"], "note": note},
         )
         return result
+
+    def claim_exact_approval(
+        self, *, channel_id: str, job_id: str, action: str, scope: dict[str, Any],
+        consumed_by: str,
+    ) -> bool:
+        """Atomically consume the newest approved exact-scope request once.
+
+        Resumable retries use their already-persisted OS-vault session instead
+        of claiming approval again. A fresh upload needs a fresh approval.
+        """
+        if not consumed_by or not consumed_by.strip():
+            raise ValueError("consumed_by is required")
+        digest = canonical_scope_hash(scope)
+        now = utc_now()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                """SELECT r.id FROM approval_requests r
+                   JOIN approval_decisions d ON d.request_id = r.id
+                   WHERE r.channel_id = ? AND r.job_id = ? AND r.action = ?
+                     AND r.scope_hash = ? AND r.expires_at > ?
+                     AND d.decision = 'approved'
+                     AND d.id = (
+                       SELECT d2.id FROM approval_decisions d2
+                       WHERE d2.request_id = r.id
+                       ORDER BY d2.decided_at DESC, d2.rowid DESC LIMIT 1
+                     )
+                   ORDER BY r.requested_at DESC, r.rowid DESC LIMIT 1""",
+                (channel_id, job_id, action, digest, now),
+            ).fetchone()
+            if row is None:
+                return False
+            try:
+                db.execute(
+                    "INSERT INTO approval_consumptions (request_id, consumed_at, consumed_by) VALUES (?, ?, ?)",
+                    (row["id"], now, consumed_by),
+                )
+            except sqlite3.IntegrityError:
+                return False
+        self.append_event(
+            actor=consumed_by, channel_id=channel_id, job_id=job_id,
+            action="approval.consumed", outcome="consumed",
+            details={"request_id": row["id"], "scope_hash": digest},
+        )
+        return True
 
     def has_exact_approval(
         self, *, channel_id: str, job_id: str, action: str, scope: dict[str, Any],
