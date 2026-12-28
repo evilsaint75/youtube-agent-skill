@@ -7,6 +7,7 @@ terminal input; the actor label remains explicitly unverified.
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 from typing import Sequence
@@ -25,7 +26,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="youtube-agent3-approve-upload",
         description="Interactively approve one exact private/unlisted YouTube upload draft.",
     )
-    parser.add_argument("--db", type=Path, default=Path("./data/agent3.sqlite3"))
+    parser.add_argument("--db", type=Path, default=Path(os.environ.get("YOUTUBE_AGENT_DB", "./data/agent3.sqlite3")))
     parser.add_argument("--channel-id", required=True)
     parser.add_argument("--job-id", required=True)
     parser.add_argument("--video", type=Path, required=True)
