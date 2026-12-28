@@ -29,10 +29,15 @@ class FakeAuditStore:
         self.approved = approved
         self.events = []
         self.checked = []
+        self.claimed = []
 
     def has_exact_approval(self, **kwargs):
         self.checked.append(kwargs)
         return self.approved
+
+    def claim_exact_approval(self, **kwargs):
+        self.claimed.append(kwargs)
+        return self.approved and len(self.claimed) == 1
 
     def append_event(self, **kwargs):
         self.events.append(kwargs)
@@ -294,3 +299,19 @@ def test_end_to_end_approved_private_upload_pipeline_with_synthetic_google_respo
         and event["outcome"] == "uploaded"
         for event in events
     )
+
+    # The exact approval cannot be replayed to create a second video after
+    # the completed session has been removed from the OS vault.
+    with pytest.raises(PermissionError, match="already been used"):
+        server.upload_youtube_video_private_unlisted(
+            account_subject="synthetic-google-subject",
+            channel_id="UCsynthetic123",
+            job_id="job-e2e-upload",
+            video_path=str(video),
+            title=metadata.title,
+            description=metadata.description,
+            tags_json=json.dumps(list(metadata.tags)),
+            privacy_status=metadata.privacy_status,
+            made_for_kids=metadata.made_for_kids,
+        )
+    assert len(requests) == 2
