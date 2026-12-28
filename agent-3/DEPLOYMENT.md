@@ -4,7 +4,7 @@
 
 ## 1. Scope and prerequisites
 
-Agent 3.0 currently runs as a local MCP server with SQLite state. It does not implement YouTube OAuth, upload, scheduling, public publishing, production authentication, PostgreSQL tenancy or distributed workers.
+Agent 3.0 currently runs as a local MCP server with SQLite state. It includes Google OAuth connection and a guarded YouTube private/unlisted upload workflow with exact-scope human approval and resumable transfer. Scheduling and public publishing are not implemented. Production authentication, PostgreSQL tenancy and distributed workers are also not implemented. The upload workflow has passed a single live private-upload smoke test; full non-production failure/recovery validation remains outstanding (see [upload validation](YOUTUBE_UPLOAD_VALIDATION.md)).
 
 Required:
 - Python 3.11 or newer.
