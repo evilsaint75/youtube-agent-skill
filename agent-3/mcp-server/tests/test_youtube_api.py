@@ -113,6 +113,8 @@ def test_get_video_details_is_bounded_and_projects_statistics():
             "snippet": {"title": "Example video", "publishedAt": "2026-12-01T00:00:00Z"},
             "contentDetails": {"duration": "PT1M23S"},
             "statistics": {"viewCount": "123", "likeCount": "8", "commentCount": "2", "secret": "discard"},
+            "status": {"uploadStatus": "processed", "privacyStatus": "private", "failureReason": "none", "rejectionReason": "none"},
+            "processingDetails": {"processingStatus": "succeeded", "processingFailureReason": "none"},
         }]
     })
     from youtube_agent.youtube_api import get_video_details
@@ -125,12 +127,12 @@ def test_get_video_details_is_bounded_and_projects_statistics():
         "view_count": "123",
         "like_count": "8",
         "comment_count": "2",
-        "upload_status": None,
-        "privacy_status": None,
-        "failure_reason": None,
-        "rejection_reason": None,
-        "processing_status": None,
-        "processing_failure_reason": None,
+        "upload_status": "processed",
+        "privacy_status": "private",
+        "failure_reason": "none",
+        "rejection_reason": "none",
+        "processing_status": "succeeded",
+        "processing_failure_reason": "none",
     }]
     query = urllib.parse.parse_qs(urllib.parse.urlsplit(calls[0][0].full_url).query)
     assert calls[0][0].full_url.startswith("https://www.googleapis.com/youtube/v3/videos?")
