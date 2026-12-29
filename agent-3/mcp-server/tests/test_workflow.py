@@ -147,3 +147,34 @@ def test_workflow_runs_reviewed_assets_through_narration_subtitles_render_and_qa
     assert final["state"] == "awaiting_final_review"
     assert final["final_review_required"] is True
     assert final["public_actions_enabled"] is False
+
+
+def test_workflow_asset_gate_rejects_missing_scene_files(tmp_path):
+    db = tmp_path / "agent.sqlite3"
+    manifest_path = tmp_path / "project.json"
+    controller = LocalWorkflowController(db)
+    workflow = controller.create(
+        channel_id="channel-1", topic="Topic", audience="Audience",
+        output_path=str(manifest_path), idempotency_key="missing-assets",
+    )
+    worker = LocalJobRuntime(
+        db, "draft-worker",
+        handlers={"draft_script": lambda payload: {"script": "A reviewed sentence."}},
+    )
+    worker.run_once()
+    controller.sync(workflow["workflow_id"])
+    controller.approve_script(
+        workflow["workflow_id"], reviewer="operator", rationale="Reviewed",
+    )
+    LocalJobRuntime(db, "scene-worker").run_once()
+    controller.sync(workflow["workflow_id"])
+
+    try:
+        controller.approve_scene_assets(
+            workflow["workflow_id"], reviewer="operator", rationale="Reviewed",
+            rights_attestation="Rights confirmed",
+        )
+    except ValueError as exc:
+        assert "missing or empty" in str(exc).lower()
+    else:
+        raise AssertionError("asset approval must fail when scene files are absent")
