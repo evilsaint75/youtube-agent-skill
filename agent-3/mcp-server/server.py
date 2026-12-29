@@ -60,6 +60,7 @@ from youtube_agent.oauth import (
     YOUTUBE_ANALYTICS_READONLY_SCOPE,
     YOUTUBE_UPLOAD_SCOPE,
 )
+from youtube_agent.publishing_assets import compose_thumbnail
 from youtube_agent.policy import action_tier
 from youtube_agent.production_profiles import (
     list_channel_style_profiles,
@@ -132,6 +133,7 @@ def agent3_status() -> dict[str, Any]:
             "optional SRT sidecar attachment and subtitle burn-in",
             "editable YouTube chapter text generated from local SRT subtitles",
             "local 1280x720 JPEG thumbnail frame extraction from rendered video",
+            "local FFmpeg text-composed thumbnail drafts with optional operator-supplied fonts",
             "local-model factual claim candidate extraction (verbatim only; unsaved and unverified)",
             "operator-selected RSS/Atom research discovery with bounded SSRF-safe retrieval, source provenance and explicit human review",
             "provenance-preserving ranking of discovered research leads using explicit operator-rated editorial signals",
@@ -162,7 +164,7 @@ def agent3_status() -> dict[str, Any]:
         ],
         "not_implemented": [
             "local video generation and subjective visual/editorial QA",
-            "designed thumbnail composition, text/layout generation and metadata packaging",
+            "automatic thumbnail layout selection and metadata packaging",
             "general web search, discovery outside operator-selected RSS/Atom feeds and automatic claim truth assessment",
             "scheduling and public publishing",
             "automatic topic ratings, broad competitor/trend monitoring and end-to-end topic-to-publication orchestration; public actions remain separate approval-gated operations",
@@ -173,6 +175,24 @@ def agent3_status() -> dict[str, Any]:
         "side_effects_enabled": False, "database": str(DEFAULT_DB),
         "job_store_backend": JOB_STORE_BACKEND,
     }
+
+
+@mcp.tool()
+def compose_thumbnail_local(
+    image_path: str,
+    output_path: str,
+    title: str,
+    kicker: str = "",
+    font_path: str = "",
+) -> dict[str, Any]:
+    """Compose a local 1280x720 JPEG thumbnail draft from an existing image."""
+    return compose_thumbnail(
+        image_path=image_path,
+        output_path=output_path,
+        title=title,
+        kicker=kicker,
+        font_path=font_path or None,
+    )
 
 
 @mcp.tool()
