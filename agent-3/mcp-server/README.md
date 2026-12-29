@@ -236,6 +236,10 @@ This is deliberately a constrained discovery step, not general web search, autom
 
 After discovery, `score_research_candidates_local(candidates_json, operator_ratings_json)` ranks the returned candidate objects while retaining each source ID, URL, publisher and publication date. The ratings object maps each `source_id` to the same four 0–10 estimates and optional risk value used by `score_editorial_topic_local`. Every candidate must have operator ratings; no automatic ratings are inferred from feed titles. This is the bridge from feed discovery into the editorial shortlist, not autonomous topic selection or fact-checking.
 
+`rank_editorial_topics_with_channel_analytics(account_subject, channel_id, start_date, end_date, topics_json, limit=50)` combines an already-scored topic shortlist with the channel's read-only, date-range video performance. It matches meaningful words in candidate titles against historical video titles and reports the matched videos, median period views and a capped adjustment of at most one point. At least two matching videos are required before an adjustment is applied. The tool requires the separately consented YouTube Analytics scope.
+
+This is a deliberately weak, transparent signal, not semantic topic understanding or a prediction. Period views are affected by impressions, publication age, traffic and other factors; the result does not establish why a video performed well or guarantee a new topic will perform similarly. Treat the ranked list as an additional review aid, not an autonomous publishing decision.
+
 ## Local editorial planning
 
 - `score_editorial_topic_local(topic_json)` scores an operator-supplied topic using four explicit 0–10 estimates: audience demand (30%), channel fit (30%), evidence readiness (25%) and production feasibility (15%), with a small risk deduction.
