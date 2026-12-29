@@ -40,14 +40,37 @@ def default_local_font() -> Path | None:
     return next((candidate for candidate in candidates if candidate.is_file()), None)
 
 
+def detect_local_faces(image_path: Path) -> list[tuple[float, float, float, float]]:
+    """Return normalised face boxes when optional local OpenCV is installed."""
+    try:
+        import cv2
+    except ImportError:
+        return []
+    cascade_path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
+    if not cascade_path.is_file():
+        return []
+    image = cv2.imread(str(image_path))
+    if image is None:
+        return []
+    cascade = cv2.CascadeClassifier(str(cascade_path))
+    if cascade.empty():
+        return []
+    height, width = image.shape[:2]
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    faces = cascade.detectMultiScale(
+        gray, scaleFactor=1.1, minNeighbors=5, minSize=(24, 24),
+    )
+    return [
+        (x / width * 64, y / height * 36, face_width / width * 64, face_height / height * 36)
+        for x, y, face_width, face_height in faces
+    ]
+
+
 def choose_low_complexity_position(
     image_path: Path,
     ffmpeg: str,
-) -> tuple[str, dict[str, float]]:
-    """Choose the least visually busy broad text region using a local edge map.
-
-    This is a composition heuristic, not semantic subject or face detection.
-    """
+) -> tuple[str, dict[str, float], dict[str, Any]]:
+    """Choose a low-edge region and strongly avoid detected face locations."""
     command = [
         ffmpeg, "-v", "error", "-i", str(image_path), "-frames:v", "1",
         "-vf", "scale=64:36:flags=area,edgedetect=low=0.08:high=0.2,format=gray",
@@ -65,15 +88,34 @@ def choose_low_complexity_position(
         "left": (7, 29, 0, 25),
         "right": (7, 29, 39, 64),
     }
-    scores = {}
+    edge_scores = {}
     for name, (y0, y1, x0, x1) in regions.items():
         values = [
             pixels[y * 64 + x]
             for y in range(y0, y1)
             for x in range(x0, x1)
         ]
-        scores[name] = sum(values) / (255.0 * len(values))
-    return min(scores, key=scores.get), scores
+        edge_scores[name] = sum(values) / (255.0 * len(values))
+
+    faces = detect_local_faces(image_path)
+    face_overlap_scores = {}
+    combined_scores = {}
+    for name, (y0, y1, x0, x1) in regions.items():
+        overlap = 0.0
+        for face_x, face_y, face_width, face_height in faces:
+            intersection_width = max(0.0, min(x1, face_x + face_width) - max(x0, face_x))
+            intersection_height = max(0.0, min(y1, face_y + face_height) - max(y0, face_y))
+            face_area = max(1.0, face_width * face_height)
+            overlap += intersection_width * intersection_height / face_area
+        face_overlap_scores[name] = min(1.0, overlap)
+        combined_scores[name] = edge_scores[name] + 2.0 * face_overlap_scores[name]
+    details = {
+        "edge_density_scores": edge_scores,
+        "face_overlap_scores": face_overlap_scores,
+        "face_avoidance_applied": bool(faces),
+        "detected_face_count": len(faces),
+    }
+    return min(combined_scores, key=combined_scores.get), combined_scores, details
 
 
 def compose_designed_thumbnail(
@@ -116,7 +158,7 @@ def compose_designed_thumbnail(
 
     position_scores = {}
     if position == "auto":
-        position, position_scores = choose_low_complexity_position(source, ffmpeg)
+        position, position_scores, position_details = choose_low_complexity_position(source, ffmpeg)
 
     # The placements intentionally leave a large clear region for copy.
     # Templates differ in typography, colour and backing treatment.
@@ -194,6 +236,6 @@ def compose_designed_thumbnail(
         "kicker": kicker.strip(), "composed": True, "draft_only": True,
         "automatic_subject_detection": False,
         "automatic_position_selection": bool(position_scores),
-        "position_complexity_scores": position_scores,
+        "position_complexity_scores": position_scores,\n        "position_analysis": position_details,
         "note": "Automatic placement minimises edge density; it does not identify people or semantic subjects. Review that text does not cover the subject before publishing.",
     }
