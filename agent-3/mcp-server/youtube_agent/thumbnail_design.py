@@ -193,5 +193,7 @@ def compose_designed_thumbnail(
         "style": style, "position": position, "title": title.strip(),
         "kicker": kicker.strip(), "composed": True, "draft_only": True,
         "automatic_subject_detection": False,
-        "note": "Choose a text position that avoids the subject. Review legibility, image rights and visual accuracy before publishing.",
+        "automatic_position_selection": bool(position_scores),
+        "position_complexity_scores": position_scores,
+        "note": "Automatic placement minimises edge density; it does not identify people or semantic subjects. Review that text does not cover the subject before publishing.",
     }
