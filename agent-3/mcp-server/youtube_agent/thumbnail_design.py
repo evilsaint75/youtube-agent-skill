@@ -157,6 +157,7 @@ def compose_designed_thumbnail(
         raise RuntimeError("FFmpeg was not found. Install FFmpeg and retry.")
 
     position_scores = {}
+    position_details = {}
     if position == "auto":
         position, position_scores, position_details = choose_low_complexity_position(source, ffmpeg)
 
