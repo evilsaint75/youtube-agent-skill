@@ -319,3 +319,18 @@ def test_reclaimed_lease_fences_stale_process_reusing_worker_id(tmp_path):
             result_json='{"stale": true}',
         )
     assert restarted_process.heartbeat(job.id, "local-worker", now=later)
+
+
+def test_finished_worker_clears_in_memory_lease_fence(tmp_path):
+    db = tmp_path / "jobs.sqlite3"
+    job = JobStore(db).create_job(
+        channel_id="c1", kind="draft", payload={}, tenant_id="default",
+        idempotency_key="lease-map-cleanup",
+    )
+    workers = WorkerLeaseStore(db)
+    assert workers.claim_next("local-worker") is not None
+    assert job.id in workers._lease_attempts
+
+    workers.finish(job.id, "local-worker", succeeded=True)
+
+    assert job.id not in workers._lease_attempts
