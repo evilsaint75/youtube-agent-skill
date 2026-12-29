@@ -97,3 +97,28 @@ def test_compose_thumbnail_rejects_same_path_and_non_jpeg_output(tmp_path: Path)
         compose_thumbnail(source, source, "A title")
     with pytest.raises(ValueError, match="\\.jpg or \\.jpeg"):
         compose_thumbnail(source, tmp_path / "out.png", "A title")
+
+
+def test_compose_thumbnail_wraps_long_title_before_rendering(tmp_path: Path, monkeypatch):
+    from types import SimpleNamespace
+
+    from youtube_agent import publishing_assets
+
+    source = tmp_path / "frame.jpg"
+    source.write_bytes(b"image")
+    output = tmp_path / "thumbnail.jpg"
+    captured = []
+
+    def fake_run(command, **kwargs):
+        title_file = tmp_path / ".thumbnail.title.txt"
+        captured.append(title_file.read_text(encoding="utf-8"))
+        output.write_bytes(b"jpeg")
+        return SimpleNamespace(returncode=0, stderr="")
+
+    monkeypatch.setattr(publishing_assets, "find_media_binary", lambda name: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(publishing_assets.subprocess, "run", fake_run)
+    publishing_assets.compose_thumbnail(
+        source, output, "A very long thumbnail title that should wrap onto multiple lines"
+    )
+    assert len(captured[0].splitlines()) > 1
+    assert all(len(line) <= 24 for line in captured[0].splitlines())
