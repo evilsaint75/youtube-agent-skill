@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import pytest
 
 from youtube_agent.storage import create_job_store
