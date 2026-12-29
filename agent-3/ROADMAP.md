@@ -65,7 +65,7 @@
 - [x] Local setup/operations guide and non-secret environment example documented; Docker and production deployment guide remain outstanding.
 - [ ] Full end-to-end workflow and live non-production YouTube validation; synthetic approved-upload pipeline, concurrent approval-claim and runtime FastMCP tool-registration tests are implemented. See [YOUTUBE_UPLOAD_VALIDATION.md](YOUTUBE_UPLOAD_VALIDATION.md) for the live-account procedure.
 - [ ] Versioned releases and contribution guide.
-- [ ] Demo workflow using synthetic/sample assets.
+- [x] Synthetic local demo workflow documented in [DEMO_WORKFLOW.md](DEMO_WORKFLOW.md); live YouTube upload and production validation remain separate release gates.
 
 ## Release criteria
 
