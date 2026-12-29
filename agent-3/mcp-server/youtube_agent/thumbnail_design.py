@@ -163,11 +163,13 @@ def choose_low_complexity_position(
         detail = result.stderr.decode("utf-8", errors="replace")[-300:] if result.stderr else "edge map unavailable"
         raise RuntimeError(f"Could not analyse thumbnail composition: {detail}")
     pixels = result.stdout[:expected]
+    # Score the approximate full text footprints, not just the anchor corners.
+    # The left/right title blocks can extend well into the centre at large fonts.
     regions = {
-        "top": (0, 12, 0, 52),
-        "bottom": (24, 36, 0, 52),
-        "left": (7, 29, 0, 25),
-        "right": (7, 29, 39, 64),
+        "top": (0, 12, 3, 60),
+        "bottom": (24, 36, 3, 60),
+        "left": (7, 29, 3, 53),
+        "right": (7, 29, 11, 61),
     }
     edge_scores = {}
     for name, (y0, y1, x0, x1) in regions.items():
