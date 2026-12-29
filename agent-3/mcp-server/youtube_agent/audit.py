@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -27,7 +28,7 @@ def canonical_scope_hash(scope: dict[str, Any]) -> str:
         if value is None or isinstance(value, (str, bool, int)):
             return
         if isinstance(value, float):
-            if not __import__("math").isfinite(value):
+            if not math.isfinite(value):
                 raise ValueError("approval scope must contain only finite JSON values")
             return
         if isinstance(value, list):
