@@ -4,7 +4,7 @@
 
 ## 1. Scope and prerequisites
 
-Agent 3.0 currently runs as a local MCP server with SQLite state. It includes Google OAuth connection and a guarded YouTube private/unlisted upload workflow with exact-scope human approval and resumable transfer. Scheduling and public publishing are not implemented. Production authentication, PostgreSQL tenancy and distributed workers are also not implemented. The upload workflow has passed a single live private-upload smoke test; full non-production failure/recovery validation remains outstanding (see [upload validation](YOUTUBE_UPLOAD_VALIDATION.md)).
+Agent 3.0 currently runs as a local MCP server with SQLite state. It includes Google OAuth connection and a guarded YouTube private/unlisted upload workflow with exact-scope human approval and resumable transfer. Scheduling and public publishing are not implemented. Production authentication and distributed workers are not implemented. PostgreSQL job storage and row-level security are implemented for the jobs table only; other tenant-scoped stores remain SQLite-backed, and the configured tenant is not an authenticated user identity. The upload workflow has passed a single live private-upload smoke test; full non-production failure/recovery validation remains outstanding (see [upload validation](YOUTUBE_UPLOAD_VALIDATION.md)).
 
 Required:
 - Python 3.11 or newer.
@@ -53,7 +53,7 @@ $env:YOUTUBE_AGENT_DB = "$env:LOCALAPPDATA\YouTubeAgent3\agent3.sqlite3"
 python server.py
 ```
 
-A non-secret example is provided in `.env.example`. The current server does not automatically load dotenv files; copy the setting into your shell or MCP client environment. Ensure the database parent directory exists and is writable by the operator account.
+A non-secret example is provided in `.env.example`. The current server does not automatically load dotenv files; copy the setting into your shell or MCP client environment. Ensure the database parent directory exists and is writable by the operator account. `YOUTUBE_AGENT_TENANT_ID` optionally sets a static tenant scope (default `default`); it is configuration, not authenticated caller identity.
 
 ## 4. Local provider boundaries
 
