@@ -3,11 +3,11 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import pathlib
 import unittest
-from pathlib import Path
 
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 SCRIPTS = REPO_ROOT / "agent-3" / "scripts"
 
 
