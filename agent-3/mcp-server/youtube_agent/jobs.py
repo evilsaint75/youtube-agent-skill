@@ -15,6 +15,7 @@ def transition_work_item(
     job_id: str,
     channel_id: str,
     new_status: str,
+    tenant_id: str = "default",
 ) -> dict[str, Any]:
     """Transition a channel-scoped job and record its state change.
 
@@ -24,7 +25,7 @@ def transition_work_item(
     """
     if not channel_id.strip():
         raise ValueError("channel_id is required")
-    job = store.get_job(job_id)
+    job = store.get_job(job_id, tenant_id=tenant_id)
     if job is None or job.channel_id != channel_id:
         raise KeyError(job_id)
     try:
@@ -32,7 +33,7 @@ def transition_work_item(
     except ValueError as exc:
         raise ValueError(f"Unknown work-item status: {new_status}") from exc
     previous = job.status
-    updated = store.transition(job_id, target)
+    updated = store.transition(job_id, target, tenant_id=tenant_id)
     try:
         audit_store.append_event(
             actor="local-operator-unverified",

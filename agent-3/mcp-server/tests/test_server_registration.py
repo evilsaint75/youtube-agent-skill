@@ -65,3 +65,21 @@ def test_expected_tools_are_exposed_by_fastmcp(monkeypatch, tmp_path):
     assert expected <= registered
     assert inspect.signature(server.connect_google_account).parameters["include_upload"].default is False
     assert "upload_youtube_video_private_unlisted" in registered
+
+
+def test_server_uses_deployment_tenant_for_job_operations(monkeypatch, tmp_path):
+    monkeypatch.setenv("YOUTUBE_AGENT_DB", str(tmp_path / "tenant.sqlite3"))
+    monkeypatch.setenv("YOUTUBE_AGENT_TENANT_ID", "deployment-tenant")
+    server_path = Path(__file__).parents[1] / "server.py"
+    spec = importlib.util.spec_from_file_location("agent3_tenant_test_server", server_path)
+    assert spec is not None and spec.loader is not None
+    server = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(server)
+
+    assert server.JOB_TENANT_ID == "deployment-tenant"
+    result = server.create_work_item(
+        channel_id="channel", kind="draft_script", payload_json='{"topic":"test"}',
+        idempotency_key="tenant-test",
+    )
+    assert result["tenant_id"] == "deployment-tenant"
+    assert server.get_work_item(result["id"])["tenant_id"] == "deployment-tenant"

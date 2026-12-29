@@ -90,6 +90,11 @@ from youtube_agent.youtube_upload import (
 mcp = FastMCP("YouTube Agent 3.0")
 DEFAULT_DB = Path(os.environ.get("YOUTUBE_AGENT_DB", "./data/agent3.sqlite3"))
 JOB_STORE_BACKEND = os.environ.get("YOUTUBE_AGENT_JOB_STORE", "sqlite").strip().lower()
+# Static deployment configuration for the current single-tenant MCP server.
+# This is not derived from a caller-controlled tool argument or authenticated identity.
+JOB_TENANT_ID = os.environ.get("YOUTUBE_AGENT_TENANT_ID", "default").strip()
+if not JOB_TENANT_ID:
+    raise ValueError("YOUTUBE_AGENT_TENANT_ID must not be blank")
 store = create_job_store(DEFAULT_DB, backend=JOB_STORE_BACKEND)
 claim_store = ClaimLedgerStore(DEFAULT_DB)
 experiment_registry = ExperimentRegistry(DEFAULT_DB)
@@ -512,6 +517,7 @@ def create_work_item(channel_id: str, kind: str, payload_json: str,
     job = store.create_job(
         channel_id=channel_id, kind=kind, payload=payload,
         idempotency_key=idempotency_key,
+        tenant_id=JOB_TENANT_ID,
         blocked=tier in {"paid", "free_quota", "public", "sensitive"},
     )
     audit_warning = None
@@ -544,7 +550,7 @@ def create_work_item(channel_id: str, kind: str, payload_json: str,
 @mcp.tool()
 def get_work_item(job_id: str) -> dict[str, Any] | None:
     """Read a persisted work item by its ID."""
-    job = store.get_job(job_id)
+    job = store.get_job(job_id, tenant_id=JOB_TENANT_ID)
     return job.to_dict() if job else None
 
 
@@ -559,6 +565,7 @@ def transition_work_item_local(
     return transition_work_item(
         store, audit_store, job_id=job_id,
         channel_id=channel_id, new_status=new_status,
+        tenant_id=JOB_TENANT_ID,
     )
 
 
