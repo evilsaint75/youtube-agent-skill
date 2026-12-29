@@ -42,6 +42,7 @@ jobs:
       - name: Build wheel
         run: python -m pip wheel --no-deps . --wheel-dir dist
       - name: Install wheel in clean environment and smoke-test CLIs
+        shell: bash
         run: |
           python - <<'PY'
           import os
