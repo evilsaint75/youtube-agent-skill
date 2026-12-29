@@ -157,12 +157,21 @@ class LocalJobRuntime:
     ) -> None:
         if not isinstance(worker_id, str) or not worker_id.strip():
             raise ValueError("worker_id is required")
-        if not 1 <= lease_seconds <= 86400:
-            raise ValueError("lease_seconds must be between 1 and 86400")
-        if not 1 <= max_attempts <= 20:
-            raise ValueError("max_attempts must be between 1 and 20")
-        if not 0 <= retry_delay_seconds <= 86400:
-            raise ValueError("retry_delay_seconds must be between 0 and 86400")
+        if (
+            not isinstance(lease_seconds, int) or isinstance(lease_seconds, bool)
+            or not 1 <= lease_seconds <= 86400
+        ):
+            raise ValueError("lease_seconds must be an integer between 1 and 86400")
+        if (
+            not isinstance(max_attempts, int) or isinstance(max_attempts, bool)
+            or not 1 <= max_attempts <= 20
+        ):
+            raise ValueError("max_attempts must be an integer between 1 and 20")
+        if (
+            not isinstance(retry_delay_seconds, int) or isinstance(retry_delay_seconds, bool)
+            or not 0 <= retry_delay_seconds <= 86400
+        ):
+            raise ValueError("retry_delay_seconds must be an integer between 0 and 86400")
         if (
             not isinstance(max_result_bytes, int) or isinstance(max_result_bytes, bool)
             or not 1024 <= max_result_bytes <= 50 * 1024 * 1024
