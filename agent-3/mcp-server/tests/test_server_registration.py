@@ -83,3 +83,13 @@ def test_server_uses_deployment_tenant_for_job_operations(monkeypatch, tmp_path)
     )
     assert result["tenant_id"] == "deployment-tenant"
     assert server.get_work_item(result["id"])["tenant_id"] == "deployment-tenant"
+    transitioned = server.transition_work_item_local(
+        job_id=result["id"], channel_id="channel", new_status="running"
+    )
+    assert transitioned["tenant_id"] == "deployment-tenant"
+
+
+def test_transition_helper_requires_explicit_tenant():
+    from youtube_agent.jobs import transition_work_item
+
+    assert inspect.signature(transition_work_item).parameters["tenant_id"].default is inspect.Parameter.empty
