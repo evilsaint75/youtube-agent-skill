@@ -81,7 +81,7 @@ def compose_designed_thumbnail(
     kicker_file = output.parent / f".{output.stem}.designed-kicker.txt"
 
     def escape_filter_path(path: Path) -> str:
-        return str(path).replace("\\\\", "\\\\\\\\").replace(":", "\\\\:").replace("'", "\\\\'")
+        return str(path).replace("\\\\", "/").replace(":", "\\\\:").replace("'", "\\\\'")
 
     font_arg = f":fontfile='{escape_filter_path(font)}'" if font else ""
     title_text = "\n".join(textwrap.wrap(title.strip(), width=22 if position in {"left", "right"} else 25,
