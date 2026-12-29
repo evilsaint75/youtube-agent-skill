@@ -78,6 +78,39 @@ def test_upload_mcp_tool_refuses_before_refresh_when_exact_approval_missing(monk
     assert audit.checked[0]["action"] == "upload_private"
 
 
+def test_upload_mcp_tool_does_not_consume_approval_when_oauth_refresh_fails(monkeypatch, tmp_path):
+    server = load_server(monkeypatch, tmp_path)
+    audit = FakeAuditStore(True)
+    monkeypatch.setattr(server, "audit_store", audit)
+    monkeypatch.setattr(server, "KeyringCredentialVault", lambda: object())
+    monkeypatch.setattr(server, "load_resumable_upload_session", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        server, "load_channel_refresh_token",
+        lambda *_args: {"scopes": [YOUTUBE_UPLOAD_SCOPE]},
+    )
+    monkeypatch.setattr(
+        server, "inspect_upload_file",
+        lambda _path: {
+            "file_sha256": "9" * 64, "file_size": 123,
+            "mime_type": "video/mp4", "path": "/tmp/draft.mp4",
+        },
+    )
+
+    def fail_refresh(*_args):
+        raise RuntimeError("temporary OAuth provider failure")
+
+    monkeypatch.setattr(server, "_refresh_channel_access_token", fail_refresh)
+    with pytest.raises(RuntimeError, match="temporary OAuth provider failure"):
+        server.upload_youtube_video_private_unlisted(
+            account_subject="subject", channel_id="UC123", job_id="job-refresh-failure",
+            video_path="/tmp/draft.mp4", title="Title", privacy_status="private",
+            made_for_kids=False,
+        )
+
+    assert audit.checked
+    assert audit.claimed == []
+
+
 def test_upload_mcp_tool_requires_upload_scope_and_returns_private_result(monkeypatch, tmp_path):
     server = load_server(monkeypatch, tmp_path)
     audit = FakeAuditStore(True)
