@@ -265,3 +265,24 @@ def test_recovery_does_not_touch_jobs_with_active_or_expired_lease(tmp_path):
 
     assert workers.recover_orphaned_jobs(min_age_seconds=1, now=now) == []
     assert JobStore(db).get_job(job.id).status.value == "running"
+
+
+def test_orphan_recovery_dry_run_does_not_mutate_jobs(tmp_path):
+    db = tmp_path / "jobs.sqlite3"
+    job = JobStore(db).create_job(
+        channel_id="c1", kind="draft", payload={}, tenant_id="default",
+        idempotency_key="orphan-dry-run",
+    )
+    with __import__("sqlite3").connect(db) as connection:
+        connection.execute("UPDATE jobs SET status='running' WHERE id=?", (job.id,))
+    workers = WorkerLeaseStore(db)
+    now = (datetime.fromisoformat(job.created_at) + timedelta(seconds=600)).isoformat()
+
+    eligible = workers.recover_orphaned_jobs(
+        min_age_seconds=300, now=now, dry_run=True
+    )
+
+    assert eligible == [job.id]
+    persisted = JobStore(db).get_job(job.id)
+    assert persisted.status.value == "running"
+    assert persisted.error is None
