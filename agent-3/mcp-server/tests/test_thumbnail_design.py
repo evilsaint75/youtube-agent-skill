@@ -85,8 +85,8 @@ def test_auto_position_chooses_region_with_lowest_edge_density(monkeypatch, tmp_
     output = tmp_path / "auto.jpg"
     pixels = bytearray(64 * 36)
     # Make the top candidate busy; the other regions remain low complexity.
-    for y in range(0, 12):
-        for x in range(0, 52):
+    for y in range(12):
+        for x in range(52):
             pixels[y * 64 + x] = 255
     calls = []
 
