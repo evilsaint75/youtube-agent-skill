@@ -46,7 +46,7 @@ class PostgresJobStore:
         # SET LOCAL semantics: the value is cleared automatically at transaction
         # end and cannot leak through a future pooled/reused connection.
         connection.execute(
-            "SELECT set_config('youtube_agent.tenant_id', %s, true)",
+            self._TENANT_SETTING_SQL,
             (tenant_id,),
         )
         return connection
