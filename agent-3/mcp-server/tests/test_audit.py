@@ -158,3 +158,37 @@ def test_audit_rejects_invalid_tenant_scope(tmp_path, tenant_id):
             tenant_id=tenant_id, actor="operator", channel_id="channel-a",
             action="test", outcome="recorded",
         )
+
+
+def test_other_tenant_cannot_decide_or_consume_approval(tmp_path):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    scope = {"video_id": "tenant-a-video", "privacy": "private"}
+    request = store.request_approval(
+        tenant_id="tenant-a", channel_id="shared-channel", job_id="job-1",
+        action="upload_private", scope=scope, requested_by="operator",
+    )
+
+    with pytest.raises(KeyError):
+        store.decide_approval(
+            request["id"], tenant_id="tenant-b", decision="approved", decided_by="other-tenant",
+        )
+    assert not store.has_exact_approval(
+        tenant_id="tenant-b", channel_id="shared-channel", job_id="job-1",
+        action="upload_private", scope=scope,
+    )
+    assert not store.claim_exact_approval(
+        tenant_id="tenant-b", channel_id="shared-channel", job_id="job-1",
+        action="upload_private", scope=scope, consumed_by="other-tenant",
+    )
+
+    store.decide_approval(
+        request["id"], tenant_id="tenant-a", decision="approved", decided_by="operator",
+    )
+    assert store.claim_exact_approval(
+        tenant_id="tenant-a", channel_id="shared-channel", job_id="job-1",
+        action="upload_private", scope=scope, consumed_by="operator",
+    )
+    assert not store.claim_exact_approval(
+        tenant_id="tenant-a", channel_id="shared-channel", job_id="job-1",
+        action="upload_private", scope=scope, consumed_by="operator",
+    )
