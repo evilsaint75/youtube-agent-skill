@@ -1,0 +1,68 @@
+from datetime import datetime, timedelta
+
+from youtube_agent.runtime import LocalJobRuntime
+from youtube_agent.store import JobStore
+
+
+def make_job(db, kind="draft_script", payload=None):
+    return JobStore(db).create_job(
+        channel_id="channel-1", kind=kind, payload=payload or {"topic": "Ancient maps", "audience": "curious adults"},
+        tenant_id="default", idempotency_key=f"{kind}-one",
+    )
+
+
+def test_runtime_executes_allowlisted_handler_and_persists_result(tmp_path):
+    db = tmp_path / "agent.sqlite3"
+    job = make_job(db)
+    runtime = LocalJobRuntime(
+        db, "worker-test",
+        handlers={"draft_script": lambda payload: {"script": f"About {payload['topic']}"}},
+    )
+
+    result = runtime.run_once()
+
+    assert result == {
+        "job_id": job.id, "status": "succeeded",
+        "result": {"script": "About Ancient maps"},
+    }
+    assert runtime.get_result(job.id) == {"script": "About Ancient maps"}
+    assert JobStore(db).get_job(job.id).status.value == "succeeded"
+
+
+def test_runtime_does_not_execute_unknown_job_kind(tmp_path):
+    db = tmp_path / "agent.sqlite3"
+    job = make_job(db, kind="publish_public")
+    called = []
+    runtime = LocalJobRuntime(db, "worker-test", handlers={"draft_script": lambda p: called.append(p) or {}})
+
+    result = runtime.run_once()
+
+    assert result["status"] == "failed"
+    assert result["error"] == "unsupported_job_kind"
+    assert called == []
+    assert runtime.get_result(job.id) is None
+
+
+def test_runtime_retries_handler_failure_without_exposing_exception(tmp_path):
+    db = tmp_path / "agent.sqlite3"
+    job = make_job(db)
+    def fail(_payload):
+        raise RuntimeError("private prompt content must not be returned")
+    runtime = LocalJobRuntime(
+        db, "worker-test", handlers={"draft_script": fail},
+        max_attempts=2, retry_delay_seconds=0,
+    )
+
+    result = runtime.run_once()
+
+    assert result == {
+        "job_id": job.id, "status": "queued", "error": "handler_runtimeerror",
+    }
+    assert "private prompt" not in str(result)
+    assert runtime.get_result(job.id) is None
+
+
+def test_runtime_returns_none_when_queue_empty(tmp_path):
+    db = tmp_path / "agent.sqlite3"
+    runtime = LocalJobRuntime(db, "worker-test", handlers={})
+    assert runtime.run_once() is None
