@@ -158,7 +158,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print machine-readable JSON.",
     )
     parser.add_argument(
-        "command", choices=("status", "doctor", "worker", "workflows", "queue"),
+        "command", choices=("status", "doctor", "worker", "workflows", "queue", "recover"),
         help="status summarizes the database; doctor checks health; worker runs queued local jobs.",
     )
     parser.add_argument(
@@ -173,11 +173,34 @@ def build_parser() -> argparse.ArgumentParser:
         "--once", action="store_true",
         help="Process at most one queued job, then exit (worker command only).",
     )
+    parser.add_argument(
+        "--min-age-seconds", type=int, default=300,
+        help="Minimum age before recovering a running job with no lease (recover command only).",
+    )
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "recover":
+        from .worker import WorkerLeaseStore
+
+        try:
+            recovered = WorkerLeaseStore(args.db).recover_orphaned_jobs(
+                min_age_seconds=args.min_age_seconds
+            )
+        except (sqlite3.Error, OSError, ValueError) as exc:
+            print(f"Unable to recover orphaned jobs: {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 1
+        report = {"recovered_job_ids": recovered, "recovered_count": len(recovered)}
+        if args.as_json:
+            print(json.dumps(report, indent=2, sort_keys=True))
+        else:
+            print(f"Recovered {len(recovered)} orphaned running job(s).")
+            for job_id in recovered:
+                print(job_id)
+        return 0
+
     if args.command == "queue":
         try:
             report = inspect_queue(args.db)
