@@ -61,6 +61,7 @@
 
 ## Phase 6 — Public release
 - [x] Initial security threat-model baseline documented in [SECURITY_THREAT_MODEL.md](SECURITY_THREAT_MODEL.md); independent security review remains outstanding.
+- [x] Proposed trusted caller identity and tenant-authorisation requirements documented in [TRUSTED_CALLER_IDENTITY_ADR.md](TRUSTED_CALLER_IDENTITY_ADR.md); implementation, provider/transport selection and verification remain outstanding.
 - [x] Operator-facing retention and deletion baseline documented in [DATA_RETENTION_AND_DELETION.md](DATA_RETENTION_AND_DELETION.md); automated project-scoped erasure and backup lifecycle management remain outstanding.
 - [x] Local setup/operations guide and non-secret environment example documented, including optional PostgreSQL job-store configuration; Docker and production deployment guide remain outstanding.
 - [ ] Full end-to-end workflow and live non-production YouTube validation; synthetic approved-upload pipeline, concurrent approval-claim and runtime FastMCP tool-registration tests are implemented. See [YOUTUBE_UPLOAD_VALIDATION.md](YOUTUBE_UPLOAD_VALIDATION.md) for the live-account procedure.
