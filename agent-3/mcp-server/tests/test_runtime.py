@@ -152,6 +152,13 @@ def test_runtime_does_not_persist_result_when_worker_lease_is_lost(tmp_path):
 
     assert runtime.get_result(job.id) is None
     assert JobStore(db).get_job(job.id).status.value == "running"
+    from youtube_agent.audit import AuditApprovalStore
+    events = AuditApprovalStore(db).list_events(
+        tenant_id="default", channel_id="channel-1", job_id=job.id
+    )
+    assert len(events) == 1
+    assert events[0]["outcome"] == "lease_lost"
+    assert events[0]["details"]["error_code"] == "worker_lease_conflict"
 
 
 def test_runtime_renews_lease_during_long_running_handler(tmp_path):
