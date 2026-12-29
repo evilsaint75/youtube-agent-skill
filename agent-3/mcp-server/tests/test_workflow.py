@@ -102,6 +102,19 @@ def test_workflow_runs_reviewed_assets_through_narration_subtitles_render_and_qa
         asset.parent.mkdir(parents=True, exist_ok=True)
         asset.write_bytes(b"reviewed-image-placeholder")
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    manifest["intended_use"] = "monetized_youtube"
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    ledger = AssetReviewStore(tmp_path / ".agent3" / "asset_reviews.sqlite3")
+    for index in range(1, len(manifest["scenes"]) + 1):
+        ledger.record_visual_review(
+            project_path=manifest_path, scene_index=index, decision="approved",
+            reviewer="operator", rationale="Reviewed scene visual",
+        )
+        ledger.record_rights(
+            project_path=manifest_path, scene_index=index, decision="cleared",
+            rights_basis="Original artwork", permitted_use="monetized_youtube",
+            evidence_description="Created by the channel operator", reviewer="operator",
+        )
     waiting = controller.approve_scene_assets(
         workflow["workflow_id"], reviewer="operator",
         rationale="Every scene visual reviewed", rights_attestation="All image files are original or licensed for this use.",
