@@ -7,7 +7,7 @@
 
 ## Phase 1 — Reliable core
 - [x] Local SQLite job model, idempotent creation and guarded transitions.
-- [ ] PostgreSQL production store, migrations and tenant isolation.
+- [x] PostgreSQL job store, migrations and row-level security for jobs; tenant scoping is implemented across jobs, claims, experiments and audit/approval stores. RLS applies to jobs only; claims, experiments and audit/approval remain SQLite-backed, and tenant identity is static per deployment rather than authenticated caller identity.
 - [ ] Distributed durable queue and production worker orchestration.
 - [x] Local single-host SQLite worker leases, heartbeat ownership checks, expired-lease recovery and bounded retry backoff; not a distributed queue.
 - [x] Local append-only audit log and expiring exact-scope approval store (channel/job/action/scope-hash bound); production identity, distributed storage and tamper-evident export remain future work.
