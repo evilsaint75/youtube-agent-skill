@@ -50,7 +50,7 @@ def test_expected_tools_are_exposed_by_fastmcp(monkeypatch, tmp_path):
 
     registered = {tool.name for tool in server.mcp._tool_manager.list_tools()}
     expected = {
-        "agent3_status",
+        "agent3_status",\n        "compose_thumbnail_local",
         "search_operator_sources_local",
         "export_evidence_linked_scene_plan_local",
         "save_channel_style_profile_local",
