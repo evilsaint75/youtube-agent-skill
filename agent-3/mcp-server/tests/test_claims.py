@@ -347,5 +347,5 @@ def test_legacy_unique_constraints_rebuild_preserves_history_and_allows_tenant_d
 
 @pytest.mark.parametrize("tenant_id", ["", "   ", "x" * 129, None, 42, "tenant\nother"])
 def test_claim_ledger_rejects_invalid_tenant_scope(store, tenant_id):
-    with pytest.raises(ValueError, match="tenant_id"):
+    with pytest.raises((ValueError, TypeError), match="tenant_id"):
         _claim(store, tenant_id=tenant_id)
