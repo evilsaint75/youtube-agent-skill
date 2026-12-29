@@ -395,3 +395,17 @@ def test_list_events_rejects_invalid_job_id(tmp_path, job_id):
     store = AuditApprovalStore(tmp_path / "audit.sqlite3")
     with pytest.raises(ValueError, match="job_id"):
         store.list_events(tenant_id="tenant-a", channel_id="channel-a", job_id=job_id)
+
+@pytest.mark.parametrize(
+    "field,value",
+    [("channel_id", None), ("channel_id", " "), ("job_id", 1), ("job_id", []), ("action", None), ("action", " ")],
+)
+def test_exact_approval_lookup_rejects_invalid_identity(tmp_path, field, value):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    args = {
+        "tenant_id": "tenant-a", "channel_id": "channel-a", "job_id": "job-1",
+        "action": "upload_private", "scope": {},
+    }
+    args[field] = value
+    with pytest.raises(ValueError, match="channel_id, job_id and action"):
+        store.has_exact_approval(**args)
