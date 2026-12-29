@@ -250,3 +250,22 @@ def test_runtime_rejects_oversized_result_without_persisting_content(tmp_path):
 def test_runtime_rejects_invalid_result_size_limit(tmp_path, limit):
     with pytest.raises(ValueError, match="max_result_bytes"):
         LocalJobRuntime(tmp_path / "agent.sqlite3", "worker-test", max_result_bytes=limit)
+
+
+@pytest.mark.parametrize(
+    ("option", "value"),
+    [
+        ("lease_seconds", True),
+        ("lease_seconds", 1.5),
+        ("lease_seconds", 0),
+        ("max_attempts", False),
+        ("max_attempts", 2.5),
+        ("max_attempts", 0),
+        ("retry_delay_seconds", True),
+        ("retry_delay_seconds", 0.5),
+        ("retry_delay_seconds", -1),
+    ],
+)
+def test_runtime_rejects_invalid_worker_limits(tmp_path, option, value):
+    with pytest.raises(ValueError, match=option):
+        LocalJobRuntime(tmp_path / "agent.sqlite3", "worker-test", **{option: value})
