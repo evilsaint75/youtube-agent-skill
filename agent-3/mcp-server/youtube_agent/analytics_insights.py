@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import date
+from statistics import median
 from typing import Any
 
 
@@ -228,3 +229,100 @@ def summarize_content_type_report(report: dict[str, Any]) -> dict[str, Any]:
         "format_count": len(formats),
         "method_note": "Format labels come from YouTube Analytics creatorContentType values (SHORTS, VIDEO_ON_DEMAND, LIVE_STREAM, STORY, UNSPECIFIED), not duration heuristics. Metrics are aggregated by content type for the selected date range; this report does not classify individual video IDs. Types with no report rows are not assumed to have zero activity.",
     }
+
+
+
+def rank_topics_with_channel_analytics(
+    topics: list[dict[str, Any]],
+    videos: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Add a cautious title-overlap signal from date-range video performance.
+
+    This is a lexical heuristic, not semantic topic classification or a causal
+    estimate. A signal is applied only when at least two historical video titles
+    overlap a candidate. Metrics are date-range views, not lifetime totals.
+    """
+    if not isinstance(topics, list) or len(topics) > 500:
+        raise ValueError("topics must be a list of at most 500 items")
+    if not isinstance(videos, list) or len(videos) > 50:
+        raise ValueError("videos must be a list of at most 50 items")
+    stop_words = {
+        "about", "after", "again", "against", "along", "also", "among", "and",
+        "are", "because", "been", "before", "being", "between", "both", "but",
+        "can", "could", "from", "have", "into", "its", "more", "most", "new",
+        "not", "our", "out", "over", "than", "that", "the", "their", "them",
+        "then", "there", "these", "they", "this", "those", "through", "under",
+        "using", "was", "were", "what", "when", "where", "which", "while",
+        "with", "would", "your", "you", "how", "why", "who", "for", "all",
+        "one", "two", "best", "top", "guide", "ways", "make", "made",
+    }
+
+    def tokens(value: str) -> set[str]:
+        import re
+
+        return {
+            word for word in re.findall(r"[a-z0-9]{3,}", value.casefold())
+            if word not in stop_words
+        }
+
+    valid_videos: list[dict[str, Any]] = []
+    for video in videos:
+        if not isinstance(video, dict):
+            raise ValueError("video analytics entries must be objects")
+        title, views, minutes = video.get("title"), video.get("views"), video.get("estimated_minutes_watched")
+        if not isinstance(title, str) or not title.strip():
+            continue
+        if type(views) is not int or views < 0 or type(minutes) is not int or minutes < 0:
+            raise ValueError("video analytics metrics must be non-negative integers")
+        valid_videos.append({**video, "_tokens": tokens(title)})
+    channel_median_views = median([item["views"] for item in valid_videos]) if valid_videos else None
+    ranked: list[dict[str, Any]] = []
+    for topic in topics:
+        if not isinstance(topic, dict) or not isinstance(topic.get("title"), str):
+            raise ValueError("each scored topic must contain a title")
+        topic_tokens = tokens(topic["title"])
+        matches = []
+        for video in valid_videos:
+            overlap = len(topic_tokens & video["_tokens"]) / len(topic_tokens) if topic_tokens else 0.0
+            if overlap >= 0.30:
+                matches.append((overlap, video))
+        matched_views = [item["views"] for _, item in matches]
+        matched_median = median(matched_views) if matched_views else None
+        adjustment = 0.0
+        applied = len(matches) >= 2 and channel_median_views is not None and channel_median_views > 0
+        if applied:
+            adjustment = round(max(-1.0, min(1.0, (matched_median / channel_median_views - 1.0) * 0.5)), 2)
+        base_score = topic.get("score")
+        if type(base_score) not in (int, float) or isinstance(base_score, bool) or not 0 <= base_score <= 10:
+            raise ValueError("each topic score must be a number from 0 to 10")
+        ranked.append({
+            **topic,
+            "operator_score": round(float(base_score), 2),
+            "analytics_adjustment": adjustment,
+            "analytics_adjusted_score": round(max(0.0, min(10.0, float(base_score) + adjustment)), 2),
+            "channel_analytics_signal": {
+                "matched_video_count": len(matches),
+                "matched_video_titles": [item["title"] for _, item in matches[:10]],
+                "matched_median_period_views": matched_median,
+                "channel_median_period_views": channel_median_views,
+                "applied": applied,
+                "date_range_metrics": True,
+                "matching_method": "candidate_title_token_coverage_at_least_0.30",
+            },
+        })
+    ranked.sort(key=lambda item: (-item["analytics_adjusted_score"], -item["operator_score"]))
+    return {
+        "topics": ranked,
+        "topic_count": len(ranked),
+        "historical_video_count": len(valid_videos),
+        "channel_median_period_views": channel_median_views,
+        "method": "lexical_overlap_with_date_range_video_analytics_v1",
+        "limitations": [
+            "Title-word overlap is a weak heuristic, not semantic topic understanding.",
+            "Only two or more matching historical videos can adjust a topic score.",
+            "Date-range views are affected by publication age, impressions, traffic and other factors.",
+            "The adjustment is capped at plus or minus one point and does not establish causality.",
+            "No candidate is treated as fact-checked or guaranteed to perform.",
+        ],
+    }
+}
