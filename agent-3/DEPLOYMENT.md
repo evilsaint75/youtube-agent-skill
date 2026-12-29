@@ -167,7 +167,7 @@ Remove the service with \`bash scripts/uninstall-worker-user-service.sh\`; datab
 
 ### Operational boundaries
 
-These are local session supervisors, not production process orchestration. They do not validate model/provider readiness, repair SQLite corruption, perform backups, or prove that a previous handler stopped before an operator performs orphan recovery. Keep the database and project directories backed up, review \`audit_recorded\` in worker output, and inspect queue diagnostics after an unexpected restart. Public upload, scheduling and publication remain outside the worker's handler allow-list.
+These are local session supervisors, not production process orchestration. They do not validate model/provider readiness, repair SQLite corruption, perform backups, or prove that a previous handler stopped before an operator performs orphan recovery. CI checks the Linux shell scripts' syntax and help path; actual Task Scheduler registration on Windows and activation under a live systemd user manager still need host-level smoke testing. Keep the database and project directories backed up, review \`audit_recorded\` in worker output, and inspect queue diagnostics after an unexpected restart. Public upload, scheduling and publication remain outside the worker's handler allow-list.
 
 ## 10. Not production deployment
 
