@@ -1,3 +1,4 @@
+from inspect import signature
 from pathlib import Path
 
 import pytest
@@ -36,3 +37,9 @@ def test_repository_sets_transaction_local_tenant_scope(monkeypatch):
     assert store._TENANT_SETTING_SQL == (
         "SELECT set_config('youtube_agent.tenant_id', %s, true)"
     )
+
+
+def test_postgres_operations_require_explicit_tenant_scope():
+    for method_name in ("create_job", "get_job", "transition"):
+        parameter = signature(getattr(PostgresJobStore, method_name)).parameters["tenant_id"]
+        assert parameter.default is parameter.empty
