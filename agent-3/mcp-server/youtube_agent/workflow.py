@@ -88,7 +88,7 @@ class LocalWorkflowController:
         idempotency_key: str, intended_use: str, title: str = "", style: str = "documentary",
         target_minutes: int = 5, aspect_ratio: str = "16:9",
         narration_output_path: str = "", subtitle_output_path: str = "",
-        video_output_path: str = "",
+        video_output_path: str = "", generate_images: bool = False,
     ) -> dict[str, Any]:
         """Queue local script drafting and persist the workflow record."""
         required = (channel_id, topic, audience, output_path, idempotency_key, intended_use, style, aspect_ratio)
@@ -100,7 +100,7 @@ class LocalWorkflowController:
             raise ValueError("target_minutes must be an integer from 1 to 60")
         manifest = Path(output_path).expanduser().resolve()
         config = {
-            "topic": topic, "audience": audience, "output_path": str(manifest), "intended_use": intended_use,
+            "topic": topic, "audience": audience, "output_path": str(manifest), "intended_use": intended_use, "generate_images": generate_images,
             "title": title or topic, "style": style, "target_minutes": target_minutes,
             "aspect_ratio": aspect_ratio,
             "narration_output_path": narration_output_path or str(manifest.with_name(manifest.stem + "_narration.wav")),
@@ -156,7 +156,7 @@ class LocalWorkflowController:
             "scene_plan_job": scene.to_dict() if scene else None,
             "narration_job": job_for("narration_job_id"),
             "transcription_job": job_for("transcription_job_id"),
-            "render_job": job_for("render_job_id"), "inspection_job": job_for("inspection_job_id"),
+            "render_job": job_for("render_job_id"), "inspection_job": job_for("inspection_job_id"), "asset_generation_job": job_for("asset_generation_job_id"),
             "script_approval_required": row["state"] == "awaiting_script_review",
             "asset_and_scene_review_required": row["state"] == "awaiting_scene_review",
             "final_review_required": row["state"] == "awaiting_final_review",
