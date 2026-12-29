@@ -183,14 +183,12 @@ class WorkerLeaseStore:
                 raise TypeError("result_json must be a JSON object string")
             if len(result_json.encode("utf-8")) > 50 * 1024 * 1024:
                 raise ValueError("result_json exceeds the 50 MiB persistence limit")
+            def reject_constant(value: str) -> None:
+                raise ValueError(f"invalid JSON constant: {value}")
+
             try:
-                parsed_result = json.loads(
-                    result_json,
-                    parse_constant=lambda value: (_ for _ in ()).throw(
-                        ValueError(f"invalid JSON constant: {value}")
-                    ),
-                )
-            except (TypeError, ValueError, json.JSONDecodeError) as exc:
+                parsed_result = json.loads(result_json, parse_constant=reject_constant)
+            except (TypeError, ValueError) as exc:
                 raise ValueError("result_json must contain finite JSON") from exc
             if not isinstance(parsed_result, dict):
                 raise ValueError("result_json must encode a JSON object")
