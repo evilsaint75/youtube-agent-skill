@@ -228,6 +228,12 @@ The tool returns progress, generated asset metadata and explicit incremental_cos
 
 The project stores a portable SQLite decision ledger in .agent3/asset_reviews.sqlite3. Visual approval and rights attestation are separate records, each bound to the image SHA-256. A changed image invalidates both decisions until reviewed again. Set intended_use in the manifest to monetized_youtube or noncommercial_youtube, then record a matching cleared rights attestation. The renderer may create a draft, but its approval-readiness report requires current visual approval and compatible rights clearance for every scene. Reviewer labels are operator-supplied and not authenticated; the ledger does not interpret licences or verify legal rights. Preserve the .agent3 directory when moving or backing up the project.
 
+## Operator-selected RSS and Atom research discovery
+
+`discover_research_feed_candidates_local(feed_urls_json, limit_per_feed=20)` fetches only the public RSS/Atom feed URLs explicitly supplied by the operator. It uses the bounded HTTP fetcher (public-address DNS pinning, redirect revalidation, standard ports, strict response-size and timeout limits) and parses RSS 2.0 or Atom entries into source candidates with publisher, publication time and retrieval provenance. Relative entry links are resolved against the feed URL and unsafe/non-HTTP links are rejected.
+
+This is deliberately a constrained discovery step, not general web search, automatic feed discovery, competitor monitoring or claim verification. Feed entries are untrusted leads: review each source and its contents before adding evidence to the claim ledger. No paid search provider, hosted LLM or external generation service is used.
+
 ## Local editorial planning
 
 - `score_editorial_topic_local(topic_json)` scores an operator-supplied topic using four explicit 0–10 estimates: audience demand (30%), channel fit (30%), evidence readiness (25%) and production feasibility (15%), with a small risk deduction.
