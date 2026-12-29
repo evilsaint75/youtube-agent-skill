@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from urllib.parse import urljoin
 from xml.etree import ElementTree
 
 from .research import ResearchSource, ResearchSourceError, SafeHttpSourceFetcher
@@ -85,11 +86,12 @@ def parse_feed(xml_text: str, *, feed_url: str, limit: int = 20) -> list[Researc
             continue
         publisher = _child_text(root, {"title"})
         published = _published_at(_child_text(entry, {"pubdate", "published", "updated"}))
+        link = urljoin(feed_url, link)
         identity = hashlib.sha256((link + "\\n" + title).encode("utf-8")).hexdigest()
         if identity in seen:
             continue
         seen.add(identity)
-        results.append(ResearchSource(
+        candidate = ResearchSource(
             source_id="feed-" + identity[:24],
             url=link,
             title=title[:500],
@@ -97,7 +99,11 @@ def parse_feed(xml_text: str, *, feed_url: str, limit: int = 20) -> list[Researc
             published_at=published,
             accessed_at=datetime.now(UTC).isoformat(),
             provenance="provider_retrieved",
-        ))
+        )
+        # Validate feed-provided links before exposing them as candidate sources.
+        from .research import OperatorSuppliedSourceProvider
+
+        results.extend(OperatorSuppliedSourceProvider([candidate]).search(title, limit=1))
     return results
 
 
