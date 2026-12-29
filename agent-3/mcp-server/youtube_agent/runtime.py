@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from threading import Event, Thread
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
@@ -175,6 +176,20 @@ class LocalJobRuntime:
                 )"""
             )
 
+    def _heartbeat_lease(self, job_id: str, stop: Event) -> None:
+        """Renew a running job lease while its local handler is executing."""
+        interval = max(0.1, self.lease_seconds / 3)
+        while not stop.wait(interval):
+            try:
+                if not self.leases.heartbeat(
+                    job_id, self.worker_id, lease_seconds=self.lease_seconds
+                ):
+                    return
+            except sqlite3.Error:
+                # Completion remains fenced by finish(); a failed heartbeat
+                # must never be treated as permission to commit a result.
+                return
+
     def get_result(self, job_id: str) -> dict[str, Any] | None:
         """Return a persisted successful result, if present."""
         with sqlite3.connect(self.database) as db:
@@ -199,6 +214,12 @@ class LocalJobRuntime:
             )
             return {"job_id": job.id, "status": finished.status.value,
                     "error": "unsupported_job_kind"}
+        heartbeat_stop = Event()
+        heartbeat = Thread(
+            target=self._heartbeat_lease, args=(job.id, heartbeat_stop),
+            name=f"lease-heartbeat-{job.id[:8]}", daemon=True,
+        )
+        heartbeat.start()
         try:
             result = handler(dict(job.payload))
             if not isinstance(result, dict):
@@ -215,6 +236,9 @@ class LocalJobRuntime:
             )
             return {"job_id": job.id, "status": finished.status.value,
                     "error": error_code}
+        finally:
+            heartbeat_stop.set()
+            heartbeat.join(timeout=1)
         finished = self.leases.finish(
             job.id, self.worker_id, succeeded=True, max_attempts=self.max_attempts,
             result_json=encoded,
