@@ -409,3 +409,24 @@ def test_exact_approval_lookup_rejects_invalid_identity(tmp_path, field, value):
     args[field] = value
     with pytest.raises(ValueError, match="channel_id, job_id and action"):
         store.has_exact_approval(**args)
+
+@pytest.mark.parametrize(
+    "field,value",
+    [("channel_id", None), ("channel_id", " "), ("job_id", 1), ("job_id", []), ("action", None), ("action", " ")],
+)
+@pytest.mark.parametrize("method", ["claim_exact_approval", "reserve_exact_approval"])
+def test_exact_approval_claim_and_reservation_reject_invalid_scope_identity(
+    tmp_path, field, value, method
+):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    args = {
+        "tenant_id": "tenant-a", "channel_id": "channel-a", "job_id": "job-1",
+        "action": "upload_private", "scope": {},
+    }
+    args[field] = value
+    if method == "claim_exact_approval":
+        args["consumed_by"] = "worker"
+    else:
+        args["reserved_by"] = "worker"
+    with pytest.raises(ValueError, match="channel_id, job_id and action"):
+        getattr(store, method)(**args)
