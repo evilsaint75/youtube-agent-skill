@@ -88,7 +88,7 @@ def compose_designed_thumbnail(
         kicker_y = "76"
     elif position == "left":
         x, y = "64", "(h-text_h)/2"
-        kicker_y = "y-76"
+        kicker_y = "(h-text_h)/2-90"
     else:
         x, y = "w-text_w-64", "(h-text_h)/2"
         kicker_y = "y-76"
