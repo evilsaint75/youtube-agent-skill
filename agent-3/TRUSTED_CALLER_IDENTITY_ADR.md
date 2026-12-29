@@ -1,8 +1,8 @@
 # Trusted Caller Identity and Tenant Authorisation — Architecture Decision Record
 
-**Status:** proposed design contract; implementation not authorised by this document.
+**Status:** accepted for the local single-operator deployment boundary; hosted shared authentication remains a future decision.
 **Scope:** Agent 3.0 MCP server, tool calls, tenant-scoped state, Google channel credentials and human approval.
-**Decision:** do not expose this prototype as a shared service until a trusted caller identity boundary is selected, implemented and independently tested. Do not treat a tenant ID, account subject, channel ID, actor label, or other MCP tool argument as proof of identity.
+**Decision:** operate Agent 3.0 as a local, single-operator process over MCP stdio. The operating-system account and filesystem permissions define the local trust domain; no hosted ingress, OIDC caller-token adapter or multi-tenant identity service is required for this deployment. Do not expose it as a shared service unless a separate trusted caller-identity boundary is selected, implemented and independently tested. Never treat a tenant ID, account subject, channel ID, actor label, or other MCP tool argument as proof of identity.
 
 ## Context
 
@@ -77,5 +77,7 @@ The context must be immutable for the lifetime of a request and unavailable for 
 This ADR does not select an OIDC provider, proxy, gateway, token/session mechanism, database migration, hosted platform or multi-tenant deployment design. Those choices require a separate deployment requirements decision and validation against the actual MCP transport. It does not claim that any authentication or authorisation control described above is currently implemented.
 
 ## Current safe operating boundary
+
+Agent 3.0 is a local, single-operator agent process. Autonomous planning and production work execute under the local operating-system account; they do not create a second authenticated human identity. The local OS account and filesystem permissions are the trust boundary. Human review and exact-scope upload approval remain required where the workflow says so.
 
 Continue to describe Agent 3.0 as a local, single-operator prototype. Keep the MCP server and local provider ports off untrusted networks. Do not use static tenant configuration as a user identity, and do not market PostgreSQL jobs-table RLS as complete tenant isolation. A shared hosted deployment remains out of scope until all verification gates pass.
