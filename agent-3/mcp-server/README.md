@@ -234,6 +234,8 @@ The project stores a portable SQLite decision ledger in .agent3/asset_reviews.sq
 
 This is deliberately a constrained discovery step, not general web search, automatic feed discovery, competitor monitoring or claim verification. Feed entries are untrusted leads: review each source and its contents before adding evidence to the claim ledger. No paid search provider, hosted LLM or external generation service is used.
 
+After discovery, `score_research_candidates_local(candidates_json, operator_ratings_json)` ranks the returned candidate objects while retaining each source ID, URL, publisher and publication date. The ratings object maps each `source_id` to the same four 0–10 estimates and optional risk value used by `score_editorial_topic_local`. Every candidate must have operator ratings; no automatic ratings are inferred from feed titles. This is the bridge from feed discovery into the editorial shortlist, not autonomous topic selection or fact-checking.
+
 ## Local editorial planning
 
 - `score_editorial_topic_local(topic_json)` scores an operator-supplied topic using four explicit 0–10 estimates: audience demand (30%), channel fit (30%), evidence readiness (25%) and production feasibility (15%), with a small risk deduction.
