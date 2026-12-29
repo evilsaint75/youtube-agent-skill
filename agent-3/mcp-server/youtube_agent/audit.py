@@ -106,6 +106,13 @@ class AuditApprovalStore:
                     consumed_at TEXT NOT NULL,
                     consumed_by TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS approval_reservations (
+                    request_id TEXT PRIMARY KEY REFERENCES approval_requests(id),
+                    reservation_id TEXT NOT NULL UNIQUE,
+                    reserved_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL,
+                    reserved_by TEXT NOT NULL
+                );
                 CREATE TRIGGER IF NOT EXISTS approval_consumptions_no_update
                     BEFORE UPDATE ON approval_consumptions BEGIN
                     SELECT RAISE(ABORT, 'approval consumptions are append-only');
@@ -293,6 +300,88 @@ class AuditApprovalStore:
         )
         return True
 
+    def reserve_exact_approval(
+        self, *, tenant_id: str, channel_id: str, job_id: str, action: str,
+        scope: dict[str, Any], reserved_by: str, lease_seconds: int = 900,
+    ) -> str | None:
+        """Reserve an exact approval while its resumable session is persisted.
+
+        The lease prevents concurrent callers from persisting competing sessions.
+        Expired reservations can be reclaimed after a process crash.
+        """
+        tenant_id = validate_tenant_id(tenant_id)
+        if not reserved_by or not reserved_by.strip():
+            raise ValueError("reserved_by is required")
+        if not 1 <= lease_seconds <= 3600:
+            raise ValueError("lease_seconds must be between 1 and 3600")
+        digest = canonical_scope_hash(scope)
+        now_dt = datetime.now(UTC)
+        now = now_dt.isoformat()
+        expires = (now_dt + timedelta(seconds=lease_seconds)).isoformat()
+        reservation_id = str(uuid4())
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("DELETE FROM approval_reservations WHERE expires_at <= ?", (now,))
+            row = db.execute(
+                """SELECT r.id FROM approval_requests r
+                   JOIN approval_decisions d ON d.request_id = r.id
+                   WHERE r.tenant_id = ? AND r.channel_id = ? AND r.job_id = ?
+                     AND r.action = ? AND r.scope_hash = ? AND r.expires_at > ?
+                     AND d.decision = 'approved'
+                     AND d.id = (SELECT d2.id FROM approval_decisions d2
+                       WHERE d2.request_id = r.id
+                       ORDER BY d2.decided_at DESC, d2.rowid DESC LIMIT 1)
+                     AND NOT EXISTS (SELECT 1 FROM approval_consumptions c WHERE c.request_id = r.id)
+                     AND NOT EXISTS (SELECT 1 FROM approval_reservations p WHERE p.request_id = r.id)
+                   ORDER BY r.requested_at DESC, r.rowid DESC LIMIT 1""",
+                (tenant_id, channel_id, job_id, action, digest, now),
+            ).fetchone()
+            if row is None:
+                return None
+            db.execute(
+                """INSERT INTO approval_reservations
+                   (request_id, reservation_id, reserved_at, expires_at, reserved_by)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (row["id"], reservation_id, now, expires, reserved_by),
+            )
+        return reservation_id
+
+    def finalize_approval_reservation(self, reservation_id: str, *, consumed_by: str) -> bool:
+        """Atomically turn a live reservation into an immutable consumption."""
+        if not isinstance(reservation_id, str) or not reservation_id or not consumed_by.strip():
+            raise ValueError("reservation_id and consumed_by are required")
+        now = utc_now()
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                """SELECT r.id, q.tenant_id, q.channel_id, q.job_id, q.scope_hash
+                   FROM approval_reservations r JOIN approval_requests q ON q.id = r.request_id
+                   WHERE r.reservation_id = ? AND r.expires_at > ?""",
+                (reservation_id, now),
+            ).fetchone()
+            if row is None:
+                return False
+            db.execute(
+                "INSERT INTO approval_consumptions (request_id, consumed_at, consumed_by) VALUES (?, ?, ?)",
+                (row["id"], now, consumed_by),
+            )
+            db.execute("DELETE FROM approval_reservations WHERE reservation_id = ?", (reservation_id,))
+        self.append_event(
+            tenant_id=row["tenant_id"], actor=consumed_by, channel_id=row["channel_id"],
+            job_id=row["job_id"], action="approval.consumed", outcome="consumed",
+            details={"request_id": row["id"], "scope_hash": row["scope_hash"]},
+        )
+        return True
+
+    def release_approval_reservation(self, reservation_id: str) -> bool:
+        """Release a failed persistence attempt so the approval remains retryable."""
+        if not isinstance(reservation_id, str) or not reservation_id:
+            raise ValueError("reservation_id is required")
+        with self._connect() as db:
+            cursor = db.execute(
+                "DELETE FROM approval_reservations WHERE reservation_id = ?", (reservation_id,)
+            )
+            return cursor.rowcount == 1
     def has_exact_approval(
         self, *, tenant_id: str, channel_id: str, job_id: str, action: str, scope: dict[str, Any],
     ) -> bool:
