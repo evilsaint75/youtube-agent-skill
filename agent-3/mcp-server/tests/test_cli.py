@@ -54,3 +54,39 @@ def test_status_is_informational_for_missing_database(tmp_path, capsys):
 
     assert exit_code == 0
     assert "CHECK REQUIRED" in capsys.readouterr().out
+
+
+
+def test_workflows_command_lists_persisted_workflow_without_mutation(tmp_path, capsys):
+    from youtube_agent.workflow import LocalWorkflowController
+
+    database = tmp_path / "agent3.sqlite3"
+    controller = LocalWorkflowController(database)
+    created = controller.create(
+        channel_id="channel-1",
+        topic="Ancient maps",
+        audience="curious adults",
+        output_path=str(tmp_path / "project.json"),
+        idempotency_key="workflow-list-test",
+        intended_use="noncommercial_youtube",
+    )
+
+    exit_code = main(["--db", str(database), "--json", "workflows"])
+    output = json.loads(capsys.readouterr().out)
+
+    assert exit_code == 0
+    assert len(output["workflows"]) == 1
+    item = output["workflows"][0]
+    assert item["workflow_id"] == created["workflow_id"]
+    assert item["state"] == "drafting_script"
+    assert item["topic"] == "Ancient maps"
+
+
+def test_workflows_command_handles_missing_database_without_creating_it(tmp_path, capsys):
+    database = tmp_path / "missing.sqlite3"
+
+    exit_code = main(["--db", str(database), "--json", "workflows"])
+
+    assert exit_code == 0
+    assert json.loads(capsys.readouterr().out) == {"workflows": []}
+    assert not database.exists()
