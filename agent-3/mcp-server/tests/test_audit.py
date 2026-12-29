@@ -192,3 +192,38 @@ def test_other_tenant_cannot_decide_or_consume_approval(tmp_path):
         tenant_id="tenant-a", channel_id="shared-channel", job_id="job-1",
         action="upload_private", scope=scope, consumed_by="operator",
     )
+
+def test_approval_reservation_blocks_race_and_can_be_released_for_retry(tmp_path):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    scope = {"file_sha256": "abc", "privacy": "private"}
+    request = store.request_approval(
+        tenant_id="tenant-a", channel_id="channel-a", job_id="job-1",
+        action="upload_private", scope=scope, requested_by="operator",
+    )
+    store.decide_approval(
+        request["id"], tenant_id="tenant-a", decision="approved", decided_by="operator",
+    )
+
+    reservation = store.reserve_exact_approval(
+        tenant_id="tenant-a", channel_id="channel-a", job_id="job-1",
+        action="upload_private", scope=scope, reserved_by="upload-1",
+    )
+    assert reservation
+    assert store.reserve_exact_approval(
+        tenant_id="tenant-a", channel_id="channel-a", job_id="job-1",
+        action="upload_private", scope=scope, reserved_by="upload-2",
+    ) is None
+
+    assert store.release_approval_reservation(reservation)
+    retry = store.reserve_exact_approval(
+        tenant_id="tenant-a", channel_id="channel-a", job_id="job-1",
+        action="upload_private", scope=scope, reserved_by="upload-retry",
+    )
+    assert retry
+    assert store.finalize_approval_reservation(retry, consumed_by="upload-retry")
+    assert not store.finalize_approval_reservation(retry, consumed_by="upload-retry")
+    assert store.reserve_exact_approval(
+        tenant_id="tenant-a", channel_id="channel-a", job_id="job-1",
+        action="upload_private", scope=scope, reserved_by="upload-3",
+    ) is None
+
