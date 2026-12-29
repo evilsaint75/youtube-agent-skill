@@ -1,8 +1,7 @@
-"""Small SQLite job store with idempotent creation and guarded transitions.
+"""SQLite job store with tenant-scoped idempotency and guarded transitions.
 
-This is a local-development persistence layer, not yet a distributed queue.
-Production deployments should move the same repository contract to
-PostgreSQL and dispatch work through a durable worker system.
+SQLite remains the local-development backend. This schema is a compatibility
+step toward a production PostgreSQL repository; it is not a distributed queue.
 """
 from __future__ import annotations
 
@@ -52,26 +51,61 @@ class JobStore:
     def _initialise(self) -> None:
         with self._connect() as db:
             db.execute("PRAGMA journal_mode = WAL")
-            db.execute("""
-                CREATE TABLE IF NOT EXISTS jobs (
-                    id TEXT PRIMARY KEY,
-                    channel_id TEXT NOT NULL,
-                    kind TEXT NOT NULL,
-                    payload_json TEXT NOT NULL,
-                    status TEXT NOT NULL,
-                    idempotency_key TEXT NOT NULL,
-                    created_at TEXT NOT NULL,
-                    updated_at TEXT NOT NULL,
-                    error TEXT,
-                    UNIQUE(channel_id, idempotency_key)
-                )
-            """)
-            db.execute("CREATE INDEX IF NOT EXISTS idx_jobs_status_created ON jobs(status, created_at)")
+            columns = {
+                row["name"] for row in db.execute("PRAGMA table_info(jobs)").fetchall()
+            }
+            if columns and "tenant_id" not in columns:
+                # Rebuild the legacy table: SQLite cannot drop its old unique
+                # constraint in place. Existing rows belong to the default tenant.
+                db.execute("""
+                    CREATE TABLE jobs_tenant_new (
+                        id TEXT PRIMARY KEY,
+                        tenant_id TEXT NOT NULL,
+                        channel_id TEXT NOT NULL,
+                        kind TEXT NOT NULL,
+                        payload_json TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        idempotency_key TEXT NOT NULL,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        error TEXT,
+                        UNIQUE(tenant_id, channel_id, idempotency_key)
+                    )
+                """)
+                db.execute("""
+                    INSERT INTO jobs_tenant_new
+                    SELECT id, 'default', channel_id, kind, payload_json, status,
+                           idempotency_key, created_at, updated_at, error
+                    FROM jobs
+                """)
+                db.execute("DROP TABLE jobs")
+                db.execute("ALTER TABLE jobs_tenant_new RENAME TO jobs")
+            elif not columns:
+                db.execute("""
+                    CREATE TABLE jobs (
+                        id TEXT PRIMARY KEY,
+                        tenant_id TEXT NOT NULL,
+                        channel_id TEXT NOT NULL,
+                        kind TEXT NOT NULL,
+                        payload_json TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        idempotency_key TEXT NOT NULL,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        error TEXT,
+                        UNIQUE(tenant_id, channel_id, idempotency_key)
+                    )
+                """)
+            db.execute(
+                "CREATE INDEX IF NOT EXISTS idx_jobs_tenant_status_created "
+                "ON jobs(tenant_id, status, created_at)"
+            )
 
     @staticmethod
     def _decode(row: sqlite3.Row) -> Job:
         return Job(
             id=row["id"],
+            tenant_id=row["tenant_id"],
             channel_id=row["channel_id"],
             kind=row["kind"],
             payload=json.loads(row["payload_json"]),
@@ -90,10 +124,12 @@ class JobStore:
         payload: dict[str, Any],
         idempotency_key: str,
         blocked: bool = False,
+        tenant_id: str = "default",
     ) -> Job:
-        if not channel_id.strip() or not kind.strip() or not idempotency_key.strip():
-            raise ValueError("channel_id, kind and idempotency_key are required")
+        if not tenant_id.strip() or not channel_id.strip() or not kind.strip() or not idempotency_key.strip():
+            raise ValueError("tenant_id, channel_id, kind and idempotency_key are required")
         job = Job.new(
+            tenant_id=tenant_id,
             channel_id=channel_id,
             kind=kind,
             payload=payload,
@@ -103,22 +139,27 @@ class JobStore:
         with self._connect() as db:
             db.execute(
                 """INSERT OR IGNORE INTO jobs
-                   (id, channel_id, kind, payload_json, status, idempotency_key, created_at, updated_at, error)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)""",
+                   (id, tenant_id, channel_id, kind, payload_json, status, idempotency_key,
+                    created_at, updated_at, error)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)""",
                 (
-                    job.id, job.channel_id, job.kind, json.dumps(job.payload, sort_keys=True),
-                    job.status.value, job.idempotency_key, job.created_at, job.updated_at,
+                    job.id, job.tenant_id, job.channel_id, job.kind,
+                    json.dumps(job.payload, sort_keys=True), job.status.value,
+                    job.idempotency_key, job.created_at, job.updated_at,
                 ),
             )
             row = db.execute(
-                "SELECT * FROM jobs WHERE channel_id = ? AND idempotency_key = ?",
-                (channel_id, idempotency_key),
+                """SELECT * FROM jobs
+                   WHERE tenant_id = ? AND channel_id = ? AND idempotency_key = ?""",
+                (tenant_id, channel_id, idempotency_key),
             ).fetchone()
             return self._decode(row)
 
-    def get_job(self, job_id: str) -> Job | None:
+    def get_job(self, job_id: str, *, tenant_id: str = "default") -> Job | None:
         with self._connect() as db:
-            row = db.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+            row = db.execute(
+                "SELECT * FROM jobs WHERE id = ? AND tenant_id = ?", (job_id, tenant_id)
+            ).fetchone()
             return self._decode(row) if row else None
 
     def transition(
@@ -126,19 +167,25 @@ class JobStore:
         job_id: str,
         new_status: JobStatus,
         *,
+        tenant_id: str = "default",
         error: str | None = None,
     ) -> Job:
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+            row = db.execute(
+                "SELECT * FROM jobs WHERE id = ? AND tenant_id = ?", (job_id, tenant_id)
+            ).fetchone()
             if row is None:
                 raise KeyError(job_id)
             current = JobStatus(row["status"])
             if new_status not in _ALLOWED_TRANSITIONS[current]:
                 raise JobConflictError(f"Cannot transition job from {current.value} to {new_status.value}")
             db.execute(
-                "UPDATE jobs SET status = ?, updated_at = ?, error = ? WHERE id = ?",
-                (new_status.value, utc_now(), error, job_id),
+                "UPDATE jobs SET status = ?, updated_at = ?, error = ? "
+                "WHERE id = ? AND tenant_id = ?",
+                (new_status.value, utc_now(), error, job_id, tenant_id),
             )
-            updated = db.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+            updated = db.execute(
+                "SELECT * FROM jobs WHERE id = ? AND tenant_id = ?", (job_id, tenant_id)
+            ).fetchone()
             return self._decode(updated)
