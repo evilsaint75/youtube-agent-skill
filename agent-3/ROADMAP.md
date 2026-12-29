@@ -13,7 +13,7 @@
 - [x] Executable local worker dispatch with an explicit handler allow-list, persisted results, bounded retries and one-shot/continuous CLI modes; built-in dispatch supports local Ollama script drafting, scene planning, offline narration, whisper.cpp transcription, FFmpeg rendering and FFmpeg/FFprobe inspection. Full topic-to-video orchestration and production supervision remain open.
 - [x] Persisted local workflow controller with idempotent script and scene planning, explicit script approval, optional local ComfyUI scene-image generation, per-scene visual and rights-ledger gates, offline narration, Whisper subtitle generation, FFmpeg rendering, passing-QA gate and final human review. The local worker advances active stages automatically; public upload/publication remain separate approval-gated operations.
 - [x] Local append-only audit log and expiring exact-scope approval store (channel/job/action/scope-hash bound); production identity, distributed storage and tamper-evident export remain future work.
-- [x] Read-only CLI status/doctor diagnostics, persisted workflow listing (text/JSON) and documented local database selection; deployment configuration remains future work.
+- [x] Read-only CLI status/doctor diagnostics, persisted workflow listing, job/lease queue snapshot (text/JSON) and documented local database selection; deployment configuration remains future work.
 
 ## Phase 2 — Research and editorial
 - [x] Provider-neutral research source contract and operator-supplied metadata adapter; feed candidates remain unverified.
