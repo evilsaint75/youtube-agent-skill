@@ -71,6 +71,7 @@ from youtube_agent.scene_planner import write_scene_plan
 from youtube_agent.scene_review import create_scene_review_sheet
 from youtube_agent.storage import create_job_store
 from youtube_agent.video_pipeline import load_project, render_project, validate_project
+from youtube_agent.workflow import LocalWorkflowController
 from youtube_agent.youtube_analytics import get_channel_analytics
 from youtube_agent.youtube_api import (
     get_channel_details,
@@ -102,6 +103,7 @@ store = create_job_store(DEFAULT_DB, backend=JOB_STORE_BACKEND)
 claim_store = ClaimLedgerStore(DEFAULT_DB)
 experiment_registry = ExperimentRegistry(DEFAULT_DB)
 audit_store = AuditApprovalStore(DEFAULT_DB)
+workflow_controller = LocalWorkflowController(DEFAULT_DB, JOB_TENANT_ID)
 
 
 @mcp.tool()
@@ -586,6 +588,43 @@ def transition_work_item_local(
         store, audit_store, job_id=job_id,
         channel_id=channel_id, new_status=new_status,
         tenant_id=JOB_TENANT_ID,
+    )
+
+
+@mcp.tool()
+def create_video_workflow_local(
+    channel_id: str, topic: str, audience: str, output_path: str,
+    idempotency_key: str, title: str = "", style: str = "documentary",
+    target_minutes: int = 5, aspect_ratio: str = "16:9",
+) -> dict[str, Any]:
+    """Start a local script-to-scene workflow; script review is a mandatory human gate."""
+    if JOB_STORE_BACKEND != "sqlite":
+        raise ValueError("Production workflow controller currently requires the local SQLite backend")
+    return workflow_controller.create(
+        channel_id=channel_id, topic=topic, audience=audience,
+        output_path=output_path, idempotency_key=idempotency_key,
+        title=title, style=style, target_minutes=target_minutes,
+        aspect_ratio=aspect_ratio,
+    )
+
+
+@mcp.tool()
+def get_video_workflow_local(workflow_id: str) -> dict[str, Any] | None:
+    """Synchronise and read workflow progress without approving any stage."""
+    if JOB_STORE_BACKEND != "sqlite":
+        raise ValueError("Production workflow controller currently requires the local SQLite backend")
+    return workflow_controller.sync(workflow_id)
+
+
+@mcp.tool()
+def approve_video_workflow_script_local(
+    workflow_id: str, reviewer: str, rationale: str,
+) -> dict[str, Any]:
+    """Record explicit human script approval and queue the deterministic scene planner."""
+    if JOB_STORE_BACKEND != "sqlite":
+        raise ValueError("Production workflow controller currently requires the local SQLite backend")
+    return workflow_controller.approve_script(
+        workflow_id, reviewer=reviewer, rationale=rationale,
     )
 
 
