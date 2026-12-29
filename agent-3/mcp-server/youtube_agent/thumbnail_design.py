@@ -1,0 +1,135 @@
+"""Designed local thumbnail layouts using FFmpeg only.
+
+Templates are deterministic and editable; no hosted model or API is used.
+The operator can select a safe text region rather than relying on unreliable
+automatic subject detection.
+"""
+from __future__ import annotations
+
+import math
+import subprocess
+import textwrap
+from pathlib import Path
+from typing import Any
+
+from youtube_agent.local_media import find_media_binary
+
+STYLES = ("bold", "editorial", "cinematic", "minimal")
+POSITIONS = ("bottom", "top", "left", "right")
+
+
+def compose_designed_thumbnail(
+    image_path: str | Path,
+    output_path: str | Path,
+    title: str,
+    *,
+    kicker: str = "",
+    style: str = "bold",
+    position: str = "bottom",
+    font_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Render a 1280x720 designed JPEG with selectable visual treatment."""
+    source = Path(image_path).expanduser().resolve()
+    output = Path(output_path).expanduser().resolve()
+    if not source.is_file():
+        raise ValueError(f"Thumbnail image not found: {source}")
+    if source == output:
+        raise ValueError("image_path and output_path must be different files")
+    if output.suffix.lower() not in {".jpg", ".jpeg"}:
+        raise ValueError("output_path must use a .jpg or .jpeg extension")
+    if not isinstance(title, str) or not title.strip() or len(title) > 100:
+        raise ValueError("title must contain 1 to 100 characters")
+    if not isinstance(kicker, str) or len(kicker) > 40:
+        raise ValueError("kicker must be at most 40 characters")
+    if any(ord(c) < 32 and c not in "\\n\\t" for c in title):
+        raise ValueError("title contains unsupported control characters")
+    if any(ord(c) < 32 for c in kicker):
+        raise ValueError("kicker contains unsupported control characters")
+    if style not in STYLES:
+        raise ValueError(f"style must be one of: {', '.join(STYLES)}")
+    if position not in POSITIONS:
+        raise ValueError(f"position must be one of: {', '.join(POSITIONS)}")
+    font = Path(font_path).expanduser().resolve() if font_path else None
+    if font is not None and not font.is_file():
+        raise ValueError(f"Font file not found: {font}")
+    ffmpeg = find_media_binary("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("FFmpeg was not found. Install FFmpeg and retry.")
+
+    # The four placements intentionally leave a large clear region for copy.
+    # Templates differ in typography, colour and backing treatment.
+    if position == "bottom":
+        x, y = "72", "h-text_h-76"
+        kicker_y = "h-205"
+    elif position == "top":
+        x, y = "72", "150"
+        kicker_y = "76"
+    elif position == "left":
+        x, y = "64", "(h-text_h)/2"
+        kicker_y = "y-76"
+    else:
+        x, y = "w-text_w-64", "(h-text_h)/2"
+        kicker_y = "y-76"
+
+    settings = {
+        "bold": ("white", "yellow", 78, 5, "black@0.72", 34),
+        "editorial": ("white", "white", 66, 2, "black@0.62", 22),
+        "cinematic": ("white", "white", 72, 4, "black@0.78", 30),
+        "minimal": ("white", "white", 62, 1, "black@0.48", 18),
+    }
+    title_color, kicker_color, size, border, box_color, padding = settings[style]
+    title_file = output.parent / f".{output.stem}.designed-title.txt"
+    kicker_file = output.parent / f".{output.stem}.designed-kicker.txt"
+
+    def escape_filter_path(path: Path) -> str:
+        return str(path).replace("\\\\", "\\\\\\\\").replace(":", "\\\\:").replace("'", "\\\\'")
+
+    font_arg = f":fontfile='{escape_filter_path(font)}'" if font else ""
+    title_text = "\\n".join(textwrap.wrap(title.strip(), width=22 if position in {"left", "right"} else 25,
+                                              break_long_words=True, break_on_hyphens=False))
+    title_filter = (
+        f"drawtext=textfile='{escape_filter_path(title_file)}'{font_arg}"
+        f":fontcolor={title_color}:fontsize={size}:line_spacing=7:borderw={border}:"
+        f"bordercolor=black@0.9:box=1:boxcolor={box_color}:boxborderw={padding}:"
+        f"x={x}:y={y}"
+    )
+    filters = [
+        "scale=1280:720:force_original_aspect_ratio=increase",
+        "crop=1280:720",
+    ]
+    if style == "cinematic":
+        filters.extend(["eq=contrast=1.12:saturation=1.08", "vignette=PI/5"])
+    elif style == "bold":
+        filters.append("eq=contrast=1.08:saturation=1.15")
+    if kicker.strip():
+        kicker_filter = (
+            f"drawtext=textfile='{escape_filter_path(kicker_file)}'{font_arg}"
+            f":fontcolor={kicker_color}:fontsize=29:borderw=2:bordercolor=black@0.85:"
+            f"x={x}:y={kicker_y}"
+        )
+        filters.append(kicker_filter)
+    filters.append(title_filter)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        title_file.write_text(title_text, encoding="utf-8")
+        if kicker.strip():
+            kicker_file.write_text(kicker.strip(), encoding="utf-8")
+        result = subprocess.run(
+            [ffmpeg, "-y", "-i", str(source), "-frames:v", "1", "-vf", ",".join(filters),
+             "-q:v", "2", str(output)],
+            capture_output=True, text=True, check=False,
+        )
+        if result.returncode or not output.is_file() or output.stat().st_size == 0:
+            output.unlink(missing_ok=True)
+            detail = result.stderr[-1000:] if result.stderr else "no FFmpeg diagnostic"
+            raise RuntimeError(f"Designed thumbnail rendering failed: {detail}")
+    finally:
+        title_file.unlink(missing_ok=True)
+        kicker_file.unlink(missing_ok=True)
+    return {
+        "output": str(output), "width": 1280, "height": 720, "format": "jpeg",
+        "style": style, "position": position, "title": title.strip(),
+        "kicker": kicker.strip(), "composed": True, "draft_only": True,
+        "automatic_subject_detection": False,
+        "note": "Choose a text position that avoids the subject. Review legibility, image rights and visual accuracy before publishing.",
+    }
