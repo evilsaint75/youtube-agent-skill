@@ -48,6 +48,22 @@ See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) for the binding project rules, [S
 | Tenant scoping across local stores | Implemented in jobs, claims, experiments and audit/approval using the configured deployment tenant; claims, experiments and audit/approval remain SQLite-backed |
 | Production multi-tenant security | Not implemented; tenant is static per-deployment configuration, not authenticated caller identity; shared multi-tenant serving and independent security review remain outstanding |
 
+## Worker queue recovery
+
+Inspect queued/running jobs and leases without mutating the database:
+
+```bash
+youtube-agent3 --db ./data/agent3.sqlite3 --json queue
+```
+
+Preview eligible orphaned jobs before recovery:
+
+```bash
+youtube-agent3 --db ./data/agent3.sqlite3 --json --min-age-seconds 300 recover --dry-run
+```
+
+Apply the recovery explicitly by omitting `--dry-run`. Recovery only requeues old jobs marked running that have no lease record; jobs with active or expired lease records are left to normal worker lease handling. The age threshold reduces startup races but cannot prove an old handler has stopped, so review the preview and local worker state before applying recovery.
+
 ## Local development
 
 The MCP scaffold requires Python 3.11+.
