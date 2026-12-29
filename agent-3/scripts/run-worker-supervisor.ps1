@@ -40,7 +40,9 @@ while ($true) {
     $stderr = Join-Path $LogDirectory "worker-$stamp.err.log"
     Add-Content -LiteralPath $supervisorLog -Value "$(Get-Date -Format o) starting worker"
     try {
-        $process = Start-Process -FilePath $PythonPath -ArgumentList @("-m", "youtube_agent.cli", "--db", $DatabasePath, "--poll-seconds", "$PollSeconds", "worker") -WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru -Wait -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+        $pollArgument = $PollSeconds.ToString([System.Globalization.CultureInfo]::InvariantCulture)
+        $workerArguments = '-m youtube_agent.cli --db "' + $DatabasePath.Replace('"', '\"') + '" --poll-seconds ' + $pollArgument + ' worker'
+        $process = Start-Process -FilePath $PythonPath -ArgumentList $workerArguments -WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru -Wait -RedirectStandardOutput $stdout -RedirectStandardError $stderr
         Add-Content -LiteralPath $supervisorLog -Value "$(Get-Date -Format o) worker exited code=$($process.ExitCode)"
     }
     catch {
