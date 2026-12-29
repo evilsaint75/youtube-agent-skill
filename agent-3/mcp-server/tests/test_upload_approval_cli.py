@@ -47,7 +47,7 @@ def test_interactive_cli_records_exact_approval_for_private_upload(tmp_path):
     )
     assert any("NO UPLOAD WILL BE PERFORMED" in line for line in output)
     assert any("does not upload" in line for line in output)
-    event = store.list_events(channel_id="UC123", job_id="job-1")[0]
+    event = store.list_events(tenant_id="default", channel_id="UC123", job_id="job-1")[0]
     assert event["actor"] == "google-oidc:verified-google-subject"
 
 
