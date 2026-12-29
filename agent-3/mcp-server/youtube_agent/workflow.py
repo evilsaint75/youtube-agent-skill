@@ -272,8 +272,8 @@ class LocalWorkflowController:
                 elif state == "transcribing":
                     manifest_path = Path(config["output_path"]).expanduser().resolve()
                     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-                    manifest["narration_audio"] = Path(config["narration_output_path"]).name
-                    manifest["subtitles"] = Path(config["subtitle_output_path"]).name
+                    manifest["narration_audio"] = str(Path(config["narration_output_path"]).expanduser().resolve())
+                    manifest["subtitles"] = str(Path(config["subtitle_output_path"]).expanduser().resolve())
                     manifest["burn_subtitles"] = True
                     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
                     next_job = self.jobs.create_job(
