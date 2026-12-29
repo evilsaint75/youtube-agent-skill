@@ -125,12 +125,6 @@ def inspect_queue(database: str | Path) -> dict[str, object]:
                 )
             ]
             now = utc_now()
-        else:
-            report["running_without_lease"] = [
-                row[0] for row in db.execute(
-                    "SELECT id FROM jobs WHERE status='running' ORDER BY updated_at, id"
-                )
-            ]
             leases = db.execute(
                 "SELECT job_id, worker_id, expires_at, heartbeat_at, attempt_count "
                 "FROM worker_leases ORDER BY expires_at, job_id"
@@ -141,6 +135,12 @@ def inspect_queue(database: str | Path) -> dict[str, object]:
                 for job, worker, expires, heartbeat, attempts in leases if expires > now
             ]
             report["expired_leases"] = sum(1 for lease in leases if lease[2] <= now)
+        else:
+            report["running_without_lease"] = [
+                row[0] for row in db.execute(
+                    "SELECT id FROM jobs WHERE status='running' ORDER BY updated_at, id"
+                )
+            ]
         report["ok"] = True
     return report
 
