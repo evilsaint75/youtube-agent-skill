@@ -8,6 +8,7 @@ from youtube_agent.claims import ClaimLedgerError, ClaimLedgerStore
 
 def _claim(store, **overrides):
     values = {
+        "tenant_id": "tenant-a",
         "channel_id": "channel-a",
         "project_id": "video-001",
         "claim_text": "The river flows through three countries.",
@@ -20,6 +21,7 @@ def _claim(store, **overrides):
 
 def _evidence(store, claim_id, **overrides):
     values = {
+        "tenant_id": "tenant-a",
         "claim_id": claim_id,
         "channel_id": "channel-a",
         "source_url": "https://example.org/report",
@@ -46,7 +48,7 @@ def test_claim_creation_is_idempotent_and_initially_unverified(store):
     second = _claim(store)
     assert first["id"] == second["id"]
     assert first["assessment"] == "unverified"
-    assert store.list_claims(channel_id="channel-a", project_id="video-001") == [first]
+    assert store.list_claims(tenant_id="tenant-a", channel_id="channel-a", project_id="video-001") == [first]
 
 
 def test_idempotency_key_cannot_be_reused_for_different_claim(store):
@@ -103,7 +105,7 @@ def test_review_is_blocked_without_evidence(store):
     claim = _claim(store)
     with pytest.raises(ClaimLedgerError, match="until evidence is attached"):
         store.review_claim(
-            claim_id=claim["id"], channel_id="channel-a", decision="supported",
+            tenant_id="tenant-a", claim_id=claim["id"], channel_id="channel-a", decision="supported",
             reviewer="operator", rationale="No source attached.",
         )
 
@@ -117,7 +119,7 @@ def test_supported_review_requires_supporting_and_no_contradicting_evidence(stor
     )
     with pytest.raises(ClaimLedgerError, match="no unresolved contradicting"):
         store.review_claim(
-            claim_id=claim["id"], channel_id="channel-a", decision="supported",
+            tenant_id="tenant-a", claim_id=claim["id"], channel_id="channel-a", decision="supported",
             reviewer="operator", rationale="Conflicting evidence exists.",
         )
 
@@ -126,10 +128,10 @@ def test_human_review_is_recorded_and_visible_in_claim(store):
     claim = _claim(store)
     _evidence(store, claim["id"])
     review = store.review_claim(
-        claim_id=claim["id"], channel_id="channel-a", decision="supported",
+        tenant_id="tenant-a", claim_id=claim["id"], channel_id="channel-a", decision="supported",
         reviewer="editor@example.test", rationale="Compared the cited passage with the claim.",
     )
-    result = store.get_claim(claim["id"], "channel-a")
+    result = store.get_claim(claim["id"], "channel-a", "tenant-a")
     assert result["assessment"] == "supported"
     assert result["latest_review"]["id"] == review["id"]
     assert len(result["review_history"]) == 1
@@ -140,26 +142,26 @@ def test_new_evidence_invalidates_previous_assessment(store):
     claim = _claim(store)
     _evidence(store, claim["id"])
     store.review_claim(
-        claim_id=claim["id"], channel_id="channel-a", decision="supported",
+        tenant_id="tenant-a", claim_id=claim["id"], channel_id="channel-a", decision="supported",
         reviewer="operator", rationale="Initial evidence review.",
     )
     _evidence(
         store, claim["id"], source_url="https://example.org/new-evidence",
         source_title="New evidence", relationship="context",
     )
-    assert store.get_claim(claim["id"], "channel-a")["assessment"] == "needs_review"
+    assert store.get_claim(claim["id"], "channel-a", "tenant-a")["assessment"] == "needs_review"
 
 
 def test_claims_are_scoped_by_channel_and_project(store):
     claim = _claim(store)
-    assert store.get_claim(claim["id"], "another-channel") is None
-    assert store.list_claims(channel_id="another-channel") == []
-    assert store.list_claims(channel_id="channel-a", project_id="other-project") == []
+    assert store.get_claim(claim["id"], "another-channel", "tenant-a") is None
+    assert store.list_claims(tenant_id="tenant-a", channel_id="another-channel") == []
+    assert store.list_claims(tenant_id="tenant-a", channel_id="channel-a", project_id="other-project") == []
 
 
 def test_invalid_assessment_filter_is_rejected(store):
     with pytest.raises(ClaimLedgerError, match="invalid assessment"):
-        store.list_claims(channel_id="channel-a", assessment="approved")
+        store.list_claims(tenant_id="tenant-a", channel_id="channel-a", assessment="approved")
 
 
 def test_evidence_timestamps_must_include_timezone(store):
@@ -177,9 +179,9 @@ def test_project_claim_readiness_requires_explicit_no_claims_or_supported_record
         "channel_id": "channel-a", "project_id": "video-001",
         "claim_ids": [], "no_factual_claims_confirmed": True,
     }
-    assert assess_project_claim_readiness(config, store)["ready"] is True
+    assert assess_project_claim_readiness(config, store, tenant_id="tenant-a")["ready"] is True
     config["no_factual_claims_confirmed"] = False
-    assert assess_project_claim_readiness(config, store)["ready"] is False
+    assert assess_project_claim_readiness(config, store, tenant_id="tenant-a")["ready"] is False
 
 
 def test_project_claim_readiness_checks_project_and_supported_assessment(store):
@@ -190,15 +192,15 @@ def test_project_claim_readiness_checks_project_and_supported_assessment(store):
         "channel_id": "channel-a", "project_id": "video-001",
         "claim_ids": [claim["id"]],
     }
-    assert assess_project_claim_readiness(config, store)["ready"] is False
+    assert assess_project_claim_readiness(config, store, tenant_id="tenant-a")["ready"] is False
     _evidence(store, claim["id"])
     store.review_claim(
-        claim_id=claim["id"], channel_id="channel-a", decision="supported",
+        tenant_id="tenant-a", claim_id=claim["id"], channel_id="channel-a", decision="supported",
         reviewer="operator", rationale="Evidence inspected and matched.",
     )
-    assert assess_project_claim_readiness(config, store)["ready"] is True
+    assert assess_project_claim_readiness(config, store, tenant_id="tenant-a")["ready"] is True
     config["project_id"] = "another-project"
-    result = assess_project_claim_readiness(config, store)
+    result = assess_project_claim_readiness(config, store, tenant_id="tenant-a")
     assert result["ready"] is False
     assert any("different project" in item for item in result["blockers"])
 
@@ -216,4 +218,45 @@ def test_snapshot_metadata_is_preserved_with_claim_evidence(store, tmp_path):
     )
     assert evidence["snapshot_path"] == "source.txt"
     assert evidence["content_sha256"] == snapshot["content_sha256"]
-    assert store.get_claim(claim["id"], "channel-a")["evidence"][0]["snapshot_path"] == "source.txt"
+    assert store.get_claim(claim["id"], "channel-a", "tenant-a")["evidence"][0]["snapshot_path"] == "source.txt"
+
+
+
+def test_claims_are_isolated_by_tenant_even_for_same_channel(store):
+    claim = _claim(store)
+    assert store.get_claim(claim["id"], "channel-a", "tenant-b") is None
+    assert store.list_claims(tenant_id="tenant-b", channel_id="channel-a") == []
+    with pytest.raises(ClaimLedgerError, match="not found in this channel"):
+        _evidence(store, claim["id"], tenant_id="tenant-b")
+    with pytest.raises(ClaimLedgerError, match="not found in this channel"):
+        store.review_claim(
+            tenant_id="tenant-b", claim_id=claim["id"], channel_id="channel-a",
+            decision="supported", reviewer="other", rationale="Wrong tenant.",
+        )
+
+
+def test_legacy_claims_migrate_to_default_tenant(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "legacy-claims.sqlite3"
+    with sqlite3.connect(database) as db:
+        db.executescript("""
+            CREATE TABLE claims (
+                id TEXT PRIMARY KEY, channel_id TEXT NOT NULL,
+                project_id TEXT NOT NULL DEFAULT '', claim_text TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT 'general', assessment TEXT NOT NULL DEFAULT 'unverified',
+                idempotency_key TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                UNIQUE(channel_id, idempotency_key)
+            );
+            CREATE TABLE claim_sources (
+                id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL,
+                publisher TEXT, published_at TEXT, accessed_at TEXT NOT NULL, content_sha256 TEXT,
+                snapshot_path TEXT, provenance TEXT NOT NULL DEFAULT 'operator_supplied',
+                created_at TEXT NOT NULL, UNIQUE(channel_id, url)
+            );
+            INSERT INTO claims VALUES ('legacy', 'channel-a', 'project', 'Old claim', 'general',
+                'unverified', 'legacy-key', '2025', '2025');
+        """)
+    migrated = ClaimLedgerStore(database)
+    assert migrated.get_claim("legacy", "channel-a", "default")["claim_text"] == "Old claim"
+    assert migrated.get_claim("legacy", "channel-a", "tenant-a") is None

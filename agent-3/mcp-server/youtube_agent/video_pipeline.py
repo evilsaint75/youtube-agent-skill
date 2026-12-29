@@ -240,6 +240,7 @@ def render_project(
     project_path: str | Path,
     output_path: str | Path,
     claim_store: Any | None = None,
+    tenant_id: str = "default",
 ) -> dict[str, Any]:
     """Render scenes, attach or burn SRT subtitles, and run automated media QA."""
     project_file = Path(project_path).expanduser().resolve()
@@ -364,7 +365,7 @@ def render_project(
         if subtitle_sidecar else inspect_video(str(output))
     )
     claim_review_status = assess_project_claim_readiness(
-        project.get("claim_review"), claim_store
+        project.get("claim_review"), claim_store, tenant_id=tenant_id
     )
     from youtube_agent.asset_reviews import AssetReviewStore
     asset_ledger = AssetReviewStore(project_file.parent / ".agent3" / "asset_reviews.sqlite3")

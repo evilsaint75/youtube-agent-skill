@@ -159,6 +159,7 @@ class ClaimLedgerStore:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS claims (
                     id TEXT PRIMARY KEY,
+                    tenant_id TEXT NOT NULL DEFAULT 'default',
                     channel_id TEXT NOT NULL,
                     project_id TEXT NOT NULL DEFAULT '',
                     claim_text TEXT NOT NULL,
@@ -168,10 +169,11 @@ class ClaimLedgerStore:
                     idempotency_key TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
-                    UNIQUE(channel_id, idempotency_key)
+                    UNIQUE(tenant_id, channel_id, idempotency_key)
                 );
                 CREATE TABLE IF NOT EXISTS claim_sources (
                     id TEXT PRIMARY KEY,
+                    tenant_id TEXT NOT NULL DEFAULT 'default',
                     channel_id TEXT NOT NULL,
                     url TEXT NOT NULL,
                     title TEXT NOT NULL,
@@ -183,7 +185,7 @@ class ClaimLedgerStore:
                     provenance TEXT NOT NULL DEFAULT 'operator_supplied'
                         CHECK (provenance IN ('operator_supplied','agent_retrieved')),
                     created_at TEXT NOT NULL,
-                    UNIQUE(channel_id, url)
+                    UNIQUE(tenant_id, channel_id, url)
                 );
                 CREATE TABLE IF NOT EXISTS claim_evidence (
                     id TEXT PRIMARY KEY,
@@ -210,6 +212,10 @@ class ClaimLedgerStore:
                 CREATE INDEX IF NOT EXISTS idx_claim_evidence_claim
                     ON claim_evidence(claim_id, created_at);
             """)
+            for table in ("claims", "claim_sources"):
+                columns = {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}
+                if "tenant_id" not in columns:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'default'")
             source_columns = {
                 row["name"] for row in db.execute("PRAGMA table_info(claim_sources)")
             }
@@ -223,7 +229,7 @@ class ClaimLedgerStore:
         return result
 
     def create_claim(
-        self, *, channel_id: str, claim_text: str, idempotency_key: str,
+        self, *, tenant_id: str, channel_id: str, claim_text: str, idempotency_key: str,
         project_id: str = "", category: str = "general",
     ) -> dict[str, Any]:
         channel_id = _text(channel_id, "channel_id", 200)
@@ -235,13 +241,13 @@ class ClaimLedgerStore:
         with self._connect() as db:
             db.execute(
                 """INSERT OR IGNORE INTO claims
-                   (id,channel_id,project_id,claim_text,category,assessment,idempotency_key,created_at,updated_at)
-                   VALUES (?,?,?,?,?,'unverified',?,?,?)""",
-                (claim_id, channel_id, project_id, claim_text, category, idempotency_key, now, now),
+                   (id,tenant_id,channel_id,project_id,claim_text,category,assessment,idempotency_key,created_at,updated_at)
+                   VALUES (?,?,?,?,?,?,'unverified',?,?,?)""",
+                (claim_id, tenant_id, channel_id, project_id, claim_text, category, idempotency_key, now, now),
             )
             row = db.execute(
-                "SELECT * FROM claims WHERE channel_id=? AND idempotency_key=?",
-                (channel_id, idempotency_key),
+                "SELECT * FROM claims WHERE tenant_id=? AND channel_id=? AND idempotency_key=?",
+                (tenant_id, channel_id, idempotency_key),
             ).fetchone()
             if (
                 row["claim_text"] != claim_text
@@ -252,7 +258,7 @@ class ClaimLedgerStore:
             return self._claim_dict(row)
 
     def add_evidence(
-        self, *, claim_id: str, channel_id: str, source_url: str,
+        self, *, tenant_id: str, claim_id: str, channel_id: str, source_url: str,
         source_title: str, excerpt: str, relationship: str,
         publisher: str | None = None, published_at: str | None = None,
         accessed_at: str, content_sha256: str | None = None,
@@ -281,20 +287,20 @@ class ClaimLedgerStore:
         source_id, evidence_id, now = str(uuid4()), str(uuid4()), utc_now()
         with self._connect() as db:
             claim = db.execute(
-                "SELECT id FROM claims WHERE id=? AND channel_id=?", (claim_id, channel_id)
+                "SELECT id FROM claims WHERE id=? AND tenant_id=? AND channel_id=?", (claim_id, tenant_id, channel_id)
             ).fetchone()
             if claim is None:
                 raise ClaimLedgerError("claim not found in this channel")
             db.execute(
                 """INSERT OR IGNORE INTO claim_sources
-                   (id,channel_id,url,title,publisher,published_at,accessed_at,content_sha256,snapshot_path,provenance,created_at)
-                   VALUES (?,?,?,?,?,?,?,?,?,'operator_supplied',?)""",
-                (source_id, channel_id, source_url, source_title, publisher,
+                   (id,tenant_id,channel_id,url,title,publisher,published_at,accessed_at,content_sha256,snapshot_path,provenance,created_at)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,'operator_supplied',?)""",
+                (source_id, tenant_id, channel_id, source_url, source_title, publisher,
                  published_at, accessed_at, content_sha256, snapshot_path, now),
             )
             source = db.execute(
-                "SELECT * FROM claim_sources WHERE channel_id=? AND url=?",
-                (channel_id, source_url),
+                "SELECT * FROM claim_sources WHERE tenant_id=? AND channel_id=? AND url=?",
+                (tenant_id, channel_id, source_url),
             ).fetchone()
             if (
                 source["title"] != source_title
@@ -328,7 +334,7 @@ class ClaimLedgerStore:
             return dict(row)
 
     def review_claim(
-        self, *, claim_id: str, channel_id: str, decision: str,
+        self, *, tenant_id: str, claim_id: str, channel_id: str, decision: str,
         reviewer: str, rationale: str,
     ) -> dict[str, Any]:
         if decision not in DECISIONS:
@@ -338,8 +344,8 @@ class ClaimLedgerStore:
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             claim = db.execute(
-                "SELECT * FROM claims WHERE id=? AND channel_id=?",
-                (claim_id, channel_id),
+                "SELECT * FROM claims WHERE id=? AND tenant_id=? AND channel_id=?",
+                (claim_id, tenant_id, channel_id),
             ).fetchone()
             if claim is None:
                 raise ClaimLedgerError("claim not found in this channel")
@@ -373,12 +379,12 @@ class ClaimLedgerStore:
                 "SELECT * FROM claim_reviews WHERE id=?", (review_id,)
             ).fetchone())
 
-    def get_claim(self, claim_id: str, channel_id: str) -> dict[str, Any] | None:
+    def get_claim(self, claim_id: str, channel_id: str, tenant_id: str) -> dict[str, Any] | None:
         claim_id = _text(claim_id, "claim_id", 64)
         channel_id = _text(channel_id, "channel_id", 200)
         with self._connect() as db:
             row = db.execute(
-                "SELECT * FROM claims WHERE id=? AND channel_id=?", (claim_id, channel_id)
+                "SELECT * FROM claims WHERE id=? AND channel_id=? AND tenant_id=?", (claim_id, channel_id, tenant_id)
             ).fetchone()
             if row is None:
                 return None
@@ -401,7 +407,7 @@ class ClaimLedgerStore:
             return result
 
     def list_claims(
-        self, *, channel_id: str, project_id: str = "", assessment: str | None = None,
+        self, *, tenant_id: str, channel_id: str, project_id: str = "", assessment: str | None = None,
     ) -> list[dict[str, Any]]:
         channel_id = _text(channel_id, "channel_id", 200)
         project_id = _text(project_id, "project_id", 200) if project_id else ""
@@ -409,8 +415,8 @@ class ClaimLedgerStore:
             "unverified", "supported", "contradicted", "inconclusive", "needs_review"
         }:
             raise ClaimLedgerError("invalid assessment filter")
-        query = "SELECT * FROM claims WHERE channel_id=?"
-        params: list[Any] = [channel_id]
+        query = "SELECT * FROM claims WHERE tenant_id=? AND channel_id=?"
+        params: list[Any] = [tenant_id, channel_id]
         if project_id:
             query += " AND project_id=?"
             params.append(project_id)
@@ -423,7 +429,7 @@ class ClaimLedgerStore:
 
 
 def assess_project_claim_readiness(
-    claim_review: Any, claim_store: ClaimLedgerStore | None,
+    claim_review: Any, claim_store: ClaimLedgerStore | None, *, tenant_id: str,
 ) -> dict[str, Any]:
     """Check that every declared project claim has a supported human review."""
     blockers: list[str] = []
@@ -468,7 +474,7 @@ def assess_project_claim_readiness(
 
     supported_count = 0
     for claim_id in claim_ids:
-        claim = claim_store.get_claim(claim_id, channel_id)
+        claim = claim_store.get_claim(claim_id, channel_id, tenant_id)
         if claim is None:
             blockers.append(f"Claim {claim_id} was not found in the declared channel")
             continue
