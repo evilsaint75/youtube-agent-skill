@@ -3,7 +3,6 @@ import inspect
 from importlib.metadata import version
 
 from mcp.server.fastmcp import FastMCP
-from mcp.server.fastmcp.utilities.func_metadata import func_metadata
 
 
 def test_ci_resolves_the_exact_pinned_mcp_runtime():
@@ -27,26 +26,26 @@ def test_fastmcp_injects_context_without_exposing_it_as_a_tool_argument():
     assert parameters["ctx"].annotation is Context
 
 
-def test_context_metadata_is_not_a_verified_identity_contract():
+def test_context_metadata_is_not_an_authenticated_application_principal():
     from mcp.server.fastmcp import Context
 
-    # FastMCP exposes request metadata on Context; it does not provide an
-    # authenticated application principal or tenant-membership assertion.
-    annotations = getattr(Context, "__annotations__", {})
-    assert "authenticated_principal" not in annotations
-    assert "tenant_id" not in annotations
+    # Check the actual runtime API. Request metadata exists, but there is no
+    # authenticated identity or tenant-membership object supplied by FastMCP.
+    assert hasattr(Context, "request_context")
+    assert not hasattr(Context, "authenticated_principal")
+    assert not hasattr(Context, "tenant_id")
 
 
-def test_runtime_context_injection_requires_context_parameter_annotation():
+def test_context_is_not_injected_when_annotation_is_missing():
     from mcp.server.fastmcp import Context
 
-    def annotated(value: str, ctx: Context) -> None:
-        pass
+    app = FastMCP("runtime-context-negative-test")
 
-    def unannotated(value: str, ctx) -> None:
-        pass
+    @app.tool()
+    async def ordinary_argument(value: str, ctx: str = "client-value") -> dict:
+        return {"value": value, "ctx": ctx}
 
-    annotated_parameters = inspect.signature(annotated).parameters
-    unannotated_parameters = inspect.signature(unannotated).parameters
-    assert annotated_parameters["ctx"].annotation is Context
-    assert unannotated_parameters["ctx"].annotation is inspect.Parameter.empty
+    tool = app._tool_manager.get_tool("ordinary_argument")
+    assert tool is not None
+    assert "ctx" in tool.parameters["properties"]
+    assert inspect.signature(tool.fn).parameters["ctx"].annotation is str
