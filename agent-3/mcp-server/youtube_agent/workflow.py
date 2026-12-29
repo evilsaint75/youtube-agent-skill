@@ -305,5 +305,9 @@ class LocalWorkflowController:
                     config["inspection_job_id"] = next_job.id
                     self._save(workflow_id, "inspecting", config)
                 elif state == "inspecting":
-                    self._save(workflow_id, "awaiting_final_review", config)
+                    result = LocalJobRuntime(self.database, "workflow-controller").get_result(job["id"])
+                    if not result or result.get("passed") is not True:
+                        self._save(workflow_id, "qa_failed", config)
+                    else:
+                        self._save(workflow_id, "awaiting_final_review", config)
         return self.get(workflow_id)  # type: ignore[return-value]
