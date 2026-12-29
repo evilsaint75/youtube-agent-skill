@@ -126,7 +126,7 @@ def test_job_payload_size_is_bounded_before_persistence(tmp_path):
         assert connection.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] == 0
 
 
-@pytest.mark.parametrize("payload", [[], "text", {"value": float("nan")}, {"value": float("inf")}])
+@pytest.mark.parametrize("payload", [[], "text", {"value": float("nan")}, {"value": float("inf")}, {1: "numeric key"}, {True: "boolean key"}, {"nested": (1, 2)}, {"nested": b"bytes"}, {"nested": "\ud800"}])
 def test_job_payload_requires_finite_json_object(tmp_path, payload):
     store = JobStore(tmp_path / "invalid-payload.sqlite3")
     with pytest.raises((TypeError, ValueError), match="payload"):
