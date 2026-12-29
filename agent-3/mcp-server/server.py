@@ -598,7 +598,7 @@ def create_video_workflow_local(
     idempotency_key: str, intended_use: str, title: str = "", style: str = "documentary",
     target_minutes: int = 5, aspect_ratio: str = "16:9",
     narration_output_path: str = "", subtitle_output_path: str = "",
-    video_output_path: str = "",
+    video_output_path: str = "", generate_images: bool = False,
 ) -> dict[str, Any]:
     """Start local production; script and scene/asset review are mandatory gates."""
     if JOB_STORE_BACKEND != "sqlite":
@@ -609,6 +609,7 @@ def create_video_workflow_local(
         title=title, style=style, target_minutes=target_minutes,
         aspect_ratio=aspect_ratio, narration_output_path=narration_output_path,
         subtitle_output_path=subtitle_output_path, video_output_path=video_output_path,
+        generate_images=generate_images,
     )
 
 
