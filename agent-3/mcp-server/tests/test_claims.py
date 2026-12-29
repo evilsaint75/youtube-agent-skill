@@ -324,6 +324,7 @@ def test_legacy_unique_constraints_rebuild_preserves_history_and_allows_tenant_d
     )
     other_tenant_evidence = _evidence(
         store, other_tenant_claim["id"], tenant_id="tenant-b",
+        source_title="Legacy source", published_at=None, content_sha256=None,
     )
     assert other_tenant_evidence["url"] == "https://example.org/report"
     assert store.get_claim(other_tenant_claim["id"], "channel-a", "tenant-b") is not None
