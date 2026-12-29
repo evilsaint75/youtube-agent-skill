@@ -66,6 +66,39 @@ def detect_local_faces(image_path: Path) -> list[tuple[float, float, float, floa
     ]
 
 
+def score_local_visual_saliency(
+    image_path: Path,
+    regions: dict[str, tuple[int, int, int, int]],
+) -> dict[str, float]:
+    """Estimate visually prominent non-face areas using local OpenCV features.
+
+    This lightweight heuristic combines local luminance/chroma contrast with
+    saturation. It is not a semantic object detector; unavailable OpenCV yields
+    zero scores so edge-density placement remains usable.
+    """
+    try:
+        import cv2
+        import numpy as np
+    except ImportError:
+        return {name: 0.0 for name in regions}
+    image = cv2.imread(str(image_path))
+    if image is None:
+        return {name: 0.0 for name in regions}
+    small = cv2.resize(image, (64, 36), interpolation=cv2.INTER_AREA)
+    lab = cv2.cvtColor(small, cv2.COLOR_BGR2LAB).astype("float32")
+    blurred = cv2.GaussianBlur(lab, (0, 0), sigmaX=5.0, sigmaY=5.0)
+    contrast = np.linalg.norm(lab - blurred, axis=2)
+    hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
+    saturation = hsv[:, :, 1].astype("float32")
+    contrast_scale = max(float(np.percentile(contrast, 95)), 1.0)
+    prominence = 0.7 * np.clip(contrast / contrast_scale, 0.0, 1.0)
+    prominence += 0.3 * (saturation / 255.0)
+    return {
+        name: float(np.mean(prominence[y0:y1, x0:x1]))
+        for name, (y0, y1, x0, x1) in regions.items()
+    }
+
+
 def choose_low_complexity_position(
     image_path: Path,
     ffmpeg: str,
@@ -98,6 +131,7 @@ def choose_low_complexity_position(
         edge_scores[name] = sum(values) / (255.0 * len(values))
 
     faces = detect_local_faces(image_path)
+    saliency_scores = score_local_visual_saliency(image_path, regions)
     face_overlap_scores = {}
     combined_scores = {}
     for name, (y0, y1, x0, x1) in regions.items():
@@ -108,9 +142,14 @@ def choose_low_complexity_position(
             face_area = max(1.0, face_width * face_height)
             overlap += intersection_width * intersection_height / face_area
         face_overlap_scores[name] = min(1.0, overlap)
-        combined_scores[name] = edge_scores[name] + 2.0 * face_overlap_scores[name]
+        combined_scores[name] = (
+            edge_scores[name]
+            + 1.25 * saliency_scores[name]
+            + 2.0 * face_overlap_scores[name]
+        )
     details = {
         "edge_density_scores": edge_scores,
+        "visual_saliency_scores": saliency_scores,
         "face_overlap_scores": face_overlap_scores,
         "face_avoidance_applied": bool(faces),
         "detected_face_count": len(faces),
@@ -240,5 +279,5 @@ def compose_designed_thumbnail(
         "automatic_position_selection": bool(position_scores),
         "position_complexity_scores": position_scores,
         "position_analysis": position_details,
-        "note": "Automatic placement minimises edge density and, with optional OpenCV, avoids detected faces; it does not recognise general objects. Review that text does not cover the subject before publishing.",
+        "note": "Automatic placement combines edge density, optional local OpenCV visual-prominence estimates and face avoidance. Saliency is a low-level contrast/saturation heuristic, not semantic object recognition; review text placement before publishing.",
     }
