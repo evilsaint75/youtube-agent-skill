@@ -259,8 +259,8 @@ class ClaimLedgerStore:
         db.commit()
         db.execute("PRAGMA foreign_keys = OFF")
         try:
-            db.execute("BEGIN IMMEDIATE")
             db.executescript("""
+                BEGIN IMMEDIATE;
                 CREATE TABLE claims_rebuild (
                     id TEXT PRIMARY KEY,
                     tenant_id TEXT NOT NULL DEFAULT 'default',
