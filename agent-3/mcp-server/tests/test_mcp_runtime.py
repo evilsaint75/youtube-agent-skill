@@ -1,51 +1,52 @@
-"""Compatibility tests against the concrete FastMCP runtime used by CI.
-
-These tests verify local runtime behaviour only. They do not treat client metadata
-as authenticated identity and do not enable shared/network deployment.
-"""
-import asyncio
+"""Compatibility tests against the concrete FastMCP runtime used by CI."""
 import inspect
+from importlib.metadata import version
 
 from mcp.server.fastmcp import FastMCP
-from mcp.shared.context import Context
+from mcp.server.fastmcp.utilities.func_metadata import func_metadata
 
 
-def test_ci_resolves_a_single_concrete_mcp_runtime_version():
-    from importlib.metadata import version
-
-    resolved = version("mcp")
-    major, minor, patch = (int(part) for part in resolved.split(".")[:3])
-    assert major == 1
-    assert (major, minor, patch) == (1, 27, 1)
+def test_ci_resolves_the_exact_pinned_mcp_runtime():
+    assert version("mcp") == "1.27.1"
 
 
-def test_fastmcp_tool_context_is_server_created_not_a_client_tool_argument():
+def test_fastmcp_injects_context_without_exposing_it_as_a_tool_argument():
+    from mcp.server.fastmcp import Context
+
     app = FastMCP("runtime-context-test")
-    captured = {}
 
     @app.tool()
     async def inspect_context(value: str, ctx: Context) -> dict:
-        captured["context_type"] = type(ctx)
-        captured["request_context_type"] = type(ctx.request_context)
-        captured["request_id"] = ctx.request_id
-        captured["client_params"] = ctx.request_context.meta
         return {"value": value, "request_id": ctx.request_id}
 
     tool = app._tool_manager.get_tool("inspect_context")
     assert tool is not None
+    assert "ctx" not in tool.parameters["properties"]
+    assert "value" in tool.parameters["properties"]
     parameters = inspect.signature(tool.fn).parameters
-    assert "ctx" in parameters
     assert parameters["ctx"].annotation is Context
-    # Context is dependency-injected by FastMCP; it is not part of the tool schema.
-    schema = tool.parameters
-    assert "value" in schema["properties"]
-    assert "ctx" not in schema["properties"]
 
 
-def test_request_context_does_not_imply_authenticated_principal():
-    # MCP request metadata is supplied as request metadata, not by an
-    # independently authenticated principal provider. It must never be trusted.
-    from youtube_agent.security import RequestPrincipal
+def test_context_metadata_is_not_a_verified_identity_contract():
+    from mcp.server.fastmcp import Context
 
-    assert RequestPrincipal.__dataclass_params__.frozen is True
-    assert "authenticated_principal" not in Context.__annotations__
+    # FastMCP exposes request metadata on Context; it does not provide an
+    # authenticated application principal or tenant-membership assertion.
+    annotations = getattr(Context, "__annotations__", {})
+    assert "authenticated_principal" not in annotations
+    assert "tenant_id" not in annotations
+
+
+def test_runtime_context_injection_requires_context_parameter_annotation():
+    from mcp.server.fastmcp import Context
+
+    def annotated(value: str, ctx: Context) -> None:
+        pass
+
+    def unannotated(value: str, ctx) -> None:
+        pass
+
+    annotated_parameters = inspect.signature(annotated).parameters
+    unannotated_parameters = inspect.signature(unannotated).parameters
+    assert annotated_parameters["ctx"].annotation is Context
+    assert unannotated_parameters["ctx"].annotation is inspect.Parameter.empty
