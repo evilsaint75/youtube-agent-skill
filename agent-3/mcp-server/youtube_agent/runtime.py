@@ -153,6 +153,7 @@ class LocalJobRuntime:
         lease_seconds: int = 3600,
         max_attempts: int = 3,
         retry_delay_seconds: int = 30,
+        max_result_bytes: int = 10 * 1024 * 1024,
     ) -> None:
         if not isinstance(worker_id, str) or not worker_id.strip():
             raise ValueError("worker_id is required")
@@ -162,6 +163,11 @@ class LocalJobRuntime:
             raise ValueError("max_attempts must be between 1 and 20")
         if not 0 <= retry_delay_seconds <= 86400:
             raise ValueError("retry_delay_seconds must be between 0 and 86400")
+        if (
+            not isinstance(max_result_bytes, int) or isinstance(max_result_bytes, bool)
+            or not 1024 <= max_result_bytes <= 50 * 1024 * 1024
+        ):
+            raise ValueError("max_result_bytes must be between 1024 and 52428800")
         self.database = str(database)
         self.worker_id = worker_id
         self.leases = WorkerLeaseStore(database)
@@ -170,6 +176,7 @@ class LocalJobRuntime:
         self.lease_seconds = lease_seconds
         self.max_attempts = max_attempts
         self.retry_delay_seconds = retry_delay_seconds
+        self.max_result_bytes = max_result_bytes
         with sqlite3.connect(self.database) as db:
             db.execute(
                 """CREATE TABLE IF NOT EXISTS job_results (
@@ -250,6 +257,8 @@ class LocalJobRuntime:
             if not isinstance(result, dict):
                 raise TypeError("job handler must return a JSON object")
             encoded = json.dumps(result, sort_keys=True, ensure_ascii=False, allow_nan=False)
+            if len(encoded.encode("utf-8")) > self.max_result_bytes:
+                raise ValueError("job result exceeds configured persistence limit")
         except Exception as exc:  # noqa: BLE001 - worker boundary sanitizes provider and filesystem failures
             # Do not persist provider exception text, which may contain prompts,
             # local paths or other sensitive operator data.
