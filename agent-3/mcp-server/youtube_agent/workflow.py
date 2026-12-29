@@ -187,11 +187,11 @@ class LocalWorkflowController:
         return self.get(workflow_id)  # type: ignore[return-value]
 
     def approve_scene_assets(
-        self, workflow_id: str, *, reviewer: str, rationale: str, rights_attestation: str,
+        self, workflow_id: str, *, reviewer: str, rationale: str,
     ) -> dict[str, Any]:
         """Verify operator-supplied scene files and rights attestation, then queue local narration."""
-        if not all(isinstance(v, str) and v.strip() for v in (reviewer, rationale, rights_attestation)):
-            raise ValueError("reviewer, rationale and rights_attestation are required")
+        if not all(isinstance(v, str) and v.strip() for v in (reviewer, rationale)):
+            raise ValueError("reviewer and rationale are required")
         current = self.sync(workflow_id)
         if current["state"] != "awaiting_scene_review":
             raise ValueError("Workflow is not awaiting scene and asset review")
@@ -216,7 +216,7 @@ class LocalWorkflowController:
             if not isinstance(text, str) or not text.strip():
                 raise ValueError("Every scene must contain narration text")
             narration.append(text.strip())
-        manifest["rights_confirmed"] = True
+        manifest["rights_confirmed"] = False
         manifest["asset_review"] = {
             "reviewed_by": reviewer.strip(), "rationale": rationale.strip(),
             "rights_attestation": rights_attestation.strip(), "automated_file_check": "passed",
@@ -226,7 +226,7 @@ class LocalWorkflowController:
             db.execute(
                 "INSERT OR IGNORE INTO workflow_reviews VALUES(?,?,?,?,?,?)",
                 (str(uuid4()), workflow_id, "scene_assets", reviewer.strip(),
-                 rationale.strip() + " | rights: " + rights_attestation.strip(), utc_now()),
+                 rationale.strip(), utc_now()),
             )
         job = self.jobs.create_job(
             channel_id=current["channel_id"], kind="generate_local_narration",
