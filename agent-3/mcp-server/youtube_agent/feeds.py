@@ -11,7 +11,12 @@ from email.utils import parsedate_to_datetime
 from urllib.parse import urljoin
 from xml.etree import ElementTree
 
-from .research import OperatorSuppliedSourceProvider, ResearchSource, ResearchSourceError, SafeHttpSourceFetcher
+from .research import (
+    OperatorSuppliedSourceProvider,
+    ResearchSource,
+    ResearchSourceError,
+    SafeHttpSourceFetcher,
+)
 
 
 def _local_name(tag: str) -> str:
@@ -46,7 +51,7 @@ def _published_at(value: str | None) -> str | None:
     if not value:
         return None
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value)
     except ValueError:
         try:
             parsed = parsedate_to_datetime(value)
