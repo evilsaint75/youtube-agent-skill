@@ -252,3 +252,22 @@ def test_recover_dry_run_does_not_create_lease_tables(tmp_path, capsys):
         }
     assert "worker_leases" not in tables
     assert JobStore(database).get_job(job.id).status.value == "running"
+
+
+def test_worker_console_summary_omits_generated_content():
+    from youtube_agent.cli import safe_worker_output
+
+    result = {
+        "job_id": "job-1",
+        "status": "succeeded",
+        "result": {"script": "private generated script body", "output_path": "/private/media.mp4"},
+        "audit_recorded": True,
+    }
+
+    summary = safe_worker_output(result)
+
+    assert summary == {
+        "job_id": "job-1", "status": "succeeded", "audit_recorded": True,
+    }
+    assert "private generated script body" not in str(summary)
+    assert "/private/media.mp4" not in str(summary)
