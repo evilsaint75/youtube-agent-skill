@@ -140,7 +140,7 @@ Override paths when needed:
 .\scripts\install-worker-task.ps1 -PythonPath "C:\\path with spaces\\python.exe" -DatabasePath "C:\\Users\\you\\AppData\\Local\\YouTubeAgent3\\agent3.sqlite3"
 \`\`\`
 
-The supervisor restarts an exited worker with a 2-to-60-second backoff. Each worker run writes separate stdout/stderr files; files older than 30 days are pruned on supervisor start, and the supervisor log is rotated at 5 MiB. Check task state with \`Get-ScheduledTask -TaskName YouTubeAgent3Worker\`. Remove the task with \`.\scripts\\uninstall-worker-task.ps1\`; this leaves database, project and log files untouched. The task starts at user logon and is not configured to run as a background service before interactive logon.
+The supervisor invokes the worker in one-shot mode and polls between idle runs. Unexpected non-zero exits use a 2-to-60-second restart backoff. Daily stdout/stderr logs are capped at approximately 10 MiB each (5 MiB active plus one rollover), and worker log files older than 30 days are pruned while the supervisor runs. Console summaries contain job IDs and status only; generated scripts and media paths are not printed. Check task state with \`Get-ScheduledTask -TaskName YouTubeAgent3Worker\`. Remove the task with \`.\scripts\\uninstall-worker-task.ps1\`; this leaves database, project and log files untouched. The task starts at user logon and is not configured to run as a background service before interactive logon.
 
 ### Linux (systemd user service)
 
