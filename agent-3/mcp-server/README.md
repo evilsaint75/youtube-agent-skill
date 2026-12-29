@@ -47,6 +47,35 @@ Local-first MCP foundation for YouTube Agent 3.0.
 
 No hosted LLM, TTS or media API is called by these local tools. There is no paid fallback. The MCP server performs read-only YouTube Data API and YouTube Analytics requests, and can upload one explicitly approved video as private or unlisted after separate upload-scope consent. The upload tool requires the local exact-hash approval command first. Scheduling and public publishing are not implemented. Analytics access requires a separate opt-in scope; the default sign-in requests only OpenID/email and YouTube read-only access. Secure storage requires a supported OS keyring backend; unsupported/headless environments fail closed.
 
+## Optional narration-to-caption verification
+
+For a manifest whose scenes include the exact planned spoken words in
+`narration_text`, enable the local lexical check:
+
+```json
+{
+  "verify_caption_transcript": true,
+  "max_caption_word_error_rate": 0.25,
+  "subtitles": "captions.srt",
+  "scenes": [
+    {
+      "image": "scene-01.png",
+      "duration_seconds": 8,
+      "narration_text": "The words intended to be spoken in this scene."
+    }
+  ]
+}
+```
+
+Every scene must provide `narration_text`. The validator concatenates the
+scene text in order and compares it with the SRT transcript using token-level
+Levenshtein word error rate (WER). The threshold is between 0 and 1 and defaults
+to 0.25. A mismatch above the threshold blocks manifest validation. This check
+is opt-in because transcription errors, punctuation, ad-libs and legitimate
+script changes can affect WER. It is a lexical consistency signal only: it
+does not understand meaning, detect misleading edits, or prove what the audio
+actually says. Human listening and caption review remain required.
+
 ## Requirements
 
 - Python 3.11+
