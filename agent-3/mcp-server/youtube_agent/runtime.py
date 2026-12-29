@@ -28,7 +28,7 @@ def draft_script_job(payload: dict[str, Any]) -> dict[str, Any]:
     source_notes = payload.get("source_notes", "")
     model = payload.get("model", DEFAULT_LOCAL_MODEL)
     if not isinstance(style, str) or not isinstance(source_notes, str) or not isinstance(model, str):
-        raise ValueError("style, source_notes and model must be strings")
+        raise TypeError("style, source_notes and model must be strings")
     script = OllamaLocalTextProvider(model).draft_video_script(
         topic=payload["topic"], audience=payload["audience"],
         source_notes=source_notes, target_minutes=minutes, style=style,
@@ -63,10 +63,10 @@ def synthesize_narration_job(payload: dict[str, Any]) -> dict[str, Any]:
     """Create offline narration using the operating system speech engine."""
     text, output_path = payload.get("text"), payload.get("output_path")
     if not isinstance(text, str) or not isinstance(output_path, str):
-        raise ValueError("synthesize_narration jobs require text and output_path")
+        raise TypeError("synthesize_narration jobs require text and output_path")
     voice, speed = payload.get("voice", "auto"), payload.get("speed", 175)
     if not isinstance(voice, str) or isinstance(speed, bool) or not isinstance(speed, int):
-        raise ValueError("voice must be a string and speed must be an integer")
+        raise TypeError("voice must be a string and speed must be an integer")
     return LocalNarrator().synthesize(text, output_path, voice=voice, speed=speed)
 
 
@@ -74,10 +74,10 @@ def transcribe_audio_job(payload: dict[str, Any]) -> dict[str, Any]:
     """Create local SRT subtitles with an already-installed Whisper model."""
     audio_path, output_path = payload.get("audio_path"), payload.get("output_srt_path")
     if not isinstance(audio_path, str) or not isinstance(output_path, str):
-        raise ValueError("transcribe_audio jobs require audio_path and output_srt_path")
+        raise TypeError("transcribe_audio jobs require audio_path and output_srt_path")
     model_path, language = payload.get("model_path", str(DEFAULT_WHISPER_MODEL)), payload.get("language", "en")
     if not isinstance(model_path, str) or not isinstance(language, str):
-        raise ValueError("model_path and language must be strings")
+        raise TypeError("model_path and language must be strings")
     return transcribe_audio(audio_path, output_path, model_path, language)
 
 
@@ -85,7 +85,7 @@ def render_video_job(payload: dict[str, Any]) -> dict[str, Any]:
     """Render and technically inspect a local manifest; no upload or publication."""
     project_path, output_path = payload.get("project_path"), payload.get("output_path")
     if not isinstance(project_path, str) or not isinstance(output_path, str):
-        raise ValueError("render_video jobs require project_path and output_path")
+        raise TypeError("render_video jobs require project_path and output_path")
     return render_project(project_path, output_path)
 
 
@@ -193,7 +193,7 @@ class LocalJobRuntime:
             )
             return {"job_id": job.id, "status": finished.status.value,
                     "result": json.loads(encoded)}
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - worker boundary sanitizes provider and filesystem failures
             # Do not persist provider exception text, which may contain prompts,
             # local paths or other sensitive operator data.
             error_code = f"handler_{type(exc).__name__}".lower()[:128]
