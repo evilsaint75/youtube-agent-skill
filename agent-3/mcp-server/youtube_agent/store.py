@@ -143,7 +143,10 @@ class JobStore:
             raise TypeError("blocked must be a boolean")
         if not isinstance(payload, dict):
             raise TypeError("payload must be a JSON object")
-        canonical_scope_hash(payload)
+        try:
+            canonical_scope_hash(payload)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("payload must contain only finite JSON values with string keys") from exc
         try:
             payload_json = json.dumps(payload, sort_keys=True, allow_nan=False)
         except (TypeError, ValueError) as exc:
