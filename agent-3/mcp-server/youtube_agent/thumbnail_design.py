@@ -236,6 +236,7 @@ def compose_designed_thumbnail(
         "kicker": kicker.strip(), "composed": True, "draft_only": True,
         "automatic_subject_detection": False,
         "automatic_position_selection": bool(position_scores),
-        "position_complexity_scores": position_scores,\n        "position_analysis": position_details,
+        "position_complexity_scores": position_scores,
+        "position_analysis": position_details,
         "note": "Automatic placement minimises edge density; it does not identify people or semantic subjects. Review that text does not cover the subject before publishing.",
     }
