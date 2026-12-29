@@ -198,7 +198,7 @@ class LocalWorkflowController:
     def approve_scene_assets(
         self, workflow_id: str, *, reviewer: str, rationale: str,
     ) -> dict[str, Any]:
-        """Verify operator-supplied scene files and rights attestation, then queue local narration."""
+        """Verify operator-supplied scene files and current per-scene ledger approvals, then queue local narration."""
         if not all(isinstance(v, str) and v.strip() for v in (reviewer, rationale)):
             raise ValueError("reviewer and rationale are required")
         current = self.sync(workflow_id)
