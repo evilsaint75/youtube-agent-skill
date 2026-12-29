@@ -35,7 +35,7 @@ def test_retry_limit_marks_job_failed(tmp_path):
     db = tmp_path / "jobs.sqlite3"
     JobStore(db).create_job(channel_id="c1", kind="draft", payload={}, tenant_id="default", idempotency_key="a")
     workers = WorkerLeaseStore(db)
-    created = JobStore(db).get_job(__import__("sqlite3").connect(db).execute("SELECT id FROM jobs").fetchone()[0])
+    created = JobStore(db).get_job(__import__("sqlite3").connect(db).execute("SELECT id FROM jobs").fetchone()[0], tenant_id="default")
     start = created.created_at
     job = workers.claim_next("worker-a", max_attempts=1, now=start)
     result = workers.finish(job.id, "worker-a", succeeded=False, error_code="render_error", max_attempts=1, now=(datetime.fromisoformat(start) + timedelta(seconds=1)).isoformat())
@@ -45,7 +45,7 @@ def test_retry_backoff_delays_next_claim(tmp_path):
     db = tmp_path / "jobs.sqlite3"
     JobStore(db).create_job(channel_id="c1", kind="draft", payload={}, tenant_id="default", idempotency_key="a")
     workers = WorkerLeaseStore(db)
-    created = JobStore(db).get_job(__import__("sqlite3").connect(db).execute("SELECT id FROM jobs").fetchone()[0])
+    created = JobStore(db).get_job(__import__("sqlite3").connect(db).execute("SELECT id FROM jobs").fetchone()[0], tenant_id="default")
     start = created.created_at
     job = workers.claim_next("worker-a", now=start)
     workers.finish(job.id, "worker-a", succeeded=False, retry_delay_seconds=30, now=(datetime.fromisoformat(start) + timedelta(seconds=1)).isoformat())
