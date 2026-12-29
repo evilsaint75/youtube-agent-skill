@@ -190,6 +190,7 @@ class WorkerLeaseStore:
                 or lease["expires_at"] <= current
                 or (expected_attempt is not None and lease["attempt_count"] != expected_attempt)
             ):
+                self._lease_attempts.pop(job_id, None)
                 raise JobConflictError("Worker does not own an active lease for this job")
             if succeeded:
                 status, error = "succeeded", None
@@ -208,4 +209,5 @@ class WorkerLeaseStore:
             db.execute("UPDATE jobs SET status=?, updated_at=?, error=?, available_at=? WHERE id=?",
                        (status, current, error, retry_at if status == "queued" else current, job_id))
             db.execute("DELETE FROM worker_leases WHERE job_id=?", (job_id,))
+        self._lease_attempts.pop(job_id, None)
         return self.jobs.get_job(job_id)
