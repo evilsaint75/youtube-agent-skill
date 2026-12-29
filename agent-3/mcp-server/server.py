@@ -135,6 +135,7 @@ def agent3_status() -> dict[str, Any]:
             "editable YouTube chapter text generated from local SRT subtitles",
             "local 1280x720 JPEG thumbnail frame extraction from rendered video",
             "local FFmpeg text-composed thumbnail drafts with optional operator-supplied fonts",
+            "local designed thumbnail templates with four styles, four operator-selected text positions and local font discovery",
             "local-model factual claim candidate extraction (verbatim only; unsaved and unverified)",
             "operator-selected RSS/Atom research discovery with bounded SSRF-safe retrieval, source provenance and explicit human review",
             "provenance-preserving ranking of discovered research leads using explicit operator-rated editorial signals",
@@ -165,7 +166,7 @@ def agent3_status() -> dict[str, Any]:
         ],
         "not_implemented": [
             "local video generation and subjective visual/editorial QA",
-            "automatic thumbnail layout selection and metadata packaging",
+            "automatic subject-aware thumbnail layout selection and metadata packaging",
             "general web search, discovery outside operator-selected RSS/Atom feeds and automatic claim truth assessment",
             "scheduling and public publishing",
             "automatic topic ratings, broad competitor/trend monitoring and end-to-end topic-to-publication orchestration; public actions remain separate approval-gated operations",
