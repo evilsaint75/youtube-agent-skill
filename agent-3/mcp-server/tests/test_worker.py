@@ -9,7 +9,7 @@ from youtube_agent.worker import WorkerLeaseStore
 def test_worker_claim_heartbeat_and_finish(tmp_path):
     db = tmp_path / "jobs.sqlite3"
     jobs = JobStore(db)
-    job = jobs.create_job(channel_id="c1", kind="draft", payload={}, idempotency_key="a")
+    job = jobs.create_job(channel_id="c1", kind="draft", payload={}, tenant_id="default", idempotency_key="a")
     workers = WorkerLeaseStore(db)
     start = job.created_at
     claimed = workers.claim_next("worker-a", now=start)
@@ -20,9 +20,9 @@ def test_worker_claim_heartbeat_and_finish(tmp_path):
 
 def test_expired_lease_is_reclaimed_and_old_worker_rejected(tmp_path):
     db = tmp_path / "jobs.sqlite3"
-    JobStore(db).create_job(channel_id="c1", kind="draft", payload={}, idempotency_key="a")
+    JobStore(db).create_job(channel_id="c1", kind="draft", payload={}, tenant_id="default", idempotency_key="a")
     workers = WorkerLeaseStore(db)
-    created = JobStore(db).get_job(__import__("sqlite3").connect(db).execute("SELECT id FROM jobs").fetchone()[0])
+    created = JobStore(db).get_job(__import__("sqlite3").connect(db).execute("SELECT id FROM jobs").fetchone()[0], tenant_id="default")
     start = created.created_at
     job = workers.claim_next("worker-a", lease_seconds=5, now=start)
     after = (datetime.fromisoformat(start) + timedelta(seconds=6)).isoformat()
@@ -33,7 +33,7 @@ def test_expired_lease_is_reclaimed_and_old_worker_rejected(tmp_path):
 
 def test_retry_limit_marks_job_failed(tmp_path):
     db = tmp_path / "jobs.sqlite3"
-    JobStore(db).create_job(channel_id="c1", kind="draft", payload={}, idempotency_key="a")
+    JobStore(db).create_job(channel_id="c1", kind="draft", payload={}, tenant_id="default", idempotency_key="a")
     workers = WorkerLeaseStore(db)
     created = JobStore(db).get_job(__import__("sqlite3").connect(db).execute("SELECT id FROM jobs").fetchone()[0])
     start = created.created_at
@@ -43,7 +43,7 @@ def test_retry_limit_marks_job_failed(tmp_path):
 
 def test_retry_backoff_delays_next_claim(tmp_path):
     db = tmp_path / "jobs.sqlite3"
-    JobStore(db).create_job(channel_id="c1", kind="draft", payload={}, idempotency_key="a")
+    JobStore(db).create_job(channel_id="c1", kind="draft", payload={}, tenant_id="default", idempotency_key="a")
     workers = WorkerLeaseStore(db)
     created = JobStore(db).get_job(__import__("sqlite3").connect(db).execute("SELECT id FROM jobs").fetchone()[0])
     start = created.created_at
@@ -63,12 +63,14 @@ def test_end_to_end_job_retry_and_completion_lifecycle(tmp_path):
         channel_id="channel-e2e",
         kind="draft",
         payload={"topic": "sample workflow"},
+        tenant_id="default",
         idempotency_key="e2e-draft-001",
     )
     duplicate = jobs.create_job(
         channel_id="channel-e2e",
         kind="draft",
         payload={"topic": "ignored duplicate payload"},
+        tenant_id="default",
         idempotency_key="e2e-draft-001",
     )
     assert duplicate.id == job.id
@@ -102,7 +104,7 @@ def test_end_to_end_job_retry_and_completion_lifecycle(tmp_path):
         now=(start + timedelta(seconds=8)).isoformat(),
     )
 
-    persisted = JobStore(db).get_job(job.id)
+    persisted = JobStore(db).get_job(job.id, tenant_id="default")
     assert completed.status.value == "succeeded"
     assert persisted.status.value == "succeeded"
     assert persisted.error is None
@@ -116,7 +118,7 @@ def test_end_to_end_job_retry_and_completion_lifecycle(tmp_path):
 ])
 def test_claim_next_rejects_invalid_worker_lease_parameters(tmp_path, kwargs):
     db = tmp_path / "jobs.sqlite3"
-    JobStore(db).create_job(channel_id="c1", kind="draft", payload={}, idempotency_key="a")
+    JobStore(db).create_job(channel_id="c1", kind="draft", payload={}, tenant_id="default", idempotency_key="a")
     workers = WorkerLeaseStore(db)
     options = {"worker_id": "worker-a", "lease_seconds": 60, "max_attempts": 3}
     options.update(kwargs)
@@ -130,7 +132,7 @@ def test_claim_next_rejects_invalid_worker_lease_parameters(tmp_path, kwargs):
 ])
 def test_heartbeat_rejects_non_positive_lease_duration(tmp_path, kwargs):
     db = tmp_path / "jobs.sqlite3"
-    job = JobStore(db).create_job(channel_id="c1", kind="draft", payload={}, idempotency_key="a")
+    job = JobStore(db).create_job(channel_id="c1", kind="draft", payload={}, tenant_id="default", idempotency_key="a")
     workers = WorkerLeaseStore(db)
     workers.claim_next("worker-a", now=job.created_at)
     with pytest.raises(ValueError, match="lease_seconds"):
@@ -145,7 +147,7 @@ def test_heartbeat_rejects_non_positive_lease_duration(tmp_path, kwargs):
 ])
 def test_finish_rejects_invalid_retry_policy(tmp_path, kwargs):
     db = tmp_path / "jobs.sqlite3"
-    job = JobStore(db).create_job(channel_id="c1", kind="draft", payload={}, idempotency_key="a")
+    job = JobStore(db).create_job(channel_id="c1", kind="draft", payload={}, tenant_id="default", idempotency_key="a")
     workers = WorkerLeaseStore(db)
     workers.claim_next("worker-a", now=job.created_at)
     options = {"succeeded": False, "max_attempts": 3, "retry_delay_seconds": 0}
@@ -161,7 +163,7 @@ def test_concurrent_workers_only_claim_a_job_once(tmp_path):
 
     db = tmp_path / "jobs.sqlite3"
     job = JobStore(db).create_job(
-        channel_id="c1", kind="draft", payload={}, idempotency_key="concurrent"
+        channel_id="c1", kind="draft", payload={}, tenant_id="default", idempotency_key="concurrent"
     )
     workers = [WorkerLeaseStore(db) for _ in range(8)]
     barrier = Barrier(len(workers))
@@ -181,7 +183,7 @@ def test_concurrent_workers_only_claim_a_job_once(tmp_path):
 def test_expired_lease_exhausts_attempt_budget(tmp_path):
     db = tmp_path / "jobs.sqlite3"
     job = JobStore(db).create_job(
-        channel_id="c1", kind="draft", payload={}, idempotency_key="expired-limit"
+        channel_id="c1", kind="draft", payload={}, tenant_id="default", idempotency_key="expired-limit"
     )
     workers = WorkerLeaseStore(db)
     workers.claim_next("worker-a", lease_seconds=5, max_attempts=1, now=job.created_at)
@@ -196,7 +198,7 @@ def test_expired_lease_exhausts_attempt_budget(tmp_path):
 def test_expired_worker_cannot_renew_lease(tmp_path):
     db = tmp_path / "jobs.sqlite3"
     job = JobStore(db).create_job(
-        channel_id="c1", kind="draft", payload={}, idempotency_key="heartbeat-expired"
+        channel_id="c1", kind="draft", payload={}, tenant_id="default", idempotency_key="heartbeat-expired"
     )
     workers = WorkerLeaseStore(db)
     workers.claim_next("worker-a", lease_seconds=5, now=job.created_at)
@@ -209,7 +211,7 @@ def test_expired_lease_reclaim_fences_previous_worker(tmp_path):
     """A reclaimed lease belongs only to the new worker, including heartbeats."""
     db = tmp_path / "jobs.sqlite3"
     job = JobStore(db).create_job(
-        channel_id="c1", kind="draft", payload={}, idempotency_key="lease-fencing"
+        channel_id="c1", kind="draft", payload={}, tenant_id="default", idempotency_key="lease-fencing"
     )
     first = WorkerLeaseStore(db)
     second = WorkerLeaseStore(db)
