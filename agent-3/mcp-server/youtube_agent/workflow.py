@@ -216,11 +216,8 @@ class LocalWorkflowController:
             if not isinstance(text, str) or not text.strip():
                 raise ValueError("Every scene must contain narration text")
             narration.append(text.strip())
+        manifest["intended_use"] = config["intended_use"]
         manifest["rights_confirmed"] = False
-        manifest["asset_review"] = {
-            "reviewed_by": reviewer.strip(), "rationale": rationale.strip(),
-            "rights_attestation": rights_attestation.strip(), "automated_file_check": "passed",
-        }
         manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         ledger = AssetReviewStore(manifest_path.parent / ".agent3" / "asset_reviews.sqlite3")
         asset_status = ledger.get_status(manifest_path)
@@ -277,8 +274,8 @@ class LocalWorkflowController:
                 elif state == "transcribing":
                     manifest_path = Path(config["output_path"]).expanduser().resolve()
                     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-                    manifest["narration_audio"] = str(Path(config["narration_output_path"]).expanduser().resolve())
-                    manifest["subtitles"] = str(Path(config["subtitle_output_path"]).expanduser().resolve())
+                    manifest["narration_audio"] = Path(config["narration_output_path"]).resolve().relative_to(manifest_path.parent).as_posix()
+                    manifest["subtitles"] = Path(config["subtitle_output_path"]).resolve().relative_to(manifest_path.parent).as_posix()
                     manifest["burn_subtitles"] = True
                     manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
                     next_job = self.jobs.create_job(
