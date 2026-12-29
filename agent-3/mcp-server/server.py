@@ -67,13 +67,13 @@ from youtube_agent.production_profiles import (
     save_channel_style_profile,
 )
 from youtube_agent.publishing_assets import compose_thumbnail
-from youtube_agent.thumbnail_design import compose_designed_thumbnail
 from youtube_agent.research import OperatorSuppliedSourceProvider, ResearchSource
 from youtube_agent.scene_alignment import write_aligned_scene_plan
 from youtube_agent.scene_asset_qa import inspect_scene_assets
 from youtube_agent.scene_planner import write_scene_plan
 from youtube_agent.scene_review import create_scene_review_sheet
 from youtube_agent.storage import create_job_store
+from youtube_agent.thumbnail_design import compose_designed_thumbnail
 from youtube_agent.video_pipeline import load_project, render_project, validate_project
 from youtube_agent.workflow import LocalWorkflowController
 from youtube_agent.youtube_analytics import get_channel_analytics
