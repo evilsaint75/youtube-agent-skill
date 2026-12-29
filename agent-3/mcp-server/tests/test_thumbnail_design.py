@@ -27,7 +27,7 @@ def test_designed_thumbnail_renders_each_template_and_position(monkeypatch, tmp_
         style=style, position=position,
     )
     assert result["style"] == style
-    assert result["position"] == position
+    assert result["position"] == ("top" if position == "auto" else position)
     assert result["width"] == 1280
     assert result["height"] == 720
     assert output.read_bytes() == b"jpeg"
