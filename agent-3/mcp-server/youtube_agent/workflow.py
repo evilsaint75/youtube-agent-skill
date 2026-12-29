@@ -222,6 +222,10 @@ class LocalWorkflowController:
             "rights_attestation": rights_attestation.strip(), "automated_file_check": "passed",
         }
         manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        ledger = AssetReviewStore(manifest_path.parent / ".agent3" / "asset_reviews.sqlite3")
+        asset_status = ledger.get_status(manifest_path)
+        if not asset_status["ready"]:
+            raise ValueError("Per-scene visual and rights ledger must be complete before narration: " + "; ".join(asset_status["blockers"]))
         with sqlite3.connect(self.database, timeout=10) as db:
             db.execute(
                 "INSERT OR IGNORE INTO workflow_reviews VALUES(?,?,?,?,?,?)",
