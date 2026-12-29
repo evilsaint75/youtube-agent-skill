@@ -2,7 +2,7 @@ import json
 import sqlite3
 
 from youtube_agent.audit import AuditApprovalStore
-from youtube_agent.cli import inspect_database, main
+from youtube_agent.cli import inspect_database, inspect_queue, main
 from youtube_agent.store import JobStore
 
 
@@ -94,4 +94,46 @@ def test_workflows_command_handles_missing_database_without_creating_it(tmp_path
 
     assert exit_code == 0
     assert json.loads(capsys.readouterr().out) == {"workflows": []}
+    assert not database.exists()
+
+
+
+def test_queue_diagnostics_report_job_counts_and_live_worker_lease(tmp_path, capsys):
+    from youtube_agent.worker import WorkerLeaseStore
+
+    database = tmp_path / "agent3.sqlite3"
+    store = JobStore(database)
+    job = store.create_job(
+        channel_id="channel-1",
+        kind="draft_script",
+        payload={"topic": "Ancient maps"},
+        idempotency_key="queue-diagnostics",
+        tenant_id="default",
+    )
+    lease_store = WorkerLeaseStore(database)
+    claimed = lease_store.claim_next("worker-a", lease_seconds=300)
+    assert claimed is not None and claimed.id == job.id
+
+    report = inspect_queue(database)
+    assert report["ok"] is True
+    assert report["job_counts"] == {"running": 1}
+    assert report["expired_leases"] == 0
+    assert report["active_leases"][0]["worker_id"] == "worker-a"
+    assert report["active_leases"][0]["job_id"] == job.id
+
+    exit_code = main(["--db", str(database), "--json", "queue"])
+    output = json.loads(capsys.readouterr().out)
+    assert exit_code == 0
+    assert output["job_counts"] == {"running": 1}
+
+
+def test_queue_diagnostics_missing_database_is_read_only(tmp_path, capsys):
+    database = tmp_path / "missing.sqlite3"
+
+    report = inspect_queue(database)
+    exit_code = main(["--db", str(database), "--json", "queue"])
+
+    assert report["ok"] is False
+    assert exit_code == 1
+    assert json.loads(capsys.readouterr().out)["database_exists"] is False
     assert not database.exists()
