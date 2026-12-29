@@ -363,7 +363,7 @@ class AuditApprovalStore:
                 return False
             db.execute(
                 "INSERT INTO approval_consumptions (request_id, consumed_at, consumed_by) VALUES (?, ?, ?)",
-                (row["id"], now, consumed_by),
+                (row["request_id"], now, consumed_by),
             )
             db.execute("DELETE FROM approval_reservations WHERE reservation_id = ?", (reservation_id,))
         self.append_event(
