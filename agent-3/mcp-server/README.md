@@ -76,6 +76,10 @@ script changes can affect WER. It is a lexical consistency signal only: it
 does not understand meaning, detect misleading edits, or prove what the audio
 actually says. Human listening and caption review remain required.
 
+## Release verification
+
+Before using a release candidate or preparing a stable release, follow the [release gate checklist](RELEASE_GATE_CHECKLIST.md). It distinguishes CI checks from the live non-production YouTube validation, independent security review and operator-managed deletion checks that CI cannot prove.
+
 ## Requirements
 
 - Python 3.11+
