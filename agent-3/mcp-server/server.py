@@ -32,6 +32,7 @@ from youtube_agent.comfyui_local import (
     generate_manifest_scene_images,
 )
 from youtube_agent.credentials import KeyringCredentialVault
+from youtube_agent.domain import validate_tenant_id
 from youtube_agent.editorial import plan_series, score_topic
 from youtube_agent.evidence_scene_plan import write_evidence_linked_scene_plan
 from youtube_agent.experiments import ExperimentRegistry
@@ -42,7 +43,6 @@ from youtube_agent.google_oauth import (
     persist_verified_channel_refresh_token,
     refresh_google_access_token,
 )
-from youtube_agent.domain import validate_tenant_id
 from youtube_agent.jobs import transition_work_item
 from youtube_agent.local_media import DEFAULT_WHISPER_MODEL, inspect_video, transcribe_audio
 from youtube_agent.local_providers import (
