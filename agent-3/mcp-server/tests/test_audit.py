@@ -246,3 +246,32 @@ def test_scope_hash_requires_json_object(scope):
     with pytest.raises(TypeError, match="JSON object"):
         canonical_scope_hash(scope)
 
+@pytest.mark.parametrize("ttl_seconds", [True, 0, -1, 1.5, "900"])
+def test_approval_request_rejects_invalid_expiry_limits(tmp_path, ttl_seconds):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    with pytest.raises(ValueError, match="ttl_seconds"):
+        store.request_approval(
+            tenant_id="tenant-a", channel_id="channel-a", job_id="job-1",
+            action="upload_private", scope={"video_id": "v1"},
+            requested_by="operator", ttl_seconds=ttl_seconds,
+        )
+
+
+@pytest.mark.parametrize("lease_seconds", [True, 0, -1, 1.5, "900"])
+def test_approval_reservation_rejects_invalid_lease_limits(tmp_path, lease_seconds):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    scope = {"video_id": "v1"}
+    request = store.request_approval(
+        tenant_id="tenant-a", channel_id="channel-a", job_id="job-1",
+        action="upload_private", scope=scope, requested_by="operator",
+    )
+    store.decide_approval(
+        request["id"], tenant_id="tenant-a", decision="approved", decided_by="operator",
+    )
+    with pytest.raises(ValueError, match="lease_seconds"):
+        store.reserve_exact_approval(
+            tenant_id="tenant-a", channel_id="channel-a", job_id="job-1",
+            action="upload_private", scope=scope, reserved_by="worker",
+            lease_seconds=lease_seconds,
+        )
+
