@@ -121,6 +121,8 @@ class PublicFeedDiscovery:
     def discover(self, feed_urls: list[str], *, limit_per_feed: int = 20) -> list[ResearchSource]:
         if not isinstance(feed_urls, list) or not 1 <= len(feed_urls) <= 20:
             raise ResearchSourceError("feed_urls must contain between 1 and 20 URLs")
+        if any(not isinstance(url, str) or not url.strip() for url in feed_urls):
+            raise ResearchSourceError("every feed URL must be a non-empty string")
         if len(set(feed_urls)) != len(feed_urls):
             raise ResearchSourceError("feed URLs must be unique")
         candidates: list[ResearchSource] = []
