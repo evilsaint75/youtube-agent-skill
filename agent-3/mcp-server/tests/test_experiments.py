@@ -69,3 +69,13 @@ def test_existing_experiment_rows_migrate_to_default_tenant(tmp_path):
     assert registry.get("legacy-id", tenant_id="default")["channel_id"] == "channel-a"
     with pytest.raises(KeyError):
         registry.get("legacy-id", tenant_id="tenant-a")
+
+
+@pytest.mark.parametrize("tenant_id", ["", "   ", "x" * 129, None, 42, "tenant\nother"])
+def test_experiment_registry_rejects_invalid_tenant_scope(tmp_path, tenant_id):
+    registry = ExperimentRegistry(tmp_path / "invalid-tenant.sqlite3")
+    with pytest.raises(ValueError, match="tenant_id"):
+        registry.create(
+            tenant_id=tenant_id, channel_id="channel-a", title="A",
+            hypothesis="A", change_description="A", success_metric="A",
+        )
