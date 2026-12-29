@@ -13,6 +13,7 @@ from .comfyui_local import generate_manifest_scene_images
 from .local_media import DEFAULT_WHISPER_MODEL, inspect_video, transcribe_audio
 from .local_providers import DEFAULT_LOCAL_MODEL, LocalNarrator, OllamaLocalTextProvider
 from .scene_planner import write_scene_plan
+from .store import JobConflictError
 from .video_pipeline import render_project
 from .worker import WorkerLeaseStore
 
@@ -253,11 +254,18 @@ class LocalJobRuntime:
             # Do not persist provider exception text, which may contain prompts,
             # local paths or other sensitive operator data.
             error_code = f"handler_{type(exc).__name__}".lower()[:128]
-            finished = self.leases.finish(
-                job.id, self.worker_id, succeeded=False, error_code=error_code,
-                max_attempts=self.max_attempts,
-                retry_delay_seconds=self.retry_delay_seconds,
-            )
+            try:
+                finished = self.leases.finish(
+                    job.id, self.worker_id, succeeded=False, error_code=error_code,
+                    max_attempts=self.max_attempts,
+                    retry_delay_seconds=self.retry_delay_seconds,
+                )
+            except JobConflictError:
+                self._record_job_event(
+                    job, outcome="lease_lost",
+                    details={"error_code": "worker_lease_conflict"},
+                )
+                raise
             audited = self._record_job_event(
                 job, outcome=finished.status.value, details={"error_code": error_code},
             )
@@ -266,10 +274,17 @@ class LocalJobRuntime:
         finally:
             heartbeat_stop.set()
             heartbeat.join(timeout=1)
-        finished = self.leases.finish(
-            job.id, self.worker_id, succeeded=True, max_attempts=self.max_attempts,
-            result_json=encoded,
-        )
+        try:
+            finished = self.leases.finish(
+                job.id, self.worker_id, succeeded=True, max_attempts=self.max_attempts,
+                result_json=encoded,
+            )
+        except JobConflictError:
+            self._record_job_event(
+                job, outcome="lease_lost",
+                details={"error_code": "worker_lease_conflict"},
+            )
+            raise
         audited = self._record_job_event(
             job, outcome=finished.status.value,
             details={"result_persisted": True},
