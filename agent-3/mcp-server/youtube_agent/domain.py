@@ -40,6 +40,7 @@ class Job:
     created_at: str
     updated_at: str
     error: str | None = None
+    tenant_id: str = "default"
 
     @classmethod
     def new(
@@ -50,6 +51,7 @@ class Job:
         payload: dict[str, Any],
         idempotency_key: str,
         status: JobStatus = JobStatus.QUEUED,
+        tenant_id: str = "default",
     ) -> Job:
         now = utc_now()
         return cls(
@@ -61,6 +63,7 @@ class Job:
             idempotency_key=idempotency_key,
             created_at=now,
             updated_at=now,
+            tenant_id=tenant_id,
         )
 
     def to_dict(self) -> dict[str, Any]:
