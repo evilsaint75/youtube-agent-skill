@@ -1,0 +1,57 @@
+"""Tests for operator-selected RSS and Atom discovery."""
+import pytest
+
+from youtube_agent.feeds import parse_feed
+from youtube_agent.research import ResearchSourceError
+
+
+def test_parse_rss_candidates_with_publisher_and_date():
+    xml = """<?xml version="1.0"?>
+    <rss version="2.0"><channel><title>Research Desk</title>
+      <item><title>New river study</title><link>https://example.org/river</link>
+        <pubDate>Mon, 02 Jan 2023 10:00:00 GMT</pubDate></item>
+      <item><title>Forest report</title><link>https://example.org/forest</link></item>
+    </channel></rss>"""
+    sources = parse_feed(xml, feed_url="https://example.org/feed.xml")
+    assert len(sources) == 2
+    assert sources[0].title == "New river study"
+    assert sources[0].publisher == "Research Desk"
+    assert sources[0].published_at == "2023-01-02T10:00:00+00:00"
+    assert sources[0].provenance == "provider_retrieved"
+
+
+def test_parse_atom_namespaced_entries_and_links():
+    xml = """<feed xmlns="http://www.w3.org/2005/Atom">
+      <title>Science desk</title>
+      <entry><title>Climate data</title>
+        <link rel="alternate" href="https://example.org/climate"/>
+        <updated>2025-05-01T12:30:00Z</updated>
+      </entry></feed>"""
+    sources = parse_feed(xml, feed_url="https://example.org/atom.xml")
+    assert len(sources) == 1
+    assert sources[0].url == "https://example.org/climate"
+    assert sources[0].published_at == "2025-05-01T12:30:00+00:00"
+
+
+@pytest.mark.parametrize("xml", [
+    "<!DOCTYPE rss [<!ENTITY x SYSTEM 'file:///etc/passwd'>]><rss><channel/></rss>",
+    "<html><body>not a feed</body></html>",
+    "<rss><channel><item><title>Missing link</title></item></channel></rss>",
+])
+def test_feed_parser_rejects_entities_wrong_roots_or_skips_incomplete_entries(xml):
+    if "Missing link" in xml:
+        assert parse_feed(xml, feed_url="https://example.org/feed") == []
+    else:
+        with pytest.raises(ResearchSourceError):
+            parse_feed(xml, feed_url="https://example.org/feed")
+
+
+def test_feed_limit_is_bounded_and_duplicate_entries_are_removed():
+    xml = """<rss><channel><title>Desk</title>
+      <item><title>Same</title><link>https://example.org/a</link></item>
+      <item><title>Same</title><link>https://example.org/a</link></item>
+      <item><title>Other</title><link>https://example.org/b</link></item>
+    </channel></rss>"""
+    assert len(parse_feed(xml, feed_url="https://example.org/feed", limit=2)) == 1
+    with pytest.raises(ResearchSourceError):
+        parse_feed(xml, feed_url="https://example.org/feed", limit=0)
