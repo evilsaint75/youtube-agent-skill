@@ -137,3 +137,19 @@ def test_queue_diagnostics_missing_database_is_read_only(tmp_path, capsys):
     assert exit_code == 1
     assert json.loads(capsys.readouterr().out)["database_exists"] is False
     assert not database.exists()
+
+
+def test_queue_diagnostics_identify_running_jobs_without_leases(tmp_path):
+    database = tmp_path / "agent3.sqlite3"
+    store = JobStore(database)
+    job = store.create_job(
+        channel_id="channel-1", kind="draft_script", payload={},
+        idempotency_key="orphaned-running", tenant_id="default",
+    )
+    with sqlite3.connect(database) as db:
+        db.execute("UPDATE jobs SET status='running' WHERE id=?", (job.id,))
+
+    report = inspect_queue(database)
+
+    assert report["ok"] is True
+    assert report["running_without_lease"] == [job.id]
