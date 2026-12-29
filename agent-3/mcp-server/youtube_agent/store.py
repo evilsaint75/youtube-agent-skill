@@ -192,6 +192,12 @@ class JobStore:
         error: str | None = None,
     ) -> Job:
         tenant_id = validate_tenant_id(tenant_id)
+        if not isinstance(job_id, str) or not job_id.strip():
+            raise ValueError("job_id is required")
+        if not isinstance(new_status, JobStatus):
+            raise TypeError("new_status must be a JobStatus value")
+        if error is not None and not isinstance(error, str):
+            raise TypeError("error must be a string when provided")
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
