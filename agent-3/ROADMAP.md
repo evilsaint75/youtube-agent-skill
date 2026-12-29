@@ -40,7 +40,7 @@
 - [x] Configurable FFmpeg video/audio fade crossfades between scenes; transition overlaps are included in the narration timeline.
 - [x] Offline English speech transcription to SRT using local whisper.cpp and the installed base.en model.
 - [x] SRT sidecar attachment and optional subtitle burn-in using FFmpeg/libass.
-- [x] Editable YouTube chapter timestamps from local SRT captions and 1280x720 JPEG frame-extraction thumbnail drafts; designed thumbnail composition remains future work.
+- [x] Editable YouTube chapter timestamps, 1280x720 JPEG frame extraction, and local FFmpeg text-composed thumbnail drafts with optional operator-supplied font files. Review remains required.
 - [x] Initial FFmpeg/FFprobe QA: stream presence, dimensions, duration, sustained black frames and silence.
 - [x] Extended technical QA: clipping/near-clipping, integrated loudness and peak ceilings, plus SRT syntax, cue order, overlap and video-duration checks. Semantic caption-to-speech verification remains future work.
 - [x] Per-asset visual review and rights-attestation ledger with append-only history and SHA-256 stale-record invalidation; automated legal/licence interpretation remains out of scope.
