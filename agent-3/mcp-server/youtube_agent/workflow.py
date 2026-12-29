@@ -89,6 +89,7 @@ class LocalWorkflowController:
         target_minutes: int = 5, aspect_ratio: str = "16:9",
         narration_output_path: str = "", subtitle_output_path: str = "",
         video_output_path: str = "", generate_images: bool = False,
+        editorial_context: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Queue local script drafting and persist the workflow record."""
         required = (channel_id, topic, audience, output_path, idempotency_key, intended_use, style, aspect_ratio)
@@ -98,11 +99,17 @@ class LocalWorkflowController:
             raise ValueError("intended_use must be monetized_youtube or noncommercial_youtube")
         if not isinstance(generate_images, bool):
             raise TypeError("generate_images must be a boolean")
+        if editorial_context is not None:
+            if not isinstance(editorial_context, dict):
+                raise TypeError("editorial_context must be an object")
+            if len(json.dumps(editorial_context, ensure_ascii=False)) > 16384:
+                raise ValueError("editorial_context exceeds the 16 KiB limit")
         if isinstance(target_minutes, bool) or not isinstance(target_minutes, int) or not 1 <= target_minutes <= 60:
             raise ValueError("target_minutes must be an integer from 1 to 60")
         manifest = Path(output_path).expanduser().resolve()
         config = {
             "topic": topic, "audience": audience, "output_path": str(manifest), "intended_use": intended_use, "generate_images": generate_images,
+            "editorial_context": editorial_context or {},
             "title": title or topic, "style": style, "target_minutes": target_minutes,
             "aspect_ratio": aspect_ratio,
             "narration_output_path": narration_output_path or str(manifest.with_name(manifest.stem + "_narration.wav")),
