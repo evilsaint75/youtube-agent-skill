@@ -62,7 +62,7 @@ Preview eligible orphaned jobs before recovery (the preview opens SQLite read-on
 youtube-agent3 --db ./data/agent3.sqlite3 --json --min-age-seconds 300 recover --dry-run
 ```
 
-Apply the recovery explicitly by omitting `--dry-run`. Recovery only requeues old jobs marked running that have no lease record; jobs with active or expired lease records are left to normal worker lease handling. The age threshold reduces startup races but cannot prove an old handler has stopped, so review the preview and local worker state before applying recovery.
+Apply the recovery explicitly by omitting `--dry-run`. Recovery only requeues old jobs marked running that have no lease record; jobs with active or expired lease records are left to normal worker lease handling. The age threshold reduces startup races but cannot prove an old handler has stopped, so review the preview and local worker state before applying recovery. Worker leases also use per-claim attempt counts to fence a stale process even if a restarted worker reuses the same configured worker ID.
 
 ## Local development
 
