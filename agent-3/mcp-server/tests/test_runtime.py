@@ -106,7 +106,7 @@ def test_default_runtime_exposes_only_local_pipeline_handlers():
     from youtube_agent.runtime import DEFAULT_HANDLERS
 
     assert set(DEFAULT_HANDLERS) == {
-        "draft_script", "plan_scenes", "generate_local_narration",
+        "draft_script", "plan_scenes", "generate_local_scene_images", "generate_local_narration",
         "transcribe_local_audio", "render_local_video", "inspect_local_video",
     }
     assert not {"upload_private", "publish_public", "schedule_publication"} & set(DEFAULT_HANDLERS)
