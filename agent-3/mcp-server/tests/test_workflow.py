@@ -216,9 +216,6 @@ def test_workflow_can_generate_scene_assets_locally_before_human_review(tmp_path
     assert generating["state"] == "generating_assets"
     assert generating["asset_generation_jobs"]
     assert all(job["kind"] == "generate_local_scene_images" for job in generating["asset_generation_jobs"])
-    LocalJobRuntime(
-        db, "image-worker",
-        handlers={"generate_local_scene_images": lambda payload: {"completed": len(payload.get("scene_indices") or [1]), "failed": None}},
     image_worker = LocalJobRuntime(
         db, "image-worker",
         handlers={"generate_local_scene_images": lambda payload: {"status": "completed", "completed_count": 1}},
