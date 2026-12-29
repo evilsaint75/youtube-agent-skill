@@ -289,7 +289,7 @@ class AuditApprovalStore:
             try:
                 db.execute(
                     "INSERT INTO approval_consumptions (request_id, consumed_at, consumed_by) VALUES (?, ?, ?)",
-                    (row["request_id"], now, consumed_by),
+                    (row["id"], now, consumed_by),
                 )
             except sqlite3.IntegrityError:
                 return False
