@@ -6,6 +6,7 @@ import json
 import os
 import sqlite3
 import sys
+import time
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -60,14 +61,48 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print machine-readable JSON.",
     )
     parser.add_argument(
-        "command", choices=("status", "doctor"),
-        help="status summarizes the database; doctor also returns a failing exit code on problems.",
+        "command", choices=("status", "doctor", "worker"),
+        help="status summarizes the database; doctor checks health; worker runs queued local jobs.",
+    )
+    parser.add_argument(
+        "--worker-id", default="local-worker",
+        help="Stable local worker identifier (worker command only).",
+    )
+    parser.add_argument(
+        "--poll-seconds", type=float, default=2.0,
+        help="Idle polling interval for the worker command (0.1 to 60 seconds).",
+    )
+    parser.add_argument(
+        "--once", action="store_true",
+        help="Process at most one queued job, then exit (worker command only).",
     )
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "worker":
+        if not 0.1 <= args.poll_seconds <= 60:
+            print("poll-seconds must be between 0.1 and 60", file=sys.stderr)
+            return 2
+        from youtube_agent.runtime import LocalJobRuntime
+
+        runtime = LocalJobRuntime(args.db, args.worker_id)
+        try:
+            while True:
+                result = runtime.run_once()
+                if result is not None:
+                    print(json.dumps(result, sort_keys=True))
+                elif args.once:
+                    break
+                else:
+                    time.sleep(args.poll_seconds)
+                if args.once:
+                    break
+        except KeyboardInterrupt:
+            return 0
+        return 0
+
     report = inspect_database(args.db)
     if args.as_json:
         print(json.dumps(report, indent=2, sort_keys=True))
