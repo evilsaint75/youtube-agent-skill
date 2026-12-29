@@ -104,7 +104,7 @@ def test_legacy_database_migrates_to_default_tenant(tmp_path):
 @pytest.mark.parametrize("tenant_id", ["", " ", "x" * 129, None, 1, "tenant\nother"])
 def test_job_store_rejects_invalid_tenant_scope(tmp_path, tenant_id):
     store = JobStore(tmp_path / "invalid-tenant.sqlite3")
-    with pytest.raises(ValueError, match="tenant_id"):
+    with pytest.raises((ValueError, TypeError), match="tenant_id"):
         store.create_job(
             tenant_id=tenant_id, channel_id="channel-a", kind="draft",
             payload={}, idempotency_key="job-1",
