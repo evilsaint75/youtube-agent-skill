@@ -15,7 +15,7 @@ from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from .domain import utc_now
+from .domain import utc_now, validate_tenant_id
 
 RELATIONSHIPS = {"supports", "contradicts", "context"}
 DECISIONS = {"supported", "contradicted", "inconclusive", "needs_review"}
@@ -357,6 +357,7 @@ class ClaimLedgerStore:
         self, *, tenant_id: str, channel_id: str, claim_text: str, idempotency_key: str,
         project_id: str = "", category: str = "general",
     ) -> dict[str, Any]:
+        tenant_id = validate_tenant_id(tenant_id)
         channel_id = _text(channel_id, "channel_id", 200)
         claim_text = _text(claim_text, "claim_text", 2000)
         idempotency_key = _text(idempotency_key, "idempotency_key", 200)
@@ -389,6 +390,7 @@ class ClaimLedgerStore:
         accessed_at: str, content_sha256: str | None = None,
         snapshot_path: str | None = None, locator: str | None = None,
     ) -> dict[str, Any]:
+        tenant_id = validate_tenant_id(tenant_id)
         claim_id = _text(claim_id, "claim_id", 64)
         channel_id = _text(channel_id, "channel_id", 200)
         source_url = _url(source_url)
@@ -462,6 +464,7 @@ class ClaimLedgerStore:
         self, *, tenant_id: str, claim_id: str, channel_id: str, decision: str,
         reviewer: str, rationale: str,
     ) -> dict[str, Any]:
+        tenant_id = validate_tenant_id(tenant_id)
         if decision not in DECISIONS:
             raise ClaimLedgerError(f"decision must be one of {sorted(DECISIONS)}")
         reviewer = _text(reviewer, "reviewer", 200)
@@ -505,6 +508,7 @@ class ClaimLedgerStore:
             ).fetchone())
 
     def get_claim(self, claim_id: str, channel_id: str, tenant_id: str) -> dict[str, Any] | None:
+        tenant_id = validate_tenant_id(tenant_id)
         claim_id = _text(claim_id, "claim_id", 64)
         channel_id = _text(channel_id, "channel_id", 200)
         with self._connect() as db:
@@ -534,6 +538,7 @@ class ClaimLedgerStore:
     def list_claims(
         self, *, tenant_id: str, channel_id: str, project_id: str = "", assessment: str | None = None,
     ) -> list[dict[str, Any]]:
+        tenant_id = validate_tenant_id(tenant_id)
         channel_id = _text(channel_id, "channel_id", 200)
         project_id = _text(project_id, "project_id", 200) if project_id else ""
         if assessment is not None and assessment not in {
@@ -558,6 +563,10 @@ def assess_project_claim_readiness(
 ) -> dict[str, Any]:
     """Check that every declared project claim has a supported human review."""
     blockers: list[str] = []
+    try:
+        tenant_id = validate_tenant_id(tenant_id)
+    except ValueError as exc:
+        return {"ready": False, "blockers": [str(exc)]}
     if not isinstance(claim_review, dict):
         return {"ready": False, "blockers": ["No claim_review ledger reference is attached"]}
 
