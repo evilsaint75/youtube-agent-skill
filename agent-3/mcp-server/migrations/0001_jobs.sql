@@ -17,3 +17,13 @@ CREATE TABLE IF NOT EXISTS jobs (
 );
 CREATE INDEX IF NOT EXISTS idx_jobs_tenant_status_created
     ON jobs (tenant_id, status, created_at);
+
+-- Fail closed when the application has not established a transaction-local
+-- tenant. FORCE also subjects the table owner to the policy (superusers and
+-- roles with BYPASSRLS must never be used by the runtime application).
+ALTER TABLE jobs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE jobs FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS jobs_tenant_isolation ON jobs;
+CREATE POLICY jobs_tenant_isolation ON jobs
+    USING (tenant_id = current_setting('youtube_agent.tenant_id', true))
+    WITH CHECK (tenant_id = current_setting('youtube_agent.tenant_id', true));
