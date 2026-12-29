@@ -4,7 +4,7 @@ Local-first MCP foundation for YouTube Agent 3.0.
 
 ## Current capabilities
 
-- Local SQLite work-item persistence, idempotency and guarded state transitions.
+- Local SQLite work-item persistence, idempotency and guarded state transitions. An optional PostgreSQL job-store backend is available with tenant-scoped row-level security; its create/read/transition inputs now share the SQLite store's strict identity, status, finite-JSON and 1 MiB payload checks. PostgreSQL remains a jobs-only backend and does not provide distributed worker execution.
 - Single-host worker lease service with ownership-checked heartbeats, expired-lease recovery, retry limits (1–20 attempts), and exponential retry backoff with bounded delay; this is not a distributed worker queue.
 - Executable local job runtime with an explicit handler allow-list, persisted JSON periodic lease heartbeats during long-running handlers, results committed atomically with successful lease completion (a worker that lost its lease cannot publish a stale result), and safe error summaries. The built-in handler allow-list executes `draft_script` (local Ollama), `plan_scenes` (local scene planner), `generate_local_scene_images` (local ComfyUI only), `generate_local_narration` (offline TTS), `transcribe_local_audio` (installed whisper.cpp), `render_local_video` (FFmpeg pipeline) and `inspect_local_video` (FFmpeg/FFprobe QA). Unknown job kinds fail closed.
 - `youtube-agent3 worker` runs the local queue continuously and synchronises active workflow stages after each poll, and `youtube-agent3 --once worker` processes at most one available job. Public upload, scheduling, publishing and destructive operations have no runtime handlers.
