@@ -334,3 +334,19 @@ def test_finished_worker_clears_in_memory_lease_fence(tmp_path):
     workers.finish(job.id, "local-worker", succeeded=True)
 
     assert job.id not in workers._lease_attempts
+
+
+def test_worker_instance_without_claim_cannot_reuse_same_worker_id(tmp_path):
+    db = tmp_path / "jobs.sqlite3"
+    job = JobStore(db).create_job(
+        channel_id="c1", kind="draft", payload={}, tenant_id="default",
+        idempotency_key="lease-instance-token",
+    )
+    owner = WorkerLeaseStore(db)
+    other_instance = WorkerLeaseStore(db)
+    assert owner.claim_next("local-worker") is not None
+
+    assert not other_instance.heartbeat(job.id, "local-worker")
+    with pytest.raises(JobConflictError):
+        other_instance.finish(job.id, "local-worker", succeeded=True)
+    assert owner.heartbeat(job.id, "local-worker")
