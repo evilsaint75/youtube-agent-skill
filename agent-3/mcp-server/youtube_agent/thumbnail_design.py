@@ -71,7 +71,7 @@ def compose_designed_thumbnail(
         raise ValueError(f"style must be one of: {', '.join(STYLES)}")
     if position not in POSITIONS:
         raise ValueError(f"position must be one of: {', '.join(POSITIONS)}")
-    font = Path(font_path).expanduser().resolve() if font_path else None
+    font = Path(font_path).expanduser().resolve() if font_path else default_local_font()
     if font is not None and not font.is_file():
         raise ValueError(f"Font file not found: {font}")
     ffmpeg = find_media_binary("ffmpeg")
