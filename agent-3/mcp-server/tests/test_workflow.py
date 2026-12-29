@@ -161,6 +161,11 @@ def test_workflow_runs_reviewed_assets_through_narration_subtitles_render_and_qa
     assert final["state"] == "awaiting_final_review"
     assert final["final_review_required"] is True
     assert final["public_actions_enabled"] is False
+    completed = controller.approve_final_review(
+        workflow["workflow_id"], reviewer="operator", rationale="Reviewed final render and technical QA.",
+    )
+    assert completed["state"] == "completed_local_reviewed"
+    assert completed["public_actions_enabled"] is False
 
 
 def test_workflow_asset_gate_rejects_missing_scene_files(tmp_path):
