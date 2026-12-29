@@ -328,9 +328,15 @@ class LocalWorkflowController:
                     self._save(workflow_id, "generating_assets", config)
             else:
                 self._save(workflow_id, "awaiting_scene_review", config)
-        elif state in {"drafting_script", "planning_scenes", "generating_assets", "narrating", "transcribing", "rendering", "inspecting"}:
+        elif state == "generating_assets":
+            asset_jobs = current["asset_generation_jobs"]
+            if any(job["status"] in {"failed", "cancelled"} for job in asset_jobs):
+                self._save(workflow_id, "failed", config)
+            elif asset_jobs and all(job["status"] == "succeeded" for job in asset_jobs):
+                self._save(workflow_id, "awaiting_scene_review", config)
+        elif state in {"drafting_script", "planning_scenes", "narrating", "transcribing", "rendering", "inspecting"}:
             stage_jobs = {
-                "drafting_script": draft, "planning_scenes": scene, "generating_assets": current["asset_generation_job"],
+                "drafting_script": draft, "planning_scenes": scene,
                 "narrating": current["narration_job"],
                 "transcribing": current["transcription_job"],
                 "rendering": current["render_job"],
@@ -340,8 +346,6 @@ class LocalWorkflowController:
             if job and job["status"] in {"failed", "cancelled"}:
                 self._save(workflow_id, "failed", config)
             elif job and job["status"] == "succeeded":
-                if state == "generating_assets":
-                    self._save(workflow_id, "awaiting_scene_review", config)
                 if state == "narrating":
                     audio = config["narration_output_path"]
                     subtitle = config["subtitle_output_path"]
