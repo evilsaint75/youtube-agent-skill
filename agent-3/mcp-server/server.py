@@ -36,6 +36,7 @@ from youtube_agent.comfyui_local import (
 from youtube_agent.credentials import KeyringCredentialVault
 from youtube_agent.domain import validate_tenant_id
 from youtube_agent.editorial import plan_series, score_topic
+from youtube_agent.feeds import PublicFeedDiscovery
 from youtube_agent.evidence_scene_plan import write_evidence_linked_scene_plan
 from youtube_agent.experiments import ExperimentRegistry
 from youtube_agent.google_oauth import (
@@ -64,7 +65,6 @@ from youtube_agent.production_profiles import (
     load_channel_style_profile,
     save_channel_style_profile,
 )
-from youtube_agent.feeds import PublicFeedDiscovery
 from youtube_agent.research import OperatorSuppliedSourceProvider, ResearchSource
 from youtube_agent.scene_alignment import write_aligned_scene_plan
 from youtube_agent.scene_asset_qa import inspect_scene_assets
@@ -132,6 +132,7 @@ def agent3_status() -> dict[str, Any]:
             "editable YouTube chapter text generated from local SRT subtitles",
             "local 1280x720 JPEG thumbnail frame extraction from rendered video",
             "local-model factual claim candidate extraction (verbatim only; unsaved and unverified)",
+            "operator-selected RSS/Atom research discovery with bounded SSRF-safe retrieval, source provenance and explicit human review",
             "source-backed claim ledger with provenance, local source-snapshot excerpt checks and explicit human review",
             "claim-review gate tied to video approval readiness",
             "local ComfyUI image generation through loopback-only API with per-asset provenance metadata",
@@ -159,9 +160,9 @@ def agent3_status() -> dict[str, Any]:
         "not_implemented": [
             "local video generation and subjective visual/editorial QA",
             "designed thumbnail composition, text/layout generation and metadata packaging",
-            "automated research, source retrieval and automatic claim truth assessment",
+            "general web search, discovery outside operator-selected RSS/Atom feeds and automatic claim truth assessment",
             "scheduling and public publishing",
-            "automated topic/source discovery and end-to-end topic-to-publication orchestration; public actions remain separate approval-gated operations",
+            "autonomous topic selection, broad competitor/trend monitoring and end-to-end topic-to-publication orchestration; public actions remain separate approval-gated operations",
             "production PostgreSQL stores beyond the jobs table, trusted tenant identity, complete multi-tenant row-level security and operational controls",
             "automated legal/licence interpretation or rights verification",
         ],
