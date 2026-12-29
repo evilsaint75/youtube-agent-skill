@@ -1356,6 +1356,7 @@ def upload_youtube_video_private_unlisted(
             approval_store=audit_store,
             channel_id=channel_id,
             job_id=job_id,
+            tenant_id=JOB_TENANT_ID,
         )
         store_resumable_upload_session(
             vault,
