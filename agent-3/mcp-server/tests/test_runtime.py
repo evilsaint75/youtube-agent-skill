@@ -1,4 +1,5 @@
 import sqlite3
+import time
 
 import pytest
 
@@ -138,3 +139,24 @@ def test_runtime_does_not_persist_result_when_worker_lease_is_lost(tmp_path):
 
     assert runtime.get_result(job.id) is None
     assert JobStore(db).get_job(job.id).status.value == "running"
+
+
+def test_runtime_renews_lease_during_long_running_handler(tmp_path):
+    db = tmp_path / "agent.sqlite3"
+    job = make_job(db)
+
+    def slow_handler(_payload):
+        time.sleep(1.4)
+        return {"script": "finished after the original lease window"}
+
+    runtime = LocalJobRuntime(
+        db, "worker-test", handlers={"draft_script": slow_handler},
+        lease_seconds=1,
+    )
+
+    result = runtime.run_once()
+
+    assert result["status"] == "succeeded"
+    assert runtime.get_result(job.id) == {
+        "script": "finished after the original lease window"
+    }
