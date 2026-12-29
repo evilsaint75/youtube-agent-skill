@@ -1,7 +1,10 @@
 import json
+import os
 import pathlib
 import sqlite3
 import subprocess
+
+import pytest
 
 from youtube_agent.audit import AuditApprovalStore
 from youtube_agent.cli import inspect_database, inspect_queue, main
@@ -276,6 +279,8 @@ def test_worker_console_summary_omits_generated_content():
 
 
 def test_systemd_worker_scripts_have_valid_bash_syntax():
+    if os.name == "nt":
+        pytest.skip("systemd service scripts require a native POSIX shell")
     scripts_dir = __file__.replace("\\", "/").rsplit("/mcp-server/tests/", 1)[0] + "/scripts"
     for script_name in ("install-worker-user-service.sh", "uninstall-worker-user-service.sh"):
         try:
@@ -289,6 +294,8 @@ def test_systemd_worker_scripts_have_valid_bash_syntax():
 
 
 def test_systemd_worker_installer_help_does_not_change_host_state():
+    if os.name == "nt":
+        pytest.skip("systemd service scripts require a native POSIX shell")
     scripts_dir = __file__.replace("\\", "/").rsplit("/mcp-server/tests/", 1)[0] + "/scripts"
     try:
         result = subprocess.run(
