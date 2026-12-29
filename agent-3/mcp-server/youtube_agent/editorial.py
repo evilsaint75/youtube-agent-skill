@@ -59,12 +59,12 @@ def score_research_candidates(
     if not isinstance(candidates, list) or len(candidates) > 500:
         raise ValueError("candidates must be a list of at most 500 items")
     if not isinstance(signal_by_source_id, dict):
-        raise ValueError("signal_by_source_id must be an object")
+        raise ValueError("signal_by_source_id must be an object")  # noqa: TRY004 - public JSON validation contract
     scored: list[dict[str, Any]] = []
     seen: set[str] = set()
     for index, candidate in enumerate(candidates):
         if not isinstance(candidate, dict):
-            raise ValueError(f"candidate at index {index} must be an object")
+            raise ValueError(f"candidate at index {index} must be an object")  # noqa: TRY004 - public JSON validation contract
         source_id, title, url = candidate.get("source_id"), candidate.get("title"), candidate.get("url")
         if not isinstance(source_id, str) or not source_id.strip() or source_id in seen:
             raise ValueError(f"candidate at index {index} needs a unique source_id")
@@ -73,7 +73,7 @@ def score_research_candidates(
         seen.add(source_id)
         signals = signal_by_source_id.get(source_id)
         if not isinstance(signals, dict):
-            raise ValueError(f"operator ratings are missing for source {source_id}")
+            raise ValueError(f"operator ratings are missing for source {source_id}")  # noqa: TRY004 - public JSON validation contract
         result = score_topic({**signals, "title": title})
         scored.append({
             **result,
