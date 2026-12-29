@@ -214,11 +214,17 @@ def test_workflow_can_generate_scene_assets_locally_before_human_review(tmp_path
     LocalJobRuntime(db, "scene-worker").run_once()
     generating = controller.sync(workflow["workflow_id"])
     assert generating["state"] == "generating_assets"
-    assert generating["asset_generation_job"]["kind"] == "generate_local_scene_images"
+    assert generating["asset_generation_jobs"]
+    assert all(job["kind"] == "generate_local_scene_images" for job in generating["asset_generation_jobs"])
     LocalJobRuntime(
         db, "image-worker",
         handlers={"generate_local_scene_images": lambda payload: {"completed": len(payload.get("scene_indices") or [1]), "failed": None}},
-    ).run_once()
+    image_worker = LocalJobRuntime(
+        db, "image-worker",
+        handlers={"generate_local_scene_images": lambda payload: {"status": "completed", "completed_count": 1}},
+    )
+    while image_worker.run_once() is not None:
+        pass
     waiting = controller.sync(workflow["workflow_id"])
     assert waiting["state"] == "awaiting_scene_review"
     assert waiting["asset_and_scene_review_required"] is True
