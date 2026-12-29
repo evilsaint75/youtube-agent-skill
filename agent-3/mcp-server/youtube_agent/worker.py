@@ -146,6 +146,11 @@ class WorkerLeaseStore:
 
     def heartbeat(self, job_id: str, worker_id: str, *, lease_seconds: int = 60,
                   now: str | None = None) -> bool:
+        if (
+            not isinstance(job_id, str) or not job_id.strip()
+            or not isinstance(worker_id, str) or not worker_id.strip()
+        ):
+            raise ValueError("job_id and worker_id are required strings")
         if not isinstance(lease_seconds, int) or isinstance(lease_seconds, bool) or not 1 <= lease_seconds <= 86400:
             raise ValueError("lease_seconds must be between 1 and 86400")
         current = now or utc_now()
@@ -165,6 +170,13 @@ class WorkerLeaseStore:
                error_code: str | None = None, max_attempts: int = 3,
                retry_delay_seconds: int = 0, now: str | None = None,
                result_json: str | None = None) -> Job:
+        if (
+            not isinstance(job_id, str) or not job_id.strip()
+            or not isinstance(worker_id, str) or not worker_id.strip()
+            or not isinstance(succeeded, bool)
+            or (error_code is not None and not isinstance(error_code, str))
+        ):
+            raise ValueError("job_id and worker_id are required strings, succeeded must be boolean, and error_code must be a string")
         if (
             not isinstance(max_attempts, int) or isinstance(max_attempts, bool)
             or not 1 <= max_attempts <= 20
