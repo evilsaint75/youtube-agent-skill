@@ -43,7 +43,7 @@
 | Duplicate/uncertain publication | Network timeout causes a second upload | Private/unlisted uploads use resumable session URLs stored in the OS vault, server-offset reconciliation and a completed-upload recovery path to avoid blind duplicate retries. Session persistence and transfer have synthetic CI coverage; non-production Google end-to-end testing remains outstanding. |
 | Audit tampering or leakage | Operator edits history or logs include tokens | Append-only application history, restricted file permissions, redaction and integrity-protected off-host export for production. Current local audit store is not tamper-proof against host administrators. |
 | Resource exhaustion | Huge media, long jobs or hostile redirects consume disk/CPU/network | Bound request sizes/timeouts, retries, concurrency, media duration and disk usage; enforce quotas and cancellation. |
-| Supply-chain compromise | Dependency/action update introduces malicious code | Pin and review dependencies/actions, enable automated vulnerability checks, use minimal permissions and review release artifacts. Existing CI uses third-party actions; pinning actions to immutable commit SHAs remains recommended. |
+| Supply-chain compromise | Dependency/action update introduces malicious code | Pin and review dependencies/actions, enable automated vulnerability checks, use minimal permissions and review release artifacts. The Agent 3.0 CI workflow pins `actions/checkout` and `actions/setup-python` to immutable commit SHAs; dependency vulnerability scanning and reproducible signed release artifacts remain outstanding. |
 | Local model/provider compromise | A compromised local service returns hostile output or reads local data | Bind local services to loopback, isolate processes and directories, validate outputs and do not treat model output as trusted. |
 
 ## Security invariants
@@ -65,7 +65,7 @@
 5. Still outstanding: upload tests on a non-production channel covering resumable transfer, hash/metadata binding, timeout reconciliation, duplicate prevention and resulting privacy-state verification.
 6. Verify approval enforcement at the final side-effect boundary, including stale/replayed approvals, concurrent claims, resumable retries and asset changes.
 7. Document backup, retention, export and deletion; verify deletion from databases, object storage, logs and backups.
-8. Review dependency and CI supply-chain controls; pin actions and publish reproducible release artifacts.
+8. Review dependency and CI supply-chain controls; verify pinned action SHAs and add dependency vulnerability scanning and reproducible release artifacts.
 9. Run an end-to-end security test on a clean, least-privileged deployment and record findings with owners and remediation status.
 
 ## Known limitations
