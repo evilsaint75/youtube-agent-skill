@@ -22,14 +22,35 @@ def canonical_scope_hash(scope: dict[str, Any]) -> str:
     """Hash a finite JSON object so approval binds to unambiguous exact parameters."""
     if not isinstance(scope, dict):
         raise TypeError("approval scope must be a JSON object")
+
+    def validate_json_value(value: Any) -> None:
+        if value is None or isinstance(value, (str, bool, int)):
+            return
+        if isinstance(value, float):
+            if not __import__("math").isfinite(value):
+                raise ValueError("approval scope must contain only finite JSON values")
+            return
+        if isinstance(value, list):
+            for item in value:
+                validate_json_value(item)
+            return
+        if isinstance(value, dict):
+            if any(not isinstance(key, str) for key in value):
+                raise ValueError("approval scope object keys must be strings")
+            for item in value.values():
+                validate_json_value(item)
+            return
+        raise ValueError("approval scope must contain only JSON values")
+
+    validate_json_value(scope)
     try:
         encoded = json.dumps(
             scope, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
             allow_nan=False,
         )
-    except (TypeError, ValueError) as exc:
-        raise ValueError("approval scope must contain only finite JSON values") from exc
-    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+        return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+    except (TypeError, ValueError, UnicodeError) as exc:
+        raise ValueError("approval scope must contain valid finite JSON values") from exc
 
 
 class AuditApprovalStore:
