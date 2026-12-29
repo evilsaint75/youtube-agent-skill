@@ -21,6 +21,7 @@ def write_evidence_linked_scene_plan(
     project_id: str,
     scene_claims: dict[str, list[str]],
     claim_store: ClaimLedgerStore,
+    tenant_id: str,
 ) -> dict[str, Any]:
     """Write a separate plan annotated with claim/evidence review status."""
     if not isinstance(channel_id, str) or not channel_id.strip():
@@ -60,7 +61,7 @@ def write_evidence_linked_scene_plan(
             raise ValueError(f"claim IDs for {scene_id} must be unique")
         resolved[scene_id] = {}
         for claim_id in claim_ids:
-            claim = claim_store.get_claim(claim_id, channel_id)
+            claim = claim_store.get_claim(claim_id, channel_id, tenant_id)
             if claim is None:
                 blockers.append(f"{scene_id}: claim {claim_id} is missing or outside channel scope")
                 resolved[scene_id][claim_id] = {"status": "unavailable"}
