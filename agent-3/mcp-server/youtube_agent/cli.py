@@ -187,15 +187,20 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "recover":
-        from .worker import WorkerLeaseStore
+        from .worker import WorkerLeaseStore, find_orphaned_jobs_readonly
 
         if not args.db.expanduser().is_file():
             print("Database file does not exist; no recovery was performed.", file=sys.stderr)
             return 1
         try:
-            recovered = WorkerLeaseStore(args.db).recover_orphaned_jobs(
-                min_age_seconds=args.min_age_seconds, dry_run=args.dry_run
-            )
+            if args.dry_run:
+                recovered = find_orphaned_jobs_readonly(
+                    args.db, min_age_seconds=args.min_age_seconds
+                )
+            else:
+                recovered = WorkerLeaseStore(args.db).recover_orphaned_jobs(
+                    min_age_seconds=args.min_age_seconds
+                )
         except (sqlite3.Error, OSError, ValueError) as exc:
             print(f"Unable to recover orphaned jobs: {type(exc).__name__}: {exc}", file=sys.stderr)
             return 1
