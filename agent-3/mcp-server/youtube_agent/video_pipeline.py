@@ -137,6 +137,55 @@ def validate_project(project: dict[str, Any]) -> ValidationReport:
                 errors.append(f"subtitle file not found: {subtitles}")
             elif subtitle_path.suffix.lower() != ".srt":
                 errors.append("subtitles must reference an .srt file")
+    verify_captions = project.get("verify_caption_transcript", False)
+    if not isinstance(verify_captions, bool):
+        errors.append("verify_caption_transcript must be a boolean")
+    max_caption_wer = project.get("max_caption_word_error_rate", 0.25)
+    if (
+        isinstance(max_caption_wer, bool)
+        or not isinstance(max_caption_wer, (int, float))
+        or not math.isfinite(max_caption_wer)
+        or not 0.0 <= max_caption_wer <= 1.0
+    ):
+        errors.append("max_caption_word_error_rate must be a number from 0 to 1")
+    elif verify_captions:
+        narration_parts = [
+            scene.get("narration_text", "").strip()
+            for scene in scenes if isinstance(scene, dict)
+            and isinstance(scene.get("narration_text"), str)
+        ]
+        if len(narration_parts) != len(scenes) or not narration_parts:
+            errors.append(
+                "caption transcript verification requires narration_text on every scene"
+            )
+        elif not isinstance(subtitles, str) or not subtitles.strip():
+            errors.append("caption transcript verification requires an SRT subtitles file")
+        else:
+            subtitle_path = (base / subtitles).resolve()
+            if subtitle_path.is_relative_to(base) and subtitle_path.is_file():
+                from youtube_agent.caption_verification import (
+                    CaptionVerificationError, verify_caption_transcript,
+                )
+                try:
+                    caption_report = verify_caption_transcript(
+                        " ".join(narration_parts), subtitle_path,
+                        max_word_error_rate=float(max_caption_wer),
+                    )
+                except CaptionVerificationError as exc:
+                    errors.append(f"caption transcript verification failed: {exc}")
+                else:
+                    if not caption_report["passed"]:
+                        errors.append(
+                            "caption transcript word error rate "
+                            f"{caption_report['word_error_rate']:.1%} exceeds "
+                            f"{caption_report['maximum_word_error_rate']:.1%}"
+                        )
+                    else:
+                        warnings.append(
+                            "Caption transcript lexical check passed "
+                            f"(WER {caption_report['word_error_rate']:.1%}); "
+                            "semantic accuracy is not established."
+                        )
     if not isinstance(project.get("burn_subtitles", False), bool):
         errors.append("burn_subtitles must be a boolean")
     if project.get("burn_subtitles", False) and not subtitles:
