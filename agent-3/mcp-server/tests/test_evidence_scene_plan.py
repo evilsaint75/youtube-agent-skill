@@ -10,17 +10,17 @@ from youtube_agent.evidence_scene_plan import write_evidence_linked_scene_plan
 
 def _supported_claim(store: ClaimLedgerStore, channel: str = "channel-a", project: str = "project-a") -> str:
     claim = store.create_claim(
-        channel_id=channel, project_id=project, claim_text="A reviewed factual statement.",
+        tenant_id="default", channel_id=channel, project_id=project, claim_text="A reviewed factual statement.",
         idempotency_key="claim-1",
     )
     store.add_evidence(
-        claim_id=claim["id"], channel_id=channel,
+        tenant_id="default", claim_id=claim["id"], channel_id=channel,
         source_url="https://example.org/source", source_title="Source",
         excerpt="Evidence excerpt.", relationship="supports",
         accessed_at="2026-12-28T10:00:00+00:00",
     )
     store.review_claim(
-        claim_id=claim["id"], channel_id=channel, decision="supported",
+        tenant_id="default", claim_id=claim["id"], channel_id=channel, decision="supported",
         reviewer="editor", rationale="Evidence directly supports the statement.",
     )
     return claim["id"]
@@ -42,7 +42,7 @@ def test_links_supported_claim_to_scene(tmp_path):
     _plan(source)
     result = write_evidence_linked_scene_plan(
         source, target, channel_id="channel-a", project_id="project-a",
-        scene_claims={"scene_001": [claim_id]}, claim_store=store,
+        scene_claims={"scene_001": [claim_id]}, claim_store=store, tenant_id="default",
     )
     data = json.loads(target.read_text(encoding="utf-8"))
     assert result["status"] == "linked"
@@ -58,7 +58,7 @@ def test_missing_or_cross_channel_claim_fails_closed(tmp_path):
     _plan(source)
     result = write_evidence_linked_scene_plan(
         source, target, channel_id="channel-b", project_id="project-a",
-        scene_claims={"scene_001": [claim_id, "missing-id"]}, claim_store=store,
+        scene_claims={"scene_001": [claim_id, "missing-id"]}, claim_store=store, tenant_id="default",
     )
     assert result["status"] == "blocked"
     assert len(result["blockers"]) == 2
@@ -68,14 +68,14 @@ def test_missing_or_cross_channel_claim_fails_closed(tmp_path):
 def test_wrong_project_and_unreviewed_claim_block(tmp_path):
     store = ClaimLedgerStore(tmp_path / "claims.sqlite3")
     claim = store.create_claim(
-        channel_id="channel-a", project_id="other-project",
+        tenant_id="default", channel_id="channel-a", project_id="other-project",
         claim_text="Unreviewed statement.", idempotency_key="unreviewed",
     )
     source, target = tmp_path / "plan.json", tmp_path / "linked.json"
     _plan(source)
     result = write_evidence_linked_scene_plan(
         source, target, channel_id="channel-a", project_id="project-a",
-        scene_claims={"scene_001": [claim["id"]]}, claim_store=store,
+        scene_claims={"scene_001": [claim["id"]]}, claim_store=store, tenant_id="default",
     )
     assert result["status"] == "blocked"
     assert "different project" in result["blockers"][0]
@@ -88,10 +88,10 @@ def test_rejects_unknown_scene_and_same_output(tmp_path):
     with pytest.raises(ValueError, match="unknown scenes"):
         write_evidence_linked_scene_plan(
             source, tmp_path / "linked.json", channel_id="channel-a",
-            project_id="project-a", scene_claims={"missing": []}, claim_store=store,
+            project_id="project-a", scene_claims={"missing": []}, claim_store=store, tenant_id="default",
         )
     with pytest.raises(ValueError, match="different"):
         write_evidence_linked_scene_plan(
             source, source, channel_id="channel-a", project_id="project-a",
-            scene_claims={}, claim_store=store,
+            scene_claims={}, claim_store=store, tenant_id="default",
         )
