@@ -364,6 +364,7 @@ def test_exact_upload_approval_claim_is_atomic_under_concurrent_calls(monkeypatc
 
     def claim(_index):
         return server.audit_store.claim_exact_approval(
+            tenant_id="default",
             channel_id=scope["channel_id"],
             job_id=scope["job_id"],
             action="upload_private",
