@@ -265,3 +265,6 @@ The helper never infers which narration is factual, never changes claim
 assessments, and never treats an unlinked scene as fact-checked. Human editorial
 review remains required. This helper is currently a Python library API, not an
 MCP tool.
+
+
+Thumbnail composition is available in `youtube_agent.publishing_assets.compose_thumbnail`: it uses local FFmpeg `drawtext` to add a title and optional kicker to an existing image. An optional local font file may be supplied. This is a draft-generation helper, not a publishing action; inspect the output before use.
