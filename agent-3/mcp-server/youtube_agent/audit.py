@@ -199,8 +199,15 @@ class AuditApprovalStore:
         self, *, tenant_id: str, channel_id: str, job_id: str | None = None, limit: int = 100,
     ) -> list[dict[str, Any]]:
         tenant_id = validate_tenant_id(tenant_id)
-        if not 1 <= limit <= 1000:
-            raise ValueError("limit must be between 1 and 1000")
+        if not isinstance(channel_id, str) or not channel_id.strip():
+            raise ValueError("channel_id is required")
+        if job_id is not None and (not isinstance(job_id, str) or not job_id.strip()):
+            raise ValueError("job_id must be a non-empty string when provided")
+        if (
+            not isinstance(limit, int) or isinstance(limit, bool)
+            or not 1 <= limit <= 1000
+        ):
+            raise ValueError("limit must be an integer between 1 and 1000")
         query = "SELECT * FROM audit_events WHERE tenant_id = ? AND channel_id = ?"
         args: list[Any] = [tenant_id, channel_id]
         if job_id is not None:
