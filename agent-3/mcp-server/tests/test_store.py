@@ -12,7 +12,7 @@ def test_create_job_is_idempotent(tmp_path):
     )
     second = store.create_job(
         channel_id="channel-a", kind="research", payload={"topic": "different payload"},
-        idempotency_key="research-001",
+        idempotency_key="research-001", tenant_id="default",
     )
     assert first.id == second.id
     assert second.payload == {"topic": "lost cities"}
