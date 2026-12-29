@@ -286,3 +286,36 @@ def test_orphan_recovery_dry_run_does_not_mutate_jobs(tmp_path):
     persisted = JobStore(db).get_job(job.id)
     assert persisted.status.value == "running"
     assert persisted.error is None
+
+
+def test_reclaimed_lease_fences_stale_process_reusing_worker_id(tmp_path):
+    db = tmp_path / "jobs.sqlite3"
+    job = JobStore(db).create_job(
+        channel_id="c1", kind="draft", payload={}, tenant_id="default",
+        idempotency_key="same-worker-id-fencing",
+    )
+    stale_process = WorkerLeaseStore(db)
+    restarted_process = WorkerLeaseStore(db)
+    first_claim = stale_process.claim_next(
+        "local-worker", lease_seconds=5, now=job.created_at
+    )
+    assert first_claim is not None
+
+    after_expiry = (
+        datetime.fromisoformat(job.created_at) + timedelta(seconds=6)
+    ).isoformat()
+    second_claim = restarted_process.claim_next(
+        "local-worker", now=after_expiry
+    )
+    assert second_claim is not None and second_claim.id == job.id
+
+    later = (
+        datetime.fromisoformat(after_expiry) + timedelta(seconds=1)
+    ).isoformat()
+    assert not stale_process.heartbeat(job.id, "local-worker", now=later)
+    with pytest.raises(JobConflictError):
+        stale_process.finish(
+            job.id, "local-worker", succeeded=True, now=later,
+            result_json='{"stale": true}',
+        )
+    assert restarted_process.heartbeat(job.id, "local-worker", now=later)
