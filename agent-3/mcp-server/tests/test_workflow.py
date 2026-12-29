@@ -228,3 +228,40 @@ def test_workflow_can_generate_scene_assets_locally_before_human_review(tmp_path
     assert waiting["state"] == "awaiting_scene_review"
     assert waiting["asset_and_scene_review_required"] is True
     assert waiting["public_actions_enabled"] is False
+
+
+
+def test_workflow_preserves_selected_editorial_context_for_review(tmp_path):
+    controller = LocalWorkflowController(tmp_path / "agent.sqlite3")
+    workflow = controller.create(
+        channel_id="channel-editorial",
+        topic="Ancient Roman roads",
+        audience="History enthusiasts",
+        output_path=str(tmp_path / "roman-roads.json"),
+        idempotency_key="editorial-topic-001",
+        intended_use="noncommercial_youtube",
+        editorial_context={
+            "selected_score": 7.5,
+            "source": {"source_id": "feed-article-42", "publisher": "History Journal"},
+            "analytics_adjustment": 0.5,
+            "selection_method": "explicit_operator_selection_from_ranked_topic",
+        },
+    )
+    assert workflow["config"]["topic"] == "Ancient Roman roads"
+    assert workflow["config"]["editorial_context"]["selected_score"] == 7.5
+    assert workflow["config"]["editorial_context"]["source"]["source_id"] == "feed-article-42"
+    assert workflow["config"]["editorial_context"]["analytics_adjustment"] == 0.5
+
+
+def test_workflow_rejects_oversized_editorial_context(tmp_path):
+    controller = LocalWorkflowController(tmp_path / "agent.sqlite3")
+    with pytest.raises(ValueError, match="16 KiB"):
+        controller.create(
+            channel_id="channel-editorial",
+            topic="Topic",
+            audience="Audience",
+            output_path=str(tmp_path / "topic.json"),
+            idempotency_key="editorial-topic-too-large",
+            intended_use="noncommercial_youtube",
+            editorial_context={"evidence": "x" * 17000},
+        )
