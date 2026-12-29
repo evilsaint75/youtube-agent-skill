@@ -111,3 +111,79 @@ def create_thumbnail(
         "draft_only": True,
         "note": "This is an extracted video frame, not a composed or text-designed thumbnail. Review legibility, subject placement and platform requirements before use.",
     }
+
+
+def compose_thumbnail(
+    image_path: str | Path,
+    output_path: str | Path,
+    title: str,
+    *,
+    kicker: str = "",
+    font_path: str | Path | None = None,
+) -> dict[str, Any]:
+    """Compose a legible 1280x720 JPEG thumbnail using FFmpeg's local drawtext filter."""
+    source = Path(image_path).expanduser().resolve()
+    output = Path(output_path).expanduser().resolve()
+    if not source.is_file():
+        raise ValueError(f"Thumbnail image not found: {source}")
+    if not isinstance(title, str) or not title.strip() or len(title) > 100:
+        raise ValueError("title must contain 1 to 100 characters")
+    if any(ord(char) < 32 and char not in "\\n\\t" for char in title):
+        raise ValueError("title contains unsupported control characters")
+    if not isinstance(kicker, str) or len(kicker) > 40 or any(
+        ord(char) < 32 for char in kicker
+    ):
+        raise ValueError("kicker must be at most 40 printable characters")
+    font = Path(font_path).expanduser().resolve() if font_path else None
+    if font is not None and not font.is_file():
+        raise ValueError(f"Font file not found: {font}")
+
+    ffmpeg = find_media_binary("ffmpeg")
+    if not ffmpeg:
+        raise RuntimeError("FFmpeg was not found. Install FFmpeg and retry.")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    text_dir = output.parent
+    title_file = text_dir / f".{output.stem}.title.txt"
+    kicker_file = text_dir / f".{output.stem}.kicker.txt"
+    title_file.write_text(title.strip(), encoding="utf-8")
+    kicker_file.write_text(kicker.strip(), encoding="utf-8")
+
+    def filter_path(path: Path) -> str:
+        return str(path).replace("\\\\", "\\\\\\\\").replace(":", "\\\\:").replace("'", "\\\\'")
+
+    font_option = f":fontfile='{filter_path(font)}'" if font else ""
+    title_filter = (
+        f"drawtext= textfile='{filter_path(title_file)}'{font_option}"
+        ":fontcolor=white:fontsize=76:line_spacing=8:borderw=4:"
+        "bordercolor=black@0.85:box=1:boxcolor=black@0.58:boxborderw=28:"
+        "x=72:y=h-text_h-90"
+    )
+    kicker_filter = (
+        f"drawtext=textfile='{filter_path(kicker_file)}'{font_option}"
+        ":fontcolor=yellow:fontsize=30:borderw=2:bordercolor=black@0.8:"
+        "x=82:y=70"
+    )
+    filters = (
+        "scale=1280:720:force_original_aspect_ratio=increase,"
+        "crop=1280:720,"
+        f"{kicker_filter},{title_filter}"
+    )
+    try:
+        result = subprocess.run(
+            [ffmpeg, "-y", "-i", str(source), "-frames:v", "1", "-vf", filters,
+             "-q:v", "2", str(output)],
+            capture_output=True, text=True, check=False,
+        )
+        if result.returncode or not output.is_file() or output.stat().st_size == 0:
+            output.unlink(missing_ok=True)
+            detail = result.stderr[-1000:] if result.stderr else "no FFmpeg diagnostic"
+            raise RuntimeError(f"Thumbnail composition failed: {detail}")
+    finally:
+        title_file.unlink(missing_ok=True)
+        kicker_file.unlink(missing_ok=True)
+    return {
+        "output": str(output), "width": 1280, "height": 720,
+        "format": "jpeg", "composed": True, "draft_only": True,
+        "title": title.strip(), "kicker": kicker.strip(),
+        "note": "Review text fit, image rights and visual accuracy before publishing.",
+    }
