@@ -9,6 +9,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .domain import validate_tenant_id
+
 
 def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
@@ -55,6 +57,7 @@ class ExperimentRegistry:
     def create(self, *, tenant_id: str, channel_id: str, title: str, hypothesis: str,
                change_description: str, success_metric: str,
                baseline: dict[str, Any] | None = None) -> dict[str, Any]:
+        tenant_id = validate_tenant_id(tenant_id)
         fields = (tenant_id, channel_id, title, hypothesis, change_description, success_metric)
         if any(not isinstance(x, str) or not x.strip() for x in fields):
             raise ValueError("channel_id, title, hypothesis, change_description and success_metric are required")
@@ -75,6 +78,7 @@ class ExperimentRegistry:
     def add_note(self, experiment_id: str, *, tenant_id: str, note: str,
                  metrics: dict[str, Any] | None = None,
                  status: str | None = None) -> dict[str, Any]:
+        tenant_id = validate_tenant_id(tenant_id)
         if not isinstance(note, str) or not note.strip():
             raise ValueError("note is required")
         if metrics is not None and not isinstance(metrics, dict):
@@ -96,6 +100,7 @@ class ExperimentRegistry:
             return self.get(experiment_id, tenant_id=tenant_id, db=db)
 
     def get(self, experiment_id: str, *, tenant_id: str, db=None) -> dict[str, Any]:
+        tenant_id = validate_tenant_id(tenant_id)
         if db is None:
             with self._connect() as connection:
                 return self.get(experiment_id, tenant_id=tenant_id, db=connection)
@@ -114,6 +119,9 @@ class ExperimentRegistry:
         return result
 
     def list(self, tenant_id: str, channel_id: str, limit: int = 50) -> list[dict[str, Any]]:
+        tenant_id = validate_tenant_id(tenant_id)
+        if not isinstance(channel_id, str) or not channel_id.strip():
+            raise ValueError("channel_id is required")
         if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 100:
             raise ValueError("limit must be between 1 and 100")
         with self._connect() as db:
