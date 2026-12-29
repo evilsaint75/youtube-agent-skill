@@ -110,6 +110,27 @@ Supply `--made-for-kids` or `--not-made-for-kids` explicitly. Before displaying 
 
 The upload tool distinguishes byte-transfer acceptance from YouTube-side verification. `uploaded=true` means the resumable transfer was accepted; it does not by itself prove that the video is visible to the channel owner. Only `verified=true` means a subsequent owner-authorized `videos.list` read found the exact video and confirmed the requested privacy state. Check `verification_status`, `video_privacy_status`, `upload_status` and processing fields before treating an upload as complete. `pending_or_not_visible`, `rejected_or_failed` and `privacy_mismatch` are unverified outcomes and require operator investigation in YouTube Studio. Never retry by creating a fresh approval until the prior resumable session and remote state have been reconciled.
 
+## MCP authentication boundary (current)
+
+The unauthenticated server is intentionally local-only. It starts with the
+`stdio` transport by default. Set `YOUTUBE_AGENT_MCP_TRANSPORT` only to
+`stdio` or `local`; any network transport is rejected until a trusted
+ingress/authentication adapter and per-invocation principal binding have been
+selected and tested. `YOUTUBE_AGENT_DEPLOYMENT_MODE=authenticated_shared`
+is deliberately rejected. Static `YOUTUBE_AGENT_TENANT_ID` remains a local
+namespace and is not caller identity.
+
+The new `youtube_agent.security` module defines immutable request-principal
+and deny-by-default authorization primitives for use by a future trusted
+adapter. These primitives do not authenticate requests and are not yet wired
+to MCP tools. MCP `Context` metadata is not an authenticated principal and
+must not be used as one.
+
+CI pins `mcp==1.27.1` and asserts the resolved runtime version. Runtime tests
+verify FastMCP context dependency injection and explicitly assert that no
+authenticated principal or tenant identity is provided by the context API.
+The shared-service deployment boundary remains disabled.
+
 ## MCP tools
 
 - inspect_scene_assets_local - inspect scene-image integrity, dimensions, decoding, aspect ratio and generated provenance before rendering.
