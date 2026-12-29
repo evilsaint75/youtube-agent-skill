@@ -1,4 +1,5 @@
 """Static checks for local worker service installer scripts."""
+
 import subprocess
 
 
