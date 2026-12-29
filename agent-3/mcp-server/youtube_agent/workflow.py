@@ -94,6 +94,8 @@ class LocalWorkflowController:
         required = (channel_id, topic, audience, output_path, idempotency_key, intended_use, style, aspect_ratio)
         if any(not isinstance(v, str) or not v.strip() for v in required):
             raise ValueError("channel, topic, audience, output_path, idempotency_key, style and aspect_ratio are required")
+        if intended_use not in {"monetized_youtube", "noncommercial_youtube", "personal_only", "unknown"}:
+            raise ValueError("intended_use must be a supported YouTube use")
         if isinstance(target_minutes, bool) or not isinstance(target_minutes, int) or not 1 <= target_minutes <= 60:
             raise ValueError("target_minutes must be an integer from 1 to 60")
         manifest = Path(output_path).expanduser().resolve()
