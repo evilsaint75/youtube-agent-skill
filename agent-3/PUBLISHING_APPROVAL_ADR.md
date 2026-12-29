@@ -1,0 +1,86 @@
+# Publishing and Scheduling Approval ADR
+
+**Status:** accepted design; implementation and live validation are not complete.  
+**Scope:** the future transition of an already-uploaded YouTube video from private to public, or from private to scheduled publication.  
+**Current behaviour:** private/unlisted resumable upload only. No publishing or scheduling tool is enabled.
+
+## Context
+
+The current upload path is intentionally narrow. It uploads a file using a resumable session, binds approval to the channel, job, file hash, metadata and privacy state, and stores the session URL as a sensitive OS-vault capability. It does not update an existing video after upload.
+
+Enabling `public` in the upload metadata validator would be unsafe and incomplete. The existing approval action is `upload_private`; its scope explicitly contains `scheduled_at: null`; and the transfer result does not establish the final state of a separately updated video. Publishing must therefore be a distinct operation with its own approval and reconciliation.
+
+## Decision
+
+Implement publishing only as a separate, post-upload state transition. Do not add public or scheduled states to the existing upload primitive.
+
+### 1. Preconditions
+
+A publishing request must identify:
+
+- the authenticated Google account subject and exact selected channel;
+- the exact YouTube video ID returned by the completed upload;
+- the expected current privacy state, which must be `private`;
+- the complete proposed title, description, tags and category if metadata will change;
+- the intended final state: `public` now, or `private` with a valid future `publishAt` timestamp;
+- the exact operator-reviewed project/job reference.
+
+The tool must read the video from YouTube immediately before requesting approval and verify that its `snippet.channelId` matches the selected channel. It must reject missing, deleted, inaccessible, already-public, or wrong-channel videos. A caller-supplied channel ID is not proof of ownership.
+
+### 2. Approval scope
+
+Use a new action name, distinct from `upload_private`, such as `publish_video`. The canonical approval scope must include:
+
+- channel ID, account subject and video ID;
+- expected current privacy state and the observed current resource fingerprint;
+- target privacy state;
+- exact UTC `publishAt` timestamp (null only for immediate public publication);
+- complete resulting snippet metadata, including title, description, tags and category;
+- any declared made-for-kids setting;
+- job/project ID and a unique operation/idempotency ID.
+
+Changing any field, including the schedule timestamp or metadata, requires a new approval. Approval must expire, be single-use, and be atomically reserved/consumed using the existing approval lifecycle. The confirmation phrase must identify the video and the irreversible/public nature of the action, not merely repeat an upload hash.
+
+### 3. State transition
+
+The initial implementation must support only:
+
+- `private -> public` for immediate publication; and
+- `private -> private + publishAt` for a future scheduled publication.
+
+Do not permit `unlisted -> public` or edits to an already-public video in the first release. Do not silently reschedule or retry a changed operation.
+
+Immediately before the side effect, re-read the video and compare its channel, privacy, metadata and relevant status against the approved precondition. If the resource changed, stop and require a fresh review. Apply the exact approved update using a fixed Google API origin and a strict `videos.update` request allow-list. Never accept arbitrary URLs, API resource names, or raw request bodies from tool arguments.
+
+For scheduled publication, validate a timezone-aware timestamp, normalize it to UTC, require a meaningful future lead time, and use the YouTube API's documented `publishAt` semantics. The video must remain private until YouTube publishes it. Do not claim that scheduling succeeded solely because the update request returned successfully: read the resource back and report the actual returned privacy state and `publishAt`.
+
+### 4. OAuth scope
+
+Do not assume that the existing `youtube.upload` grant authorizes `videos.update`. Confirm the current official API scope requirements and introduce a separate, explicit consent path for the least-privilege supported scope before implementing the update call. Preserve existing read-only sign-in behaviour and do not silently broaden scopes for connected accounts.
+
+### 5. Failure and reconciliation
+
+Treat the update request as a side effect with an ambiguous-outcome failure mode. If the network fails after sending the update, do not blindly replay it. Re-read the exact video and reconcile the observed state against the approved target:
+
+- exact target state observed: record the operation as completed;
+- exact precondition still observed: allow a bounded retry only while the same approval remains valid and unconsumed/reserved;
+- any third state, missing video, wrong channel, changed metadata, or expired approval: stop and require operator intervention.
+
+Audit events must contain operation ID, video ID, channel ID, approved scope hash, observed transition and outcome, but never access tokens, refresh tokens, or resumable session URLs.
+
+### 6. Tests required before enabling
+
+- approval mismatch for every scope field, including timestamp, metadata, account and video ID;
+- expired, rejected, replayed and concurrently claimed approvals;
+- wrong-channel, deleted, inaccessible, already-public and externally modified video;
+- invalid, timezone-naive, too-soon and past schedule timestamps;
+- request body and API-origin allow-list enforcement;
+- API success followed by read-back mismatch;
+- ambiguous network failure with reconciliation (no blind duplicate side effect);
+- token scope denial before any API request;
+- mocked end-to-end upload-private -> approve-publish -> update -> verify workflow;
+- live owner-authorised non-production channel test for immediate public and scheduled publication, with an explicit cleanup procedure and no production channel.
+
+## Consequences
+
+This design keeps upload approval and publication approval independent. A private upload is not consent to make the video public. Scheduling and public publishing remain unavailable until the implementation, test matrix, scope review, and non-production validation above are complete. No existing privacy restriction should be relaxed as a shortcut.
