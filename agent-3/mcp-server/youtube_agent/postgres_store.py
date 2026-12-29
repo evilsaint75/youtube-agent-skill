@@ -10,7 +10,7 @@ import os
 from typing import Any
 
 from .domain import Job, JobStatus, utc_now
-from .store import JobConflictError, _ALLOWED_TRANSITIONS
+from .store import _ALLOWED_TRANSITIONS, JobConflictError
 
 
 class PostgresJobStore:
