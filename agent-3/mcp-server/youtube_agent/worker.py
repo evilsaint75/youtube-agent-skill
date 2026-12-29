@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -192,6 +193,18 @@ class WorkerLeaseStore:
                 raise ValueError("result_json must contain finite JSON") from exc
             if not isinstance(parsed_result, dict):
                 raise ValueError("result_json must encode a JSON object")
+
+            def validate_finite_json(value: object) -> None:
+                if isinstance(value, float) and not math.isfinite(value):
+                    raise ValueError("result_json must contain only finite JSON numbers")
+                if isinstance(value, dict):
+                    for nested in value.values():
+                        validate_finite_json(nested)
+                elif isinstance(value, list):
+                    for nested in value:
+                        validate_finite_json(nested)
+
+            validate_finite_json(parsed_result)
         if result_json is not None and not succeeded:
             raise ValueError("result_json can only be persisted for a successful job")
         if (
