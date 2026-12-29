@@ -43,6 +43,7 @@ from youtube_agent.google_oauth import (
     refresh_google_access_token,
 )
 from youtube_agent.jobs import transition_work_item
+from youtube_agent.domain import validate_tenant_id
 from youtube_agent.local_media import DEFAULT_WHISPER_MODEL, inspect_video, transcribe_audio
 from youtube_agent.local_providers import (
     DEFAULT_LOCAL_MODEL,
@@ -92,9 +93,9 @@ DEFAULT_DB = Path(os.environ.get("YOUTUBE_AGENT_DB", "./data/agent3.sqlite3"))
 JOB_STORE_BACKEND = os.environ.get("YOUTUBE_AGENT_JOB_STORE", "sqlite").strip().lower()
 # Static deployment configuration for the current single-tenant MCP server.
 # This is not derived from a caller-controlled tool argument or authenticated identity.
-JOB_TENANT_ID = os.environ.get("YOUTUBE_AGENT_TENANT_ID", "default").strip()
-if not JOB_TENANT_ID:
-    raise ValueError("YOUTUBE_AGENT_TENANT_ID must not be blank")
+JOB_TENANT_ID = validate_tenant_id(
+    os.environ.get("YOUTUBE_AGENT_TENANT_ID", "default")
+)
 store = create_job_store(DEFAULT_DB, backend=JOB_STORE_BACKEND)
 claim_store = ClaimLedgerStore(DEFAULT_DB)
 experiment_registry = ExperimentRegistry(DEFAULT_DB)
