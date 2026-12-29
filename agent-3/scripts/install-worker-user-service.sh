@@ -56,7 +56,6 @@ escape_systemd() {
 }
 
 mkdir -p -- "$(dirname -- "$DATABASE_PATH")" "$HOME/.config/systemd/user"
-chmod 700 "$(dirname -- "$DATABASE_PATH")"
 UNIT_PATH="$HOME/.config/systemd/user/youtube-agent-worker.service"
 cat > "$UNIT_PATH" <<EOF
 [Unit]
