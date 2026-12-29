@@ -1,69 +1,50 @@
 # PostgreSQL Job Store (Experimental)
 
-This is an optional repository implementation and schema baseline. The MCP server
-continues to use SQLite by default; this change does not silently switch existing
-installations to PostgreSQL.
+This is an optional repository implementation and schema baseline. SQLite
+continues to be the default; PostgreSQL is opt-in through
+`YOUTUBE_AGENT_JOB_STORE=postgres`.
 
-## Install
+## Install and configure
 
 From `agent-3/mcp-server`:
 
 ```bash
 pip install -e ".[postgres,dev]"
-```
-
-Set `YOUTUBE_AGENT_DATABASE_URL` to a PostgreSQL connection URI in the process
-environment. Treat it as a secret; do not commit it or print it in diagnostics.
-
-## Apply the schema
-
-Create the database and a dedicated migration role using your organisation's
-PostgreSQL administration process. Apply
-`migrations/0001_jobs.sql` using a role permitted to create tables and indexes.
-The application role should receive only the minimum required privileges on the
-jobs table. Do not run the migration with a public or shared superuser account.
-
-The migration establishes a tenant-qualified unique key and a tenant/status index.
-The optional `PostgresJobStore` exposes the same create, lookup and guarded
-transition operations as the local SQLite store.
-
-## Current limitations
-
-- The MCP server does not yet select this repository from configuration; its
-  existing SQLite wiring remains the default.
-- Tenant IDs are repository arguments, not authenticated identity. A caller that
-  can choose an arbitrary tenant ID can impersonate another tenant. Production
-  integration must derive tenant identity from a trusted authenticated principal.
-- PostgreSQL row-level security, tenant provisioning, connection pooling, migration
-  version tracking, backup/restore, operational monitoring and concurrency/load
-  validation are not included.
-- This is not a distributed queue or worker scheduler.
-
-Do not use this experimental backend for production or claim production tenant
-isolation until trusted identity propagation, database permissions/RLS and
-end-to-end multi-tenant tests are implemented and independently reviewed.
-
-
-## Select PostgreSQL at runtime
-
-The MCP server now supports an explicit backend setting. SQLite remains the
- default and is selected when `YOUTUBE_AGENT_JOB_STORE` is unset:
-
-```bash
 YOUTUBE_AGENT_JOB_STORE=postgres
 YOUTUBE_AGENT_DATABASE_URL=postgresql://agent_app:...@db-host/agent
 ```
 
-Install the optional driver with `pip install -e ".[postgres]"`. Provision the
-database and apply the SQL migration separately before starting the server.
-The server deliberately does not run schema migrations at startup, because its
-runtime database role should not need DDL privileges.
+Treat the connection URI as a secret. Do not commit it or print it in diagnostics.
+Provision the database and apply `migrations/0001_jobs.sql` with a dedicated
+migration role before starting the application. The runtime role should not
+have DDL privileges.
 
-Set `YOUTUBE_AGENT_JOB_STORE=sqlite` to explicitly retain the local backend.
-Unknown backend names fail startup rather than silently falling back.
+## Tenant row-level security
 
-This wiring does not establish authenticated tenant identity: current MCP job
-operations use the repository's default tenant unless a trusted caller path is
-implemented. Do not expose this mode as a multi-tenant service or treat it as
-production-ready. The PostgreSQL backend is opt-in and requires operational
-hardening, live integration tests, RLS and independent security review.
+The migration enables and forces PostgreSQL row-level security on `jobs`.
+The policy compares each row's `tenant_id` with the transaction-local setting
+`youtube_agent.tenant_id`. Every repository operation sets that value using
+PostgreSQL `set_config(..., true)`; transaction end clears it. Missing tenant
+context therefore returns no rows and rejects writes. The runtime DB role must
+not be a superuser and must not have `BYPASSRLS`.
+
+The repository's `tenant_id` argument is still caller-provided. RLS prevents
+accidental cross-tenant access when the scope is set correctly, but it does not
+authenticate the caller: anyone who can choose an arbitrary tenant ID can set
+that same scope. The MCP server currently uses the default tenant for its job
+operations. Do not expose this as a multi-tenant service until a trusted
+authenticated principal is propagated to every tenant-scoped operation.
+
+## Validation
+
+The ordinary CI suite validates the migration policy and repository wiring.
+Live database isolation tests require a disposable PostgreSQL database and
+`YOUTUBE_AGENT_TEST_DATABASE_URL`; run them only against a test database:
+
+```bash
+YOUTUBE_AGENT_TEST_DATABASE_URL=postgresql://... pytest -q tests/test_postgres_integration.py
+```
+
+This remains an experimental job repository, not a distributed queue. Tenant
+provisioning, pooling, migration version tracking, backup/restore, monitoring,
+load testing and independent security review remain outstanding.
