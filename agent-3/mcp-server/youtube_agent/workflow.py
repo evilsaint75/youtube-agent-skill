@@ -311,13 +311,21 @@ class LocalWorkflowController:
             self._save(workflow_id, "awaiting_script_review", config)
         elif state == "planning_scenes" and scene and scene["status"] == "succeeded":
             if config.get("generate_images"):
-                next_job = self.jobs.create_job(
-                    channel_id=current["channel_id"], kind="generate_local_scene_images",
-                    payload={"project_path": config["output_path"], "skip_existing": True},
-                    idempotency_key=f"workflow:{workflow_id}:scene-images", tenant_id=self.tenant_id,
-                )
-                config["asset_generation_job_id"] = next_job.id
-                self._save(workflow_id, "generating_assets", config)
+                manifest = json.loads(Path(config["output_path"]).read_text(encoding="utf-8"))
+                scene_count = len(manifest.get("scenes", []))
+                if not 1 <= scene_count <= 30:
+                    self._save(workflow_id, "failed", config)
+                else:
+                    job_ids = []
+                    for scene_index in range(1, scene_count + 1):
+                        image_job = self.jobs.create_job(
+                            channel_id=current["channel_id"], kind="generate_local_scene_images",
+                            payload={"project_path": config["output_path"], "scene_indices": [scene_index], "skip_existing": True},
+                            idempotency_key=f"workflow:{workflow_id}:scene-image:{scene_index}", tenant_id=self.tenant_id,
+                        )
+                        job_ids.append(image_job.id)
+                    config["asset_generation_job_ids"] = job_ids
+                    self._save(workflow_id, "generating_assets", config)
             else:
                 self._save(workflow_id, "awaiting_scene_review", config)
         elif state in {"drafting_script", "planning_scenes", "generating_assets", "narrating", "transcribing", "rendering", "inspecting"}:
