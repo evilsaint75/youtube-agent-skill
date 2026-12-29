@@ -70,7 +70,7 @@ def detect_local_faces(image_path: Path) -> list[tuple[float, float, float, floa
     if image is None:
         return []
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    height, width = gray.shape[:2]
+    width = gray.shape[1]
     detections: list[tuple[float, float, float, float]] = []
     cascade_names = (
         "haarcascade_frontalface_default.xml",
