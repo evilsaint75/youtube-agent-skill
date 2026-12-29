@@ -41,16 +41,23 @@ authenticated principal is propagated to every tenant-scoped operation.
 The tenant column and RLS policy in this experimental backend apply only to
 the `jobs` table. Selecting PostgreSQL for job persistence does not migrate
 the other SQLite-backed stores. The claim ledger (`claims.py`), experiment
-registry (`experiments.py`) and audit/approval store (`audit.py`) remain
-channel-scoped, without a tenant key. Their channel IDs are not authenticated
-tenant identities, and callers sharing a database must not assume that
-channel scoping provides tenant isolation.
+registry (`experiments.py`) and audit/approval store (`audit.py`) now also
+persist and require a tenant scope, but remain SQLite-backed. Existing records
+are assigned to the legacy `default` tenant during initialization. Claim and
+source tables created before tenant scoping retain their original
+channel/idempotency-key and channel/URL uniqueness constraints; these can
+restrict otherwise independent writes from different tenants until a table
+rebuild migration is applied.
 
-The current MCP process initializes these three stores against the configured
-SQLite database even when the job backend is PostgreSQL. Do not describe this
-configuration as fully tenant-isolated or multi-tenant. Before enabling shared
-multi-tenant use, add tenant identity from a trusted authentication boundary
-through every tool and repository API, migrate existing records safely, and
+The MCP process supplies the static deployment setting
+`YOUTUBE_AGENT_TENANT_ID` to these stores. This prevents accidental
+cross-tenant reads and approval use when all operations go through this
+single-tenant process, but it is not an authenticated principal and is not a
+trusted multi-tenant boundary. The stores remain local SQLite even when the
+job backend is PostgreSQL. Do not describe this configuration as a
+production multi-tenant service. Before shared multi-tenant use, propagate
+tenant identity from a trusted authentication boundary through every tool
+and repository API, complete the claim/source uniqueness migration, and
 test cross-tenant reads, writes, approval decisions and audit visibility.
 
 ## Validation
