@@ -175,7 +175,7 @@ def test_analysis_image_uses_same_centered_wide_crop_as_renderer(tmp_path):
 
         def __getitem__(self, key):
             rows, columns = key
-            height = rows.stop - rows.start
+            height = (rows.stop if rows.stop is not None else self.shape[0]) - (rows.start or 0)
             width = (columns.stop if columns.stop is not None else self.shape[1]) - (columns.start or 0)
             seen["crop"] = (height, width, rows.start or 0, columns.start or 0)
             return FakeImage(height, width)
@@ -211,7 +211,7 @@ def test_analysis_image_uses_same_centered_tall_crop_as_renderer(tmp_path):
 
         def __getitem__(self, key):
             rows, columns = key
-            height = rows.stop - rows.start
+            height = (rows.stop if rows.stop is not None else self.shape[0]) - (rows.start or 0)
             width = (columns.stop if columns.stop is not None else self.shape[1]) - (columns.start or 0)
             seen["crop"] = (height, width, rows.start or 0, columns.start or 0)
             return FakeImage(height, width)
