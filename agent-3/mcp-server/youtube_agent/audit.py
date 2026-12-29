@@ -441,6 +441,8 @@ class AuditApprovalStore:
         self, *, tenant_id: str, channel_id: str, job_id: str, action: str, scope: dict[str, Any],
     ) -> bool:
         tenant_id = validate_tenant_id(tenant_id)
+        if any(not isinstance(value, str) or not value.strip() for value in (channel_id, job_id, action)):
+            raise ValueError("channel_id, job_id and action are required strings")
         digest = canonical_scope_hash(scope)
         with self._connect() as db:
             row = db.execute(
