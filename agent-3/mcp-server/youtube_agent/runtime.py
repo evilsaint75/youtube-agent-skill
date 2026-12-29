@@ -9,6 +9,7 @@ from threading import Event, Thread
 from typing import Any
 
 from .comfyui_local import generate_manifest_scene_images
+from .audit import AuditApprovalStore
 from .local_media import DEFAULT_WHISPER_MODEL, inspect_video, transcribe_audio
 from .local_providers import DEFAULT_LOCAL_MODEL, LocalNarrator, OllamaLocalTextProvider
 from .scene_planner import write_scene_plan
@@ -163,6 +164,7 @@ class LocalJobRuntime:
         self.database = str(database)
         self.worker_id = worker_id
         self.leases = WorkerLeaseStore(database)
+        self.audit = AuditApprovalStore(database)
         self.handlers = dict(DEFAULT_HANDLERS if handlers is None else handlers)
         self.lease_seconds = lease_seconds
         self.max_attempts = max_attempts
@@ -175,6 +177,24 @@ class LocalJobRuntime:
                     completed_at TEXT NOT NULL
                 )"""
             )
+
+    def _record_job_event(
+        self, job: Any, *, outcome: str, details: dict[str, Any]
+    ) -> bool:
+        """Append a payload-free worker event; report audit failure without hiding job state."""
+        try:
+            self.audit.append_event(
+                tenant_id=job.tenant_id,
+                actor=f"worker:{self.worker_id}",
+                channel_id=job.channel_id,
+                job_id=job.id,
+                action="worker_job_attempt",
+                outcome=outcome,
+                details={"job_kind": job.kind, "worker_id": self.worker_id, **details},
+            )
+            return True
+        except (OSError, sqlite3.Error, ValueError):
+            return False
 
     def _heartbeat_lease(self, job_id: str, stop: Event) -> None:
         """Renew a running job lease while its local handler is executing."""
@@ -212,8 +232,12 @@ class LocalJobRuntime:
                 job.id, self.worker_id, succeeded=False,
                 error_code="unsupported_job_kind", max_attempts=1,
             )
+            audited = self._record_job_event(
+                job, outcome=finished.status.value,
+                details={"error_code": "unsupported_job_kind"},
+            )
             return {"job_id": job.id, "status": finished.status.value,
-                    "error": "unsupported_job_kind"}
+                    "error": "unsupported_job_kind", "audit_recorded": audited}
         heartbeat_stop = Event()
         heartbeat = Thread(
             target=self._heartbeat_lease, args=(job.id, heartbeat_stop),
@@ -234,8 +258,11 @@ class LocalJobRuntime:
                 max_attempts=self.max_attempts,
                 retry_delay_seconds=self.retry_delay_seconds,
             )
+            audited = self._record_job_event(
+                job, outcome=finished.status.value, details={"error_code": error_code},
+            )
             return {"job_id": job.id, "status": finished.status.value,
-                    "error": error_code}
+                    "error": error_code, "audit_recorded": audited}
         finally:
             heartbeat_stop.set()
             heartbeat.join(timeout=1)
@@ -243,5 +270,9 @@ class LocalJobRuntime:
             job.id, self.worker_id, succeeded=True, max_attempts=self.max_attempts,
             result_json=encoded,
         )
+        audited = self._record_job_event(
+            job, outcome=finished.status.value,
+            details={"result_persisted": True},
+        )
         return {"job_id": job.id, "status": finished.status.value,
-                "result": json.loads(encoded)}
+                "result": json.loads(encoded), "audit_recorded": audited}
