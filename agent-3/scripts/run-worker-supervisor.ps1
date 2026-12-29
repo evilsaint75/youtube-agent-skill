@@ -52,6 +52,7 @@ while ($true) {
         $pollArgument = $PollSeconds.ToString([System.Globalization.CultureInfo]::InvariantCulture)
         $workerArguments = '-m youtube_agent.cli --db "' + $DatabasePath.Replace('"', '\\"') + '" --poll-seconds ' + $pollArgument + ' --once worker'
         $process = Start-Process -FilePath $PythonPath -ArgumentList $workerArguments -WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru -Wait -RedirectStandardOutput $attemptOut -RedirectStandardError $attemptErr
+        $hadOutput = (Test-Path -LiteralPath $attemptOut) -and (Get-Item -LiteralPath $attemptOut).Length -gt 0
         Add-BoundedLog $attemptOut $stdout
         Add-BoundedLog $attemptErr $stderr
         if ($process.ExitCode -ne 0) {
@@ -59,7 +60,7 @@ while ($true) {
             Start-Sleep -Seconds $delaySeconds
             $delaySeconds = [Math]::Min(60, $delaySeconds * 2)
         }
-        elseif ((-not (Test-Path -LiteralPath $stdout)) -or (Get-Item -LiteralPath $stdout).Length -eq 0) {
+        elseif (-not $hadOutput) {
             Start-Sleep -Milliseconds ([int]($PollSeconds * 1000))
             $delaySeconds = 2
         }
