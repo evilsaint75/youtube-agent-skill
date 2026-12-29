@@ -296,7 +296,7 @@ class AuditApprovalStore:
             row = db.execute(
                 """SELECT r.id FROM approval_requests r
                    JOIN approval_decisions d ON d.request_id = r.id
-                   WHERE r.channel_id = ? AND r.job_id = ? AND r.action = ?
+                   WHERE r.tenant_id = ? AND r.channel_id = ? AND r.job_id = ? AND r.action = ?
                      AND r.scope_hash = ? AND r.expires_at > ?
                      AND d.decision = 'approved'
                      AND d.id = (
