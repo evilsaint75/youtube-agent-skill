@@ -251,6 +251,24 @@ class LocalWorkflowController:
         self._save(workflow_id, "narrating", config)
         return self.get(workflow_id)  # type: ignore[return-value]
 
+    def sync_active(self) -> list[dict[str, Any]]:
+        """Synchronise every in-flight workflow after a worker completes a stage."""
+        active_states = ("drafting_script", "planning_scenes", "generating_assets", "narrating", "transcribing", "rendering", "inspecting")
+        placeholders = ",".join("?" for _ in active_states)
+        with sqlite3.connect(self.database, timeout=10) as db:
+            rows = db.execute(
+                f"SELECT id FROM production_workflows WHERE tenant_id=? AND state IN ({placeholders}) ORDER BY created_at",
+                (self.tenant_id, *active_states),
+            ).fetchall()
+        results = []
+        for row in rows:
+            try:
+                results.append(self.sync(row[0]))
+            except (OSError, ValueError, RuntimeError) as exc:
+                results.append({"workflow_id": row[0], "state": "sync_error", "error": type(exc).__name__})
+        return results
+
+
     def approve_final_review(self, workflow_id: str, *, reviewer: str, rationale: str) -> dict[str, Any]:
         """Record final human review after technical QA; never publish or upload."""
         if not all(isinstance(v, str) and v.strip() for v in (reviewer, rationale)):
