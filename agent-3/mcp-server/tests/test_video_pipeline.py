@@ -408,3 +408,73 @@ def test_successful_render_completes_local_pipeline_and_attaches_subtitles(tmp_p
     assert result["quality_check"]["passed"] is True
     assert result["subtitle_sidecar"] == str(output.with_suffix(".srt"))
     assert result["published"] is False
+
+
+def test_optional_caption_transcript_check_passes_and_warns_that_it_is_lexical_only(tmp_path, monkeypatch):
+    from youtube_agent import video_pipeline
+
+    monkeypatch.setattr(
+        video_pipeline, "inspect_scene_assets",
+        lambda project: {"errors": [], "warnings": []},
+    )
+    (tmp_path / "scene.jpg").write_bytes(b"fixture")
+    (tmp_path / "captions.srt").write_text(
+        "1\\n00:00:00,000 --> 00:00:03,000\\nA local creator makes videos.\\n",
+        encoding="utf-8",
+    )
+    report = validate_project({
+        "title": "Caption check", "_manifest_dir": str(tmp_path),
+        "subtitles": "captions.srt", "verify_caption_transcript": True,
+        "scenes": [{
+            "image": "scene.jpg", "duration_seconds": 3,
+            "narration_text": "A local creator makes videos.",
+        }],
+    })
+    assert report.valid
+    assert any("semantic accuracy is not established" in warning for warning in report.warnings)
+
+
+def test_optional_caption_transcript_check_rejects_mismatched_captions(tmp_path, monkeypatch):
+    from youtube_agent import video_pipeline
+
+    monkeypatch.setattr(
+        video_pipeline, "inspect_scene_assets",
+        lambda project: {"errors": [], "warnings": []},
+    )
+    (tmp_path / "scene.jpg").write_bytes(b"fixture")
+    (tmp_path / "captions.srt").write_text(
+        "1\\n00:00:00,000 --> 00:00:03,000\\nCompletely different transcript.\\n",
+        encoding="utf-8",
+    )
+    report = validate_project({
+        "title": "Caption mismatch", "_manifest_dir": str(tmp_path),
+        "subtitles": "captions.srt", "verify_caption_transcript": True,
+        "max_caption_word_error_rate": 0.2,
+        "scenes": [{
+            "image": "scene.jpg", "duration_seconds": 3,
+            "narration_text": "A local creator makes videos.",
+        }],
+    })
+    assert not report.valid
+    assert any("word error rate" in error for error in report.errors)
+
+
+def test_caption_verification_requires_narration_text_on_every_scene(tmp_path, monkeypatch):
+    from youtube_agent import video_pipeline
+
+    monkeypatch.setattr(
+        video_pipeline, "inspect_scene_assets",
+        lambda project: {"errors": [], "warnings": []},
+    )
+    (tmp_path / "scene.jpg").write_bytes(b"fixture")
+    (tmp_path / "captions.srt").write_text(
+        "1\\n00:00:00,000 --> 00:00:03,000\\nHello there.\\n",
+        encoding="utf-8",
+    )
+    report = validate_project({
+        "title": "Missing reference", "_manifest_dir": str(tmp_path),
+        "subtitles": "captions.srt", "verify_caption_transcript": True,
+        "scenes": [{"image": "scene.jpg", "duration_seconds": 3}],
+    })
+    assert not report.valid
+    assert any("narration_text on every scene" in error for error in report.errors)
