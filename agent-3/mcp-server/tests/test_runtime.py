@@ -193,3 +193,24 @@ def test_worker_audit_does_not_include_job_payload(tmp_path):
     assert result["audit_recorded"] is True
     assert secret not in str(events)
     assert events[0]["details"]["job_kind"] == "draft_script"
+
+
+def test_runtime_surfaces_audit_write_failure_without_losing_job_result(tmp_path):
+    db = tmp_path / "agent.sqlite3"
+    job = make_job(db)
+    runtime = LocalJobRuntime(
+        db, "worker-test", handlers={"draft_script": lambda _payload: {"script": "ready"}},
+    )
+    with sqlite3.connect(db) as connection:
+        connection.execute(
+            """CREATE TRIGGER reject_worker_audit BEFORE INSERT ON audit_events
+               WHEN NEW.action='worker_job_attempt'
+               BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END"""
+        )
+
+    result = runtime.run_once()
+
+    assert result["status"] == "succeeded"
+    assert result["audit_recorded"] is False
+    assert runtime.get_result(job.id) == {"script": "ready"}
+    assert JobStore(db).get_job(job.id).status.value == "succeeded"
