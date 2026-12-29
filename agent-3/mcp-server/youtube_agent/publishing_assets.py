@@ -171,7 +171,7 @@ def compose_thumbnail(
         f"{kicker_filter},{title_filter}"
     )
     try:
-        wrapped_title = "\\n".join(textwrap.wrap(title.strip(), width=24, break_long_words=True, break_on_hyphens=False))
+        wrapped_title = "\n".join(textwrap.wrap(title.strip(), width=24, break_long_words=True, break_on_hyphens=False))
         title_file.write_text(wrapped_title, encoding="utf-8")
         kicker_file.write_text(kicker.strip(), encoding="utf-8")
         result = subprocess.run(
