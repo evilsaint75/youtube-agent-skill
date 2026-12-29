@@ -28,7 +28,8 @@ class WorkerLeaseStore:
             db.execute("CREATE TABLE IF NOT EXISTS worker_attempts (job_id TEXT PRIMARY KEY REFERENCES jobs(id), attempt_count INTEGER NOT NULL)")
 
     def recover_orphaned_jobs(
-        self, *, min_age_seconds: int = 300, now: str | None = None
+        self, *, min_age_seconds: int = 300, now: str | None = None,
+        dry_run: bool = False
     ) -> list[str]:
         """Explicitly requeue old running jobs that have no lease record.
 
@@ -55,13 +56,14 @@ class WorkerLeaseStore:
                 (cutoff,),
             ).fetchall()
             job_ids = [row[0] for row in rows]
-            for job_id in job_ids:
-                db.execute(
-                    """UPDATE jobs SET status='queued', updated_at=?, error=?,
-                       available_at=? WHERE id=? AND status='running'
-                       AND NOT EXISTS (SELECT 1 FROM worker_leases WHERE job_id=?)""",
-                    (current, "worker_lease_missing_recovered", current, job_id, job_id),
-                )
+            if not dry_run:
+                for job_id in job_ids:
+                    db.execute(
+                        """UPDATE jobs SET status='queued', updated_at=?, error=?,
+                           available_at=? WHERE id=? AND status='running'
+                           AND NOT EXISTS (SELECT 1 FROM worker_leases WHERE job_id=?)""",
+                        (current, "worker_lease_missing_recovered", current, job_id, job_id),
+                    )
         return job_ids
 
     def claim_next(self, worker_id: str, *, lease_seconds: int = 60,
