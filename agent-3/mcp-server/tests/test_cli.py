@@ -80,6 +80,11 @@ def test_workflows_command_lists_persisted_workflow_without_mutation(tmp_path, c
     assert item["workflow_id"] == created["workflow_id"]
     assert item["state"] == "drafting_script"
     assert item["topic"] == "Ancient maps"
+    assert item["stage_jobs"] == [{
+        "job_id": created["draft_job"]["id"],
+        "kind": "draft_script",
+        "status": "queued",
+    }]
 
 
 def test_workflows_command_handles_missing_database_without_creating_it(tmp_path, capsys):
