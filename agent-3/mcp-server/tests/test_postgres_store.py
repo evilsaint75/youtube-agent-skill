@@ -33,6 +33,6 @@ def test_repository_sets_transaction_local_tenant_scope(monkeypatch):
     pytest.importorskip("psycopg")
     monkeypatch.setenv("YOUTUBE_AGENT_DATABASE_URL", "postgresql://unused")
     store = PostgresJobStore()
-    assert store._tenant_setting_sql == (
+    assert store._TENANT_SETTING_SQL == (
         "SELECT set_config('youtube_agent.tenant_id', %s, true)"
     )
