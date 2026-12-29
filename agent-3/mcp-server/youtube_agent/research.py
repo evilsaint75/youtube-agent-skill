@@ -279,8 +279,8 @@ class SafeHttpSourceFetcher:
                 if response.status != 200:
                     raise ResearchSourceError(f"source returned HTTP {response.status}")
                 content_type = (response.getheader("Content-Type") or "").split(";", 1)[0].strip().lower()
-                if content_type not in {"text/html", "text/plain"}:
-                    raise ResearchSourceError("source content type must be text/html or text/plain")
+                if content_type not in {"text/html", "text/plain", "application/rss+xml", "application/atom+xml", "application/xml", "text/xml"}:
+                    raise ResearchSourceError("source content type must be HTML, plain text or XML")
                 declared = response.getheader("Content-Length")
                 if declared:
                     try:
