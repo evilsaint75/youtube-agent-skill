@@ -56,7 +56,7 @@ Inspect queued/running jobs and leases without mutating the database:
 youtube-agent3 --db ./data/agent3.sqlite3 --json queue
 ```
 
-Preview eligible orphaned jobs before recovery:
+Preview eligible orphaned jobs before recovery (the preview opens SQLite read-only and does not create or migrate lease tables):
 
 ```bash
 youtube-agent3 --db ./data/agent3.sqlite3 --json --min-age-seconds 300 recover --dry-run
