@@ -57,7 +57,7 @@ def test_empty_reference_or_caption_is_rejected(tmp_path):
     with pytest.raises(CaptionVerificationError, match="reference contains no words"):
         verify_caption_transcript("...", subtitles)
     subtitles = _write_srt(tmp_path / "captions.srt", "...")
-    with pytest.raises(CaptionVerificationError, match="subtitle transcript contains no words"):
+    with pytest.raises(CaptionVerificationError, match="Subtitle transcript contains no words"):
         verify_caption_transcript("hello world", subtitles)
 
 
