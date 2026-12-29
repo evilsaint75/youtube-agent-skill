@@ -126,6 +126,10 @@ def compose_thumbnail(
     output = Path(output_path).expanduser().resolve()
     if not source.is_file():
         raise ValueError(f"Thumbnail image not found: {source}")
+    if source == output:
+        raise ValueError("image_path and output_path must be different files")
+    if output.suffix.lower() not in {".jpg", ".jpeg"}:
+        raise ValueError("output_path must use a .jpg or .jpeg extension")
     if not isinstance(title, str) or not title.strip() or len(title) > 100:
         raise ValueError("title must contain 1 to 100 characters")
     if any(ord(char) < 32 and char not in "\n\t" for char in title):
@@ -145,9 +149,6 @@ def compose_thumbnail(
     text_dir = output.parent
     title_file = text_dir / f".{output.stem}.title.txt"
     kicker_file = text_dir / f".{output.stem}.kicker.txt"
-    title_file.write_text(title.strip(), encoding="utf-8")
-    kicker_file.write_text(kicker.strip(), encoding="utf-8")
-
     def filter_path(path: Path) -> str:
         return str(path).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
 
@@ -169,6 +170,8 @@ def compose_thumbnail(
         f"{kicker_filter},{title_filter}"
     )
     try:
+        title_file.write_text(title.strip(), encoding="utf-8")
+        kicker_file.write_text(kicker.strip(), encoding="utf-8")
         result = subprocess.run(
             [ffmpeg, "-y", "-i", str(source), "-frames:v", "1", "-vf", filters,
              "-q:v", "2", str(output)],
