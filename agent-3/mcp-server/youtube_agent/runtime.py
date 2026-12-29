@@ -9,6 +9,7 @@ from typing import Any
 
 from .local_media import DEFAULT_WHISPER_MODEL, inspect_video, transcribe_audio
 from .local_providers import DEFAULT_LOCAL_MODEL, LocalNarrator, OllamaLocalTextProvider
+from .comfyui_local import generate_manifest_scene_images
 from .scene_planner import write_scene_plan
 from .video_pipeline import render_project
 from .worker import WorkerLeaseStore
@@ -97,6 +98,18 @@ def render_video_job(payload: dict[str, Any]) -> dict[str, Any]:
     return render_project(project_path, output_path)
 
 
+def generate_scene_images_job(payload: dict[str, Any]) -> dict[str, Any]:
+    """Generate scene stills using the local ComfyUI service only."""
+    project_path = payload.get("project_path")
+    if not isinstance(project_path, str) or not project_path.strip():
+        raise TypeError("generate_local_scene_images project_path must be a non-empty string")
+    options = {key: payload[key] for key in ("checkpoint", "width", "height", "steps", "cfg", "timeout_seconds_per_scene", "skip_existing") if key in payload}
+    result = generate_manifest_scene_images(project_path=project_path, **options)
+    if result.get("failed"):
+        raise RuntimeError("Local scene image generation failed")
+    return result
+
+
 def inspect_video_job(payload: dict[str, Any]) -> dict[str, Any]:
     """Run local technical media QA on a supplied video."""
     video_path = payload.get("video_path")
@@ -113,6 +126,7 @@ def inspect_video_job(payload: dict[str, Any]) -> dict[str, Any]:
 DEFAULT_HANDLERS: dict[str, JobHandler] = {
     "draft_script": draft_script_job,
     "plan_scenes": plan_scenes_job,
+    "generate_local_scene_images": generate_scene_images_job,
     "generate_local_narration": synthesize_narration_job,
     "transcribe_local_audio": transcribe_audio_job,
     "render_local_video": render_video_job,
