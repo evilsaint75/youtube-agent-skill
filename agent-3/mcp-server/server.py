@@ -686,6 +686,66 @@ def create_video_workflow_local(
 
 
 @mcp.tool()
+def create_video_workflow_from_editorial_topic_local(
+    channel_id: str,
+    selected_topic_json: str,
+    audience: str,
+    output_path: str,
+    idempotency_key: str,
+    intended_use: str,
+    title: str = "",
+    style: str = "documentary",
+    target_minutes: int = 5,
+    aspect_ratio: str = "16:9",
+    generate_images: bool = False,
+) -> dict[str, Any]:
+    """Start local production from one explicitly selected, previously scored editorial topic.
+
+    Pass one topic object from score_research_candidates_local or
+    rank_editorial_topics_with_channel_analytics. The operator must select the
+    topic; this tool does not automatically choose or publish it. Source and
+    analytics evidence are preserved in workflow metadata for review.
+    """
+    if JOB_STORE_BACKEND != "sqlite":
+        raise ValueError("Production workflow controller currently requires the local SQLite backend")
+    if not isinstance(selected_topic_json, str) or len(selected_topic_json) > 16384:
+        raise ValueError("selected_topic_json must be a bounded JSON object")
+    try:
+        selected = json.loads(selected_topic_json)
+    except json.JSONDecodeError as exc:
+        raise ValueError("selected_topic_json must be valid JSON") from exc
+    if not isinstance(selected, dict):
+        raise ValueError("selected_topic_json must decode to one topic object")  # noqa: TRY004 - public JSON validation contract
+    topic = selected.get("title")
+    score = selected.get("score", selected.get("operator_score"))
+    if not isinstance(topic, str) or not topic.strip():
+        raise ValueError("selected topic must contain a non-empty title")
+    if type(score) not in (int, float) or isinstance(score, bool) or not 0 <= score <= 10:
+        raise ValueError("selected topic must contain a score from 0 to 10")
+    return workflow_controller.create(
+        channel_id=channel_id,
+        topic=topic.strip(),
+        audience=audience,
+        output_path=output_path,
+        idempotency_key=idempotency_key,
+        intended_use=intended_use,
+        title=title or topic.strip(),
+        style=style,
+        target_minutes=target_minutes,
+        aspect_ratio=aspect_ratio,
+        generate_images=generate_images,
+        editorial_context={
+            "selected_score": score,
+            "source": selected.get("source", {}),
+            "analytics_adjustment": selected.get("analytics_adjustment"),
+            "analytics_adjusted_score": selected.get("analytics_adjusted_score"),
+            "channel_analytics_signal": selected.get("channel_analytics_signal", {}),
+            "selection_method": "explicit_operator_selection_from_ranked_topic",
+        },
+    )
+
+
+@mcp.tool()
 def get_video_workflow_local(workflow_id: str) -> dict[str, Any] | None:
     """Synchronise and read workflow progress without approving any stage."""
     if JOB_STORE_BACKEND != "sqlite":
