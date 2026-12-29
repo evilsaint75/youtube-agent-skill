@@ -375,3 +375,23 @@ def test_audit_event_rejects_non_finite_or_non_json_details(tmp_path, details):
             tenant_id="tenant-a", actor="operator", channel_id="channel-a",
             action="test", outcome="recorded", details=details,
         )
+
+@pytest.mark.parametrize("limit", [True, False, 1.5, "10", 0, -1, 1001])
+def test_list_events_rejects_invalid_limits(tmp_path, limit):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    with pytest.raises(ValueError, match="limit"):
+        store.list_events(tenant_id="tenant-a", channel_id="channel-a", limit=limit)
+
+
+@pytest.mark.parametrize("channel_id", [None, 1, [], "   "])
+def test_list_events_rejects_invalid_channel_id(tmp_path, channel_id):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    with pytest.raises(ValueError, match="channel_id"):
+        store.list_events(tenant_id="tenant-a", channel_id=channel_id)
+
+
+@pytest.mark.parametrize("job_id", [1, [], "   "])
+def test_list_events_rejects_invalid_job_id(tmp_path, job_id):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    with pytest.raises(ValueError, match="job_id"):
+        store.list_events(tenant_id="tenant-a", channel_id="channel-a", job_id=job_id)
