@@ -100,7 +100,7 @@ youtube-agent3 doctor
 pytest -q
 ```
 
-The diagnostics command is read-only and does not create, migrate, repair or delete the database. A missing database is reported as a problem rather than silently created by diagnostics. The server itself initialises its local stores when started.
+The diagnostics command is read-only and does not create, migrate, repair or delete the database. A missing database is reported as a problem rather than silently created by diagnostics. The server itself initialises its local stores when started. The local worker prints one JSON status line per handled job attempt, including `audit_recorded`; check this field when reviewing operational output. Worker audit events intentionally omit job payloads and generated content. If an audit write fails, the job result remains persisted and the worker reports `audit_recorded: false` so the missing audit entry is visible.
 
 Before a production render, inspect the project manifest and asset paths, run technical asset/video QA, review captions and factual claims, record human visual and rights decisions, and check the approval-readiness report. Technical checks do not establish factual accuracy, creative quality or legal rights.
 
