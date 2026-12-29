@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from .audit import canonical_scope_hash
 from .domain import Job, JobStatus, utc_now, validate_tenant_id
 
 _ALLOWED_TRANSITIONS: dict[JobStatus, set[JobStatus]] = {
@@ -142,6 +143,7 @@ class JobStore:
             raise TypeError("blocked must be a boolean")
         if not isinstance(payload, dict):
             raise TypeError("payload must be a JSON object")
+        canonical_scope_hash(payload)
         try:
             payload_json = json.dumps(payload, sort_keys=True, allow_nan=False)
         except (TypeError, ValueError) as exc:
