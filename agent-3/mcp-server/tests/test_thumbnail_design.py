@@ -1,0 +1,77 @@
+import subprocess
+
+import pytest
+
+import youtube_agent.thumbnail_design as design
+
+
+@pytest.mark.parametrize("style", design.STYLES)
+@pytest.mark.parametrize("position", design.POSITIONS)
+def test_designed_thumbnail_renders_each_template_and_position(monkeypatch, tmp_path, style, position):
+    source = tmp_path / "source.png"
+    source.write_bytes(b"source")
+    output = tmp_path / "thumb.jpg"
+    captured = {}
+
+    def run(args, **kwargs):
+        captured["args"] = args
+        output.write_bytes(b"jpeg")
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(design, "find_media_binary", lambda _: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(design.subprocess, "run", run)
+    result = design.compose_designed_thumbnail(
+        source, output, "A deliberately long title for wrapping", kicker="FIELD NOTES",
+        style=style, position=position,
+    )
+    assert result["style"] == style
+    assert result["position"] == position
+    assert result["width"] == 1280
+    assert result["height"] == 720
+    assert output.read_bytes() == b"jpeg"
+    assert not (tmp_path / ".thumb.designed-title.txt").exists()
+    assert not (tmp_path / ".thumb.designed-kicker.txt").exists()
+    filters = captured["args"][captured["args"].index("-vf") + 1]
+    assert "drawtext=" in filters
+    assert "scale=1280:720" in filters
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"style": "neon"}, "style must be one of"),
+        ({"position": "center"}, "position must be one of"),
+        ({"title": ""}, "title must contain"),
+    ],
+)
+def test_designed_thumbnail_rejects_invalid_options(tmp_path, kwargs, message):
+    source = tmp_path / "source.png"
+    source.write_bytes(b"source")
+    args = {"image_path": source, "output_path": tmp_path / "thumb.jpg", "title": "Title"}
+    args.update(kwargs)
+    with pytest.raises(ValueError, match=message):
+        design.compose_designed_thumbnail(**args)
+
+
+def test_designed_thumbnail_cleans_temp_files_after_ffmpeg_failure(monkeypatch, tmp_path):
+    source = tmp_path / "source.png"
+    source.write_bytes(b"source")
+    output = tmp_path / "thumb.jpg"
+    monkeypatch.setattr(design, "find_media_binary", lambda _: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(
+        design.subprocess, "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess([], 1, "", "render failed"),
+    )
+    with pytest.raises(RuntimeError, match="render failed"):
+        design.compose_designed_thumbnail(source, output, "Title", kicker="KICKER")
+    assert not output.exists()
+    assert not (tmp_path / ".thumb.designed-title.txt").exists()
+    assert not (tmp_path / ".thumb.designed-kicker.txt").exists()
+
+
+def test_designed_thumbnail_fails_when_ffmpeg_is_missing(monkeypatch, tmp_path):
+    source = tmp_path / "source.png"
+    source.write_bytes(b"source")
+    monkeypatch.setattr(design, "find_media_binary", lambda _: None)
+    with pytest.raises(RuntimeError, match="FFmpeg was not found"):
+        design.compose_designed_thumbnail(source, tmp_path / "thumb.jpg", "Title")
