@@ -37,7 +37,7 @@ On Windows PowerShell, create the environment with `py -3.11 -m venv .venv` and 
 
 ## 3. Database configuration
 
-The server uses `./data/agent3.sqlite3` by default. Override the path with `YOUTUBE_AGENT_DB` before starting the server:
+The server uses `./data/agent3.sqlite3` by default. SQLite is the supported local default. An optional PostgreSQL backend exists for the job store only; claims, experiments and audit/approval remain SQLite-backed. Override the path with `YOUTUBE_AGENT_DB` before starting the server:
 
 macOS/Linux:
 
@@ -54,6 +54,16 @@ python server.py
 ```
 
 A non-secret example is provided in `.env.example`. The current server does not automatically load dotenv files; copy the setting into your shell or MCP client environment. Ensure the database parent directory exists and is writable by the operator account. `YOUTUBE_AGENT_TENANT_ID` optionally sets a static tenant scope (default `default`); it is configuration, not authenticated caller identity.
+
+### Optional PostgreSQL job store
+
+Install the optional driver extra:
+
+```bash
+python -m pip install -e ".[dev,postgres]"
+```
+
+Provision a PostgreSQL database separately, then configure `YOUTUBE_AGENT_JOB_STORE=postgres` and `YOUTUBE_AGENT_DATABASE_URL` in the MCP server process environment. The database URL is a secret; do not commit it or place it in issue reports. Apply `agent-3/mcp-server/migrations/0001_jobs.sql` using a migration-capable database role before starting the server. The application does not automatically migrate PostgreSQL. The PostgreSQL implementation and row-level security cover the `jobs` table only; this does not convert the other SQLite stores or make tenant IDs authenticated identities. Use a dedicated least-privilege runtime role after provisioning and migration. PostgreSQL provisioning, backup, monitoring and operations are outside this local guide.
 
 ## 4. Local provider boundaries
 
@@ -108,4 +118,4 @@ Avoid running unreviewed code against valuable project data. Keep a known-good s
 
 ## 9. Not production deployment
 
-This guide does not supply network ingress, TLS termination, user authentication, tenant isolation, secret management, PostgreSQL, distributed queues, monitoring, high availability or disaster recovery. Do not expose this prototype as a shared hosted service. See the [security threat model](SECURITY_THREAT_MODEL.md), [data retention and deletion policy](DATA_RETENTION_AND_DELETION.md), and [roadmap](ROADMAP.md) for outstanding work.
+This guide does not supply network ingress, TLS termination, authenticated user identity or tenant authorisation, production secret management, PostgreSQL provisioning/operations, distributed queues, monitoring, high availability or disaster recovery. Limited tenant scoping exists in local stores, and PostgreSQL row-level security exists for jobs only; neither is a substitute for trusted caller identity or a complete multi-tenant security boundary. Do not expose this prototype as a shared hosted service. See the [security threat model](SECURITY_THREAT_MODEL.md), [data retention and deletion policy](DATA_RETENTION_AND_DELETION.md), and [roadmap](ROADMAP.md) for outstanding work.
