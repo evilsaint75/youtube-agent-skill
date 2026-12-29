@@ -196,3 +196,9 @@ def test_job_transition_requires_string_error(tmp_path, error):
     )
     with pytest.raises(TypeError, match="error"):
         store.transition(job.id, JobStatus.RUNNING, error=error)
+
+@pytest.mark.parametrize("job_id", [None, 1, [], " "])
+def test_job_lookup_rejects_invalid_job_identity(tmp_path, job_id):
+    store = JobStore(tmp_path / "invalid-lookup-id.sqlite3")
+    with pytest.raises(ValueError, match="job_id"):
+        store.get_job(job_id)
