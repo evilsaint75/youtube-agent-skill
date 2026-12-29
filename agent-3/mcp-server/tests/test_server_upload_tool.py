@@ -221,14 +221,14 @@ def test_end_to_end_approved_private_upload_pipeline_with_synthetic_google_respo
         metadata=metadata,
     )
     request = server.audit_store.request_approval(
-        channel_id="UCsynthetic123",
+        tenant_id="default", channel_id="UCsynthetic123",
         job_id="job-e2e-upload",
         action="upload_private",
         scope=scope,
         requested_by="test-operator-unverified",
     )
     server.audit_store.decide_approval(
-        request["id"],
+        request["id"], tenant_id="default",
         decision="approved",
         decided_by="test-operator-unverified",
         note="Synthetic end-to-end CI approval",
@@ -317,7 +317,7 @@ def test_end_to_end_approved_private_upload_pipeline_with_synthetic_google_respo
     assert requests[0].get_method() == "POST"
     assert requests[1].get_method() == "PUT"
     assert not vault.entries  # session capability deleted after completion
-    events = server.audit_store.list_events(channel_id="UCsynthetic123")
+    events = server.audit_store.list_events(tenant_id="default", channel_id="UCsynthetic123")
     assert any(
         event["action"] == "youtube.upload.private_unlisted"
         and event["outcome"] == "uploaded_verified"
@@ -350,20 +350,21 @@ def test_exact_upload_approval_claim_is_atomic_under_concurrent_calls(monkeypatc
         "privacy_status": "private",
     }
     request = server.audit_store.request_approval(
-        channel_id=scope["channel_id"],
+        tenant_id="default", channel_id=scope["channel_id"],
         job_id=scope["job_id"],
         action="upload_private",
         scope=scope,
         requested_by="test-operator-unverified",
     )
     server.audit_store.decide_approval(
-        request["id"],
+        request["id"], tenant_id="default",
         decision="approved",
         decided_by="test-operator-unverified",
     )
 
     def claim(_index):
         return server.audit_store.claim_exact_approval(
+            tenant_id="default",
             channel_id=scope["channel_id"],
             job_id=scope["job_id"],
             action="upload_private",
@@ -377,7 +378,7 @@ def test_exact_upload_approval_claim_is_atomic_under_concurrent_calls(monkeypatc
 
     # A newly reviewed approval permits a deliberate new upload attempt.
     new_request = server.audit_store.request_approval(
-        channel_id=scope["channel_id"],
+        tenant_id="default", channel_id=scope["channel_id"],
         job_id=scope["job_id"],
         action="upload_private",
         scope=scope,
@@ -385,6 +386,7 @@ def test_exact_upload_approval_claim_is_atomic_under_concurrent_calls(monkeypatc
     )
     server.audit_store.decide_approval(
         new_request["id"],
+        tenant_id="default",
         decision="approved",
         decided_by="test-operator-unverified",
     )

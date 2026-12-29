@@ -92,7 +92,11 @@ def main(
         )
         operator_subject = (authenticate_fn or authenticate_google_operator)(args.channel_id)
         store = AuditApprovalStore(args.db)
+        tenant_id = os.environ.get("YOUTUBE_AGENT_TENANT_ID", "default").strip()
+        if not tenant_id:
+            raise ValueError("YOUTUBE_AGENT_TENANT_ID must not be blank")
         request = store.request_approval(
+            tenant_id=tenant_id,
             channel_id=args.channel_id,
             job_id=args.job_id,
             action="upload_private",
@@ -126,6 +130,7 @@ def main(
     try:
         store.decide_approval(
             request["id"],
+            tenant_id=tenant_id,
             decision=decision,
             decided_by=f"google-oidc:{operator_subject}",
             note="Interactive exact-scope terminal confirmation after verified Google OIDC sign-in and channel-access check.",

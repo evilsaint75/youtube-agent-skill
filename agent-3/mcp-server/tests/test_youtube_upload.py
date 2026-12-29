@@ -62,7 +62,7 @@ def test_upload_refuses_without_exact_approval_and_does_not_call_google(tmp_path
     with pytest.raises(YouTubeUploadError, match="Exact human approval"):
         initiate_resumable_upload(
             access_token="token", granted_scopes=("https://www.googleapis.com/auth/youtube.upload",), file_info=info, metadata=UploadMetadata("Title"),
-            approval_store=approval, channel_id="channel-1", job_id="job-1",
+            approval_store=approval, tenant_id="default", channel_id="channel-1", job_id="job-1",
             opener=lambda *args, **kwargs: pytest.fail("Google must not be called"),
         )
     assert approval.calls[0]["action"] == "upload_private"
@@ -77,7 +77,7 @@ def test_upload_scope_is_required_before_any_approval_or_network_request(tmp_pat
             granted_scopes=("openid", "https://www.googleapis.com/auth/youtube.readonly"),
             file_info=info,
             metadata=UploadMetadata("Title"),
-            approval_store=approval,
+            approval_store=approval, tenant_id="default",
             channel_id="channel",
             job_id="job",
             opener=lambda *args, **kwargs: pytest.fail("Google must not be called"),
@@ -100,7 +100,7 @@ def test_initiate_upload_uses_fixed_endpoint_and_validates_google_session_url(tm
 
     session = initiate_resumable_upload(
         access_token="token", granted_scopes=("https://www.googleapis.com/auth/youtube.upload",), file_info=info, metadata=UploadMetadata("Title", privacy_status="private"),
-        approval_store=approval, channel_id="channel-1", job_id="job-1", opener=opener,
+        approval_store=approval, tenant_id="default", channel_id="channel-1", job_id="job-1", opener=opener,
     )
     request = captured[0]
     assert request.full_url.startswith("https://www.googleapis.com/upload/youtube/v3/videos?")
@@ -127,7 +127,7 @@ def test_initiate_rejects_untrusted_session_url(tmp_path):
     with pytest.raises(YouTubeUploadError, match="unsafe upload session"):
         initiate_resumable_upload(
             access_token="token", granted_scopes=("https://www.googleapis.com/auth/youtube.upload",), file_info=info, metadata=UploadMetadata("Title"),
-            approval_store=Approval(), channel_id="channel", job_id="job",
+            approval_store=Approval(), tenant_id="default", channel_id="channel", job_id="job",
             opener=lambda *args, **kwargs: Response(
                 headers={"Location": "https://attacker.example/session"}
             ),
@@ -141,7 +141,7 @@ def test_reconcile_upload_offset_and_transfer_completed_video(tmp_path):
     approval = Approval()
     session = initiate_resumable_upload(
         access_token="token", granted_scopes=("https://www.googleapis.com/auth/youtube.upload",), file_info=info, metadata=UploadMetadata("Title", privacy_status="unlisted"),
-        approval_store=approval, channel_id="channel", job_id="job",
+        approval_store=approval, tenant_id="default", channel_id="channel", job_id="job",
         opener=lambda *args, **kwargs: Response(
             headers={"Location": "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=session"}
         ),
@@ -177,7 +177,7 @@ def test_transfer_rejects_file_changed_after_approval(tmp_path):
     info = inspect_upload_file(path)
     session = initiate_resumable_upload(
         access_token="token", granted_scopes=("https://www.googleapis.com/auth/youtube.upload",), file_info=info, metadata=UploadMetadata("Title"),
-        approval_store=Approval(), channel_id="channel", job_id="job",
+        approval_store=Approval(), tenant_id="default", channel_id="channel", job_id="job",
         opener=lambda *args, **kwargs: Response(
             headers={"Location": "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&upload_id=session"}
         ),
@@ -219,7 +219,7 @@ def test_transfer_uses_immutable_approved_snapshot_if_source_changes_mid_upload(
         granted_scopes=("https://www.googleapis.com/auth/youtube.upload",),
         file_info=info,
         metadata=UploadMetadata("Title"),
-        approval_store=Approval(),
+        approval_store=Approval(), tenant_id="default",
         channel_id="channel",
         job_id="job",
         opener=lambda *args, **kwargs: Response(

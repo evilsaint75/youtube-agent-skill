@@ -523,6 +523,7 @@ def create_work_item(channel_id: str, kind: str, payload_json: str,
     audit_warning = None
     try:
         audit_store.append_event(
+            tenant_id=JOB_TENANT_ID,
             actor="local-operator-unverified",
             channel_id=channel_id,
             job_id=job.id,
@@ -599,6 +600,7 @@ def _audit_claim_mutation(
     """Record claim-ledger mutation metadata without copying claim or evidence text."""
     try:
         audit_store.append_event(
+            tenant_id=JOB_TENANT_ID,
             actor="local-operator-unverified",
             channel_id=channel_id,
             job_id=None,
@@ -1240,6 +1242,7 @@ def clear_youtube_upload_session(
     )
     if deleted:
         audit_store.append_event(
+            tenant_id=JOB_TENANT_ID,
             actor="local-operator-unverified",
             channel_id=channel_id,
             job_id=job_id,
@@ -1316,6 +1319,7 @@ def upload_youtube_video_private_unlisted(
     )
     if session is None:
         if not audit_store.has_exact_approval(
+            tenant_id=JOB_TENANT_ID,
             channel_id=channel_id,
             job_id=job_id,
             action="upload_private",
@@ -1325,6 +1329,7 @@ def upload_youtube_video_private_unlisted(
                 "Exact upload approval is missing, expired or does not match this file and metadata"
             )
         if not audit_store.claim_exact_approval(
+            tenant_id=JOB_TENANT_ID,
             channel_id=channel_id,
             job_id=job_id,
             action="upload_private",
@@ -1351,6 +1356,7 @@ def upload_youtube_video_private_unlisted(
             approval_store=audit_store,
             channel_id=channel_id,
             job_id=job_id,
+            tenant_id=JOB_TENANT_ID,
         )
         store_resumable_upload_session(
             vault,
@@ -1369,6 +1375,7 @@ def upload_youtube_video_private_unlisted(
     except Exception as exc:
         try:
             audit_store.append_event(
+            tenant_id=JOB_TENANT_ID,
                 actor="local-operator-unverified",
                 channel_id=channel_id,
                 job_id=job_id,
@@ -1431,6 +1438,7 @@ def upload_youtube_video_private_unlisted(
         result["session_cleanup_warning"] = type(exc).__name__
     try:
         audit_store.append_event(
+            tenant_id=JOB_TENANT_ID,
             actor="local-operator-unverified",
             channel_id=channel_id,
             job_id=job_id,

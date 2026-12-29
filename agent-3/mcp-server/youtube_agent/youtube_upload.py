@@ -239,6 +239,7 @@ def initiate_resumable_upload(
     approval_store: Any,
     channel_id: str,
     job_id: str,
+    tenant_id: str,
     opener: Callable[..., Any] | None = None,
 ) -> ResumableUploadSession:
     """Initiate a session only when an exact, unexpired approval exists."""
@@ -250,6 +251,7 @@ def initiate_resumable_upload(
         channel_id=channel_id, job_id=job_id, file_info=file_info, metadata=metadata
     )
     if not approval_store.has_exact_approval(
+        tenant_id=tenant_id,
         channel_id=channel_id, job_id=job_id, action="upload_private", scope=scope
     ):
         raise YouTubeUploadError("Exact human approval for this file and metadata is required")

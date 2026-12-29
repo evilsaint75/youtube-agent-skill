@@ -20,7 +20,7 @@ def test_transition_records_audit_event(tmp_path):
 
     assert result["status"] == "running"
     assert result["audit_recorded"] is True
-    events = audit.list_events(channel_id="channel-a", job_id=job.id)
+    events = audit.list_events(tenant_id="default", channel_id="channel-a", job_id=job.id)
     assert len(events) == 1
     assert events[0]["action"] == "work_item.transition"
     assert events[0]["details"] == {"from_status": "queued", "to_status": "running"}
