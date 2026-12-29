@@ -37,8 +37,6 @@ def test_context_metadata_is_not_an_authenticated_application_principal():
 
 
 def test_context_is_not_injected_when_annotation_is_missing():
-    from mcp.server.fastmcp import Context
-
     app = FastMCP("runtime-context-negative-test")
 
     @app.tool()
