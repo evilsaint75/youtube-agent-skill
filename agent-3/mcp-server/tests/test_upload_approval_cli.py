@@ -42,6 +42,7 @@ def test_interactive_cli_records_exact_approval_for_private_upload(tmp_path):
     store = AuditApprovalStore(tmp_path / "agent3.sqlite3")
     assert result == 0
     assert store.has_exact_approval(
+        tenant_id="default",
         channel_id="UC123", job_id="job-1", action="upload_private", scope=scope
     )
     assert any("NO UPLOAD WILL BE PERFORMED" in line for line in output)
@@ -78,6 +79,7 @@ def test_interactive_cli_rejects_incorrect_confirmation(tmp_path):
         metadata=UploadMetadata("Reviewed title", privacy_status="unlisted", made_for_kids=True),
     )
     assert not store.has_exact_approval(
+        tenant_id="default",
         channel_id="UC123", job_id="job-2", action="upload_private", scope=scope
     )
 
