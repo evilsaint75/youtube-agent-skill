@@ -8,8 +8,8 @@ from pathlib import Path
 from threading import Event, Thread
 from typing import Any
 
-from .comfyui_local import generate_manifest_scene_images
 from .audit import AuditApprovalStore
+from .comfyui_local import generate_manifest_scene_images
 from .local_media import DEFAULT_WHISPER_MODEL, inspect_video, transcribe_audio
 from .local_providers import DEFAULT_LOCAL_MODEL, LocalNarrator, OllamaLocalTextProvider
 from .scene_planner import write_scene_plan
