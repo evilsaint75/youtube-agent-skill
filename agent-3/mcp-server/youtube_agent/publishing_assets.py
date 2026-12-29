@@ -153,7 +153,7 @@ def compose_thumbnail(
 
     font_option = f":fontfile='{filter_path(font)}'" if font else ""
     title_filter = (
-        f"drawtext= textfile='{filter_path(title_file)}'{font_option}"
+        f"drawtext=textfile='{filter_path(title_file)}'{font_option}"
         ":fontcolor=white:fontsize=76:line_spacing=8:borderw=4:"
         "bordercolor=black@0.85:box=1:boxcolor=black@0.58:boxborderw=28:"
         "x=72:y=h-text_h-90"
