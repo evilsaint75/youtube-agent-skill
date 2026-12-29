@@ -26,10 +26,21 @@ def test_runtime_executes_allowlisted_handler_and_persists_result(tmp_path):
 
     assert result == {
         "job_id": job.id, "status": "succeeded",
-        "result": {"script": "About Ancient maps"},
+        "result": {"script": "About Ancient maps"}, "audit_recorded": True,
     }
     assert runtime.get_result(job.id) == {"script": "About Ancient maps"}
     assert JobStore(db).get_job(job.id).status.value == "succeeded"
+    from youtube_agent.audit import AuditApprovalStore
+    events = AuditApprovalStore(db).list_events(
+        tenant_id="default", channel_id="channel-1", job_id=job.id
+    )
+    assert len(events) == 1
+    assert events[0]["action"] == "worker_job_attempt"
+    assert events[0]["outcome"] == "succeeded"
+    assert events[0]["details"] == {
+        "job_kind": "draft_script", "worker_id": "worker-test",
+        "result_persisted": True,
+    }
 
 
 def test_runtime_does_not_execute_unknown_job_kind(tmp_path):
@@ -42,6 +53,7 @@ def test_runtime_does_not_execute_unknown_job_kind(tmp_path):
 
     assert result["status"] == "failed"
     assert result["error"] == "unsupported_job_kind"
+    assert result["audit_recorded"] is True
     assert called == []
     assert runtime.get_result(job.id) is None
 
@@ -60,6 +72,7 @@ def test_runtime_retries_handler_failure_without_exposing_exception(tmp_path):
 
     assert result == {
         "job_id": job.id, "status": "queued", "error": "handler_runtimeerror",
+        "audit_recorded": True,
     }
     assert "private prompt" not in str(result)
     assert runtime.get_result(job.id) is None
@@ -160,3 +173,23 @@ def test_runtime_renews_lease_during_long_running_handler(tmp_path):
     assert runtime.get_result(job.id) == {
         "script": "finished after the original lease window"
     }
+
+
+def test_worker_audit_does_not_include_job_payload(tmp_path):
+    from youtube_agent.audit import AuditApprovalStore
+
+    db = tmp_path / "agent.sqlite3"
+    secret = "operator-private-prompt-marker"
+    job = make_job(db, payload={"topic": secret, "audience": "test"})
+    runtime = LocalJobRuntime(
+        db, "worker-test", handlers={"draft_script": lambda _payload: {"ok": True}},
+    )
+
+    result = runtime.run_once()
+
+    events = AuditApprovalStore(db).list_events(
+        tenant_id="default", channel_id="channel-1", job_id=job.id
+    )
+    assert result["audit_recorded"] is True
+    assert secret not in str(events)
+    assert events[0]["details"]["job_kind"] == "draft_script"
