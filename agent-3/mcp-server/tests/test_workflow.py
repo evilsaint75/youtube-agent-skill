@@ -1,5 +1,6 @@
 import json
 
+from youtube_agent.asset_reviews import AssetReviewStore
 from youtube_agent.runtime import LocalJobRuntime
 from youtube_agent.workflow import LocalWorkflowController
 
@@ -10,7 +11,7 @@ def test_workflow_waits_for_script_review_then_queues_scene_plan(tmp_path):
     controller = LocalWorkflowController(db)
     workflow = controller.create(
         channel_id="channel-1", topic="Ancient maps", audience="curious adults",
-        output_path=str(output), idempotency_key="workflow-1",
+        output_path=str(output), idempotency_key="workflow-1", intended_use="monetized_youtube",
     )
     assert workflow["state"] == "drafting_script"
     assert workflow["draft_job"]["kind"] == "draft_script"
@@ -60,7 +61,7 @@ def test_workflow_cannot_approve_before_script_job_succeeds(tmp_path):
     controller = LocalWorkflowController(tmp_path / "agent.sqlite3")
     workflow = controller.create(
         channel_id="channel-1", topic="Topic", audience="Audience",
-        output_path=str(tmp_path / "project.json"), idempotency_key="not-ready",
+        output_path=str(tmp_path / "project.json"), idempotency_key="not-ready", intended_use="monetized_youtube",
     )
     try:
         controller.approve_script(
@@ -78,7 +79,7 @@ def test_workflow_runs_reviewed_assets_through_narration_subtitles_render_and_qa
     controller = LocalWorkflowController(db)
     workflow = controller.create(
         channel_id="channel-1", topic="Ancient maps", audience="curious adults",
-        output_path=str(manifest_path), idempotency_key="full-local-flow",
+        output_path=str(manifest_path), idempotency_key="full-local-flow", intended_use="monetized_youtube",
     )
     draft_worker = LocalJobRuntime(
         db, "draft-worker",
@@ -155,7 +156,7 @@ def test_workflow_asset_gate_rejects_missing_scene_files(tmp_path):
     controller = LocalWorkflowController(db)
     workflow = controller.create(
         channel_id="channel-1", topic="Topic", audience="Audience",
-        output_path=str(manifest_path), idempotency_key="missing-assets",
+        output_path=str(manifest_path), idempotency_key="missing-assets", intended_use="monetized_youtube",
     )
     worker = LocalJobRuntime(
         db, "draft-worker",
