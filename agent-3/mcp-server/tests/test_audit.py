@@ -227,3 +227,22 @@ def test_approval_reservation_blocks_race_and_can_be_released_for_retry(tmp_path
         action="upload_private", scope=scope, reserved_by="upload-3",
     ) is None
 
+@pytest.mark.parametrize(
+    "scope",
+    [
+        {"value": float("nan")},
+        {"value": float("inf")},
+        {"value": -float("inf")},
+        {"value": object()},
+    ],
+)
+def test_scope_hash_rejects_non_finite_or_non_json_values(scope):
+    with pytest.raises(ValueError, match="finite JSON"):
+        canonical_scope_hash(scope)
+
+
+@pytest.mark.parametrize("scope", [[], "scope", None, 1])
+def test_scope_hash_requires_json_object(scope):
+    with pytest.raises(TypeError, match="JSON object"):
+        canonical_scope_hash(scope)
+
