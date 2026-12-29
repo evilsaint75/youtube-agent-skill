@@ -46,6 +46,7 @@ See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) for the binding project rules, [S
 | Authenticated multi-user approval | Not implemented; non-production end-to-end validation remains required |
 | Durable production workers and approval UI | Not implemented |
 | Local worker execution and outcome auditing | Implemented; each handled attempt appends a payload-free audit event with outcome, job kind, worker ID and safe error code; audit-write success is surfaced in the worker result |
+| Local worker session supervision | Implemented; Windows Task Scheduler and Linux systemd user-service installers with restart backoff, limited user context and local logs; host-level service operation remains operator-managed |
 | Tenant scoping across local stores | Implemented in jobs, claims, experiments and audit/approval using the configured deployment tenant; claims, experiments and audit/approval remain SQLite-backed |
 | Production multi-tenant security | Not implemented; tenant is static per-deployment configuration, not authenticated caller identity; shared multi-tenant serving and independent security review remain outstanding |
 
