@@ -9,7 +9,7 @@
 - [x] Local SQLite job model, idempotent creation and guarded transitions.
 - [x] PostgreSQL job store, migrations and row-level security for jobs; tenant scoping is implemented across jobs, claims, experiments and audit/approval stores. RLS applies to jobs only; claims, experiments and audit/approval remain SQLite-backed, and tenant identity is static per deployment rather than authenticated caller identity.
 - [ ] Distributed durable queue and production worker orchestration.
-- [x] Local-session worker supervisors for Windows Task Scheduler and Linux systemd user services, with restart backoff and bounded log retention; this is not production process orchestration.
+- [x] Local-session worker supervisors for Windows Task Scheduler and Linux systemd user services, with restart backoff and bounded Windows log retention (Linux logs use host journald policy); this is not production process orchestration.
 - [x] Local single-host SQLite worker leases, heartbeat ownership checks, attempt-count fencing across worker restarts (including reused worker IDs), expired-lease recovery and bounded retry backoff; not a distributed queue.
 - [x] Executable local worker dispatch with an explicit handler allow-list, persisted results, bounded retries and one-shot/continuous CLI modes; built-in dispatch supports local Ollama script drafting, scene planning, offline narration, whisper.cpp transcription, FFmpeg rendering and FFmpeg/FFprobe inspection. Full topic-to-video orchestration and production supervision remain open.
 - [x] Append payload-free audit events for each handled worker attempt, including outcome, job kind, worker ID, safe error code and stale-lease conflicts; report whether audit persistence succeeded.
