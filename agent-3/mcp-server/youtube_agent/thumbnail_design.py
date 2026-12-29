@@ -60,28 +60,59 @@ def _read_thumbnail_analysis_image(image_path: Path, cv2: Any) -> Any:
 
 
 def detect_local_faces(image_path: Path) -> list[tuple[float, float, float, float]]:
-    """Return normalised face boxes when optional local OpenCV is installed."""
+    """Detect frontal and profile faces locally, including mirrored profiles."""
     try:
         import cv2
     except ImportError:
         return []
-    cascade_path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
-    if not cascade_path.is_file():
-        return []
+    cascade_dir = Path(cv2.data.haarcascades)
     image = _read_thumbnail_analysis_image(image_path, cv2)
     if image is None:
         return []
-    cascade = cv2.CascadeClassifier(str(cascade_path))
-    if cascade.empty():
-        return []
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    faces = cascade.detectMultiScale(
-        gray, scaleFactor=1.1, minNeighbors=5, minSize=(24, 24),
+    height, width = gray.shape[:2]
+    detections: list[tuple[float, float, float, float]] = []
+    cascade_names = (
+        "haarcascade_frontalface_default.xml",
+        "haarcascade_profileface.xml",
     )
-    return [
-        (float(x), float(y), float(face_width), float(face_height))
-        for x, y, face_width, face_height in faces
-    ]
+    for cascade_name in cascade_names:
+        cascade_path = cascade_dir / cascade_name
+        if not cascade_path.is_file():
+            continue
+        cascade = cv2.CascadeClassifier(str(cascade_path))
+        if cascade.empty():
+            continue
+        for x, y, face_width, face_height in cascade.detectMultiScale(
+            gray, scaleFactor=1.1, minNeighbors=5, minSize=(24, 24),
+        ):
+            detections.append((float(x), float(y), float(face_width), float(face_height)))
+        if cascade_name == "haarcascade_profileface.xml":
+            flipped = cv2.flip(gray, 1)
+            for x, y, face_width, face_height in cascade.detectMultiScale(
+                flipped, scaleFactor=1.1, minNeighbors=5, minSize=(24, 24),
+            ):
+                detections.append((
+                    float(width - x - face_width), float(y),
+                    float(face_width), float(face_height),
+                ))
+
+    # Suppress duplicate boxes from overlapping frontal/profile detections.
+    unique: list[tuple[float, float, float, float]] = []
+    for candidate in sorted(detections, key=lambda box: box[2] * box[3], reverse=True):
+        x, y, box_width, box_height = candidate
+        duplicate = False
+        for other_x, other_y, other_width, other_height in unique:
+            intersection_width = max(0.0, min(x + box_width, other_x + other_width) - max(x, other_x))
+            intersection_height = max(0.0, min(y + box_height, other_y + other_height) - max(y, other_y))
+            intersection = intersection_width * intersection_height
+            union = box_width * box_height + other_width * other_height - intersection
+            if union > 0 and intersection / union >= 0.35:
+                duplicate = True
+                break
+        if not duplicate:
+            unique.append(candidate)
+    return unique
 
 
 def score_local_visual_saliency(
