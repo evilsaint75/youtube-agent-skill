@@ -317,7 +317,7 @@ def test_end_to_end_approved_private_upload_pipeline_with_synthetic_google_respo
     assert requests[0].get_method() == "POST"
     assert requests[1].get_method() == "PUT"
     assert not vault.entries  # session capability deleted after completion
-    events = server.audit_store.list_events(tenant_id="tenant-a", channel_id="UCsynthetic123")
+    events = server.audit_store.list_events(tenant_id="default", channel_id="UCsynthetic123")
     assert any(
         event["action"] == "youtube.upload.private_unlisted"
         and event["outcome"] == "uploaded_verified"
@@ -385,6 +385,7 @@ def test_exact_upload_approval_claim_is_atomic_under_concurrent_calls(monkeypatc
     )
     server.audit_store.decide_approval(
         new_request["id"],
+        tenant_id="default",
         decision="approved",
         decided_by="test-operator-unverified",
     )
