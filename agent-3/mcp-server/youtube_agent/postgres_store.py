@@ -38,8 +38,7 @@ class PostgresJobStore:
         self._dict_row = dict_row
 
     def _connect(self, tenant_id: str):
-        if not isinstance(tenant_id, str) or not tenant_id.strip():
-            raise ValueError("tenant_id is required for PostgreSQL operations")
+        tenant_id = validate_tenant_id(tenant_id)
         connection = self._psycopg.connect(
             self.database_url, row_factory=self._dict_row
         )
