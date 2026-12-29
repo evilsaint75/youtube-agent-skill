@@ -86,3 +86,14 @@ def test_compose_thumbnail_rejects_invalid_title_and_missing_font(tmp_path: Path
         compose_thumbnail(
             source, tmp_path / "out.jpg", "A title", font_path=tmp_path / "missing.ttf"
         )
+
+
+def test_compose_thumbnail_rejects_same_path_and_non_jpeg_output(tmp_path: Path):
+    from youtube_agent.publishing_assets import compose_thumbnail
+
+    source = tmp_path / "frame.jpg"
+    source.write_bytes(b"image")
+    with pytest.raises(ValueError, match="different files"):
+        compose_thumbnail(source, source, "A title")
+    with pytest.raises(ValueError, match="jpg or jpeg"):
+        compose_thumbnail(source, tmp_path / "out.png", "A title")
