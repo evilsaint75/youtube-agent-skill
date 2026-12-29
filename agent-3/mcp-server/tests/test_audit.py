@@ -291,3 +291,62 @@ def test_scope_hash_rejects_nonstandard_json_types(scope):
     with pytest.raises((ValueError, TypeError)):
         canonical_scope_hash(scope)
 
+
+@pytest.mark.parametrize("decision", [None, 1, [], {}])
+def test_approval_decision_rejects_non_string_decision(tmp_path, decision):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    request = store.request_approval(
+        tenant_id="tenant-a", channel_id="channel-a", job_id="job-1",
+        action="upload_private", scope={}, requested_by="operator",
+    )
+    with pytest.raises(ValueError, match="decision"):
+        store.decide_approval(
+            request["id"], tenant_id="tenant-a", decision=decision, decided_by="operator",
+        )
+
+
+@pytest.mark.parametrize("decided_by", [None, 1, [], "   "])
+def test_approval_decision_rejects_invalid_actor(tmp_path, decided_by):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    request = store.request_approval(
+        tenant_id="tenant-a", channel_id="channel-a", job_id="job-1",
+        action="upload_private", scope={}, requested_by="operator",
+    )
+    with pytest.raises(ValueError, match="decided_by"):
+        store.decide_approval(
+            request["id"], tenant_id="tenant-a", decision="approved", decided_by=decided_by,
+        )
+
+
+@pytest.mark.parametrize("consumed_by", [None, 1, [], "   "])
+def test_approval_claim_rejects_invalid_consumer(tmp_path, consumed_by):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    with pytest.raises(ValueError, match="consumed_by"):
+        store.claim_exact_approval(
+            tenant_id="tenant-a", channel_id="channel-a", job_id="job-1",
+            action="upload_private", scope={}, consumed_by=consumed_by,
+        )
+
+
+@pytest.mark.parametrize("reservation_id,consumed_by", [("   ", "worker"), ("id", None), ("id", 1), ("id", "   ")])
+def test_finalize_reservation_rejects_invalid_identity(tmp_path, reservation_id, consumed_by):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    with pytest.raises(ValueError, match="reservation_id and consumed_by"):
+        store.finalize_approval_reservation(reservation_id, consumed_by=consumed_by)
+
+
+@pytest.mark.parametrize("reservation_id", [None, 1, [], "   "])
+def test_release_reservation_rejects_invalid_identity(tmp_path, reservation_id):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    with pytest.raises(ValueError, match="reservation_id"):
+        store.release_approval_reservation(reservation_id)
+
+
+@pytest.mark.parametrize("details", [[], "text", 1])
+def test_audit_event_rejects_non_object_details(tmp_path, details):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    with pytest.raises(ValueError, match="details"):
+        store.append_event(
+            tenant_id="tenant-a", actor="operator", channel_id="channel-a",
+            action="test", outcome="recorded", details=details,
+        )
