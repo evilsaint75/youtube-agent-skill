@@ -174,6 +174,7 @@ def test_upload_mcp_tool_does_not_transfer_when_approval_claim_loses_race(monkey
         server, "_refresh_channel_access_token",
         lambda *_args: ("access-token", 3600, (YOUTUBE_UPLOAD_SCOPE,)),
     )
+    monkeypatch.setattr(server, "load_resumable_upload_session", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(server, "initiate_resumable_upload", lambda **_kwargs: object())
     monkeypatch.setattr(
         server, "store_resumable_upload_session",
