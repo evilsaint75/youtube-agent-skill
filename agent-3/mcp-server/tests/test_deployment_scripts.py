@@ -1,6 +1,4 @@
 """Static checks for local worker service installer scripts."""
-from __future__ import annotations
-
 import pathlib
 import shutil
 import subprocess
