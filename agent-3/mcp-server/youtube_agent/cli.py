@@ -60,19 +60,35 @@ def list_workflows(database: str | Path) -> list[dict[str, object]]:
         if not exists:
             return []
         rows = db.execute(
-            "SELECT id, channel_id, state, config_json, created_at, updated_at "
+            "SELECT id, channel_id, state, config_json, draft_job_id, scene_job_id, created_at, updated_at "
             "FROM production_workflows ORDER BY updated_at DESC, id"
         ).fetchall()
+        has_jobs = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='jobs'"
+        ).fetchone()
+        job_rows = db.execute("SELECT id, kind, status FROM jobs").fetchall() if has_jobs else []
+    job_status = {job_id: {"kind": kind, "status": status} for job_id, kind, status in job_rows}
     workflows = []
-    for workflow_id, channel_id, state, config_json, created_at, updated_at in rows:
+    for workflow_id, channel_id, state, config_json, draft_job_id, scene_job_id, created_at, updated_at in rows:
         try:
             config = json.loads(config_json)
         except (TypeError, json.JSONDecodeError):
             config = {}
+        job_ids = [draft_job_id, scene_job_id]
+        if isinstance(config, dict):
+            job_ids.extend(
+                value for key, value in config.items()
+                if key.endswith("_job_id") and isinstance(value, str)
+            )
+        stage_jobs = [
+            {"job_id": job_id, **job_status[job_id]}
+            for job_id in dict.fromkeys(job_ids) if job_id in job_status
+        ]
         workflows.append({
             "workflow_id": workflow_id, "channel_id": channel_id, "state": state,
             "title": config.get("title") if isinstance(config, dict) else None,
             "topic": config.get("topic") if isinstance(config, dict) else None,
+            "stage_jobs": stage_jobs,
             "created_at": created_at, "updated_at": updated_at,
         })
     return workflows
