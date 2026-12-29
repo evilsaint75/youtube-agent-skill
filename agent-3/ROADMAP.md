@@ -11,7 +11,7 @@
 - [ ] Distributed durable queue and production worker orchestration.
 - [x] Local single-host SQLite worker leases, heartbeat ownership checks, expired-lease recovery and bounded retry backoff; not a distributed queue.
 - [x] Executable local worker dispatch with an explicit handler allow-list, persisted results, bounded retries and one-shot/continuous CLI modes; built-in dispatch supports local Ollama script drafting, scene planning, offline narration, whisper.cpp transcription, FFmpeg rendering and FFmpeg/FFprobe inspection. Full topic-to-video orchestration and production supervision remain open.
-- [x] Persisted local script-to-scene workflow controller with idempotent creation, worker-result synchronisation, explicit operator script approval, and a pause for scene/asset review; end-to-end orchestration through asset generation, narration, render and QA remains open.
+- [x] Persisted local workflow controller with idempotent script and scene planning, explicit script approval, operator asset-file and rights attestation, offline narration, Whisper subtitle generation, FFmpeg rendering and technical media inspection; the workflow pauses for final human review. Visual asset generation itself remains operator-supplied, and public upload/publication remain separate approval-gated operations.
 - [x] Local append-only audit log and expiring exact-scope approval store (channel/job/action/scope-hash bound); production identity, distributed storage and tamper-evident export remain future work.
 - [x] Read-only CLI status/doctor diagnostics and documented local database selection; deployment configuration remains future work.
 
