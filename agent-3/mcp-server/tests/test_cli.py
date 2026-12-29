@@ -194,14 +194,18 @@ def test_recover_command_dry_run_reports_without_mutating(tmp_path, capsys):
         channel_id="channel-1", kind="draft_script", payload={},
         idempotency_key="cli-orphan-dry-run", tenant_id="default",
     )
+    old_updated_at = (datetime.now().astimezone() - timedelta(seconds=600)).isoformat()
     with sqlite3.connect(database) as db:
-        db.execute("UPDATE jobs SET status='running' WHERE id=?", (job.id,))
-    future = (datetime.fromisoformat(job.created_at) + timedelta(seconds=600)).isoformat()
+        db.execute(
+            "UPDATE jobs SET status='running', updated_at=? WHERE id=?",
+            (old_updated_at, job.id),
+        )
     from youtube_agent.worker import WorkerLeaseStore
 
-    WorkerLeaseStore(database).recover_orphaned_jobs(
-        min_age_seconds=300, now=future, dry_run=True
+    eligible = WorkerLeaseStore(database).recover_orphaned_jobs(
+        min_age_seconds=300, dry_run=True
     )
+    assert eligible == [job.id]
     assert JobStore(database).get_job(job.id).status.value == "running"
 
     exit_code = main([
