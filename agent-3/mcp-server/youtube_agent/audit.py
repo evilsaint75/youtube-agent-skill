@@ -313,6 +313,8 @@ class AuditApprovalStore:
         of claiming approval again. A fresh upload needs a fresh approval.
         """
         tenant_id = validate_tenant_id(tenant_id)
+        if any(not isinstance(value, str) or not value.strip() for value in (channel_id, job_id, action)):
+            raise ValueError("channel_id, job_id and action are required strings")
         if not isinstance(consumed_by, str) or not consumed_by.strip():
             raise ValueError("consumed_by is required")
         digest = canonical_scope_hash(scope)
@@ -359,6 +361,8 @@ class AuditApprovalStore:
         Expired reservations can be reclaimed after a process crash.
         """
         tenant_id = validate_tenant_id(tenant_id)
+        if any(not isinstance(value, str) or not value.strip() for value in (channel_id, job_id, action)):
+            raise ValueError("channel_id, job_id and action are required strings")
         if not isinstance(reserved_by, str) or not reserved_by.strip():
             raise ValueError("reserved_by is required")
         if (
