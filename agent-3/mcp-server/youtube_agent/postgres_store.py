@@ -9,7 +9,7 @@ import json
 import os
 from typing import Any
 
-from .domain import Job, JobStatus, utc_now
+from .domain import Job, JobStatus, utc_now, validate_tenant_id
 from .store import _ALLOWED_TRANSITIONS, JobConflictError
 
 
@@ -38,8 +38,7 @@ class PostgresJobStore:
         self._dict_row = dict_row
 
     def _connect(self, tenant_id: str):
-        if not isinstance(tenant_id, str) or not tenant_id.strip():
-            raise ValueError("tenant_id is required for PostgreSQL operations")
+        tenant_id = validate_tenant_id(tenant_id)
         connection = self._psycopg.connect(
             self.database_url, row_factory=self._dict_row
         )

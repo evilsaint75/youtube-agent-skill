@@ -12,6 +12,18 @@ def utc_now() -> str:
     return datetime.now(UTC).isoformat()
 
 
+def validate_tenant_id(value: str) -> str:
+    """Validate a deployment tenant key; this does not authenticate its caller."""
+    if not isinstance(value, str):
+        raise TypeError("tenant_id must be a string")
+    tenant_id = value.strip()
+    if not tenant_id or len(tenant_id) > 128:
+        raise ValueError("tenant_id must contain 1 to 128 characters")
+    if any(ord(char) < 32 or ord(char) == 127 for char in tenant_id):
+        raise ValueError("tenant_id must not contain control characters")
+    return tenant_id
+
+
 class JobStatus(StrEnum):
     BLOCKED = "blocked"
     QUEUED = "queued"

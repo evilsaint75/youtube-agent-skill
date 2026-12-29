@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from .domain import utc_now
+from .domain import utc_now, validate_tenant_id
 
 
 def canonical_scope_hash(scope: dict[str, Any]) -> str:
@@ -134,6 +134,7 @@ class AuditApprovalStore:
         self, *, tenant_id: str, actor: str, channel_id: str, action: str, outcome: str,
         job_id: str | None = None, details: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        tenant_id = validate_tenant_id(tenant_id)
         if not actor.strip() or not channel_id.strip() or not action.strip():
             raise ValueError("actor, channel_id and action are required")
         event = {
@@ -154,6 +155,7 @@ class AuditApprovalStore:
     def list_events(
         self, *, tenant_id: str, channel_id: str, job_id: str | None = None, limit: int = 100,
     ) -> list[dict[str, Any]]:
+        tenant_id = validate_tenant_id(tenant_id)
         if not 1 <= limit <= 1000:
             raise ValueError("limit must be between 1 and 1000")
         query = "SELECT * FROM audit_events WHERE tenant_id = ? AND channel_id = ?"
@@ -176,6 +178,7 @@ class AuditApprovalStore:
         self, *, tenant_id: str, channel_id: str, job_id: str, action: str, scope: dict[str, Any],
         requested_by: str, ttl_seconds: int = 900,
     ) -> dict[str, Any]:
+        tenant_id = validate_tenant_id(tenant_id)
         if not all(value.strip() for value in (channel_id, job_id, action, requested_by)):
             raise ValueError("channel_id, job_id, action and requested_by are required")
         if not 1 <= ttl_seconds <= 86400:
@@ -207,6 +210,7 @@ class AuditApprovalStore:
     def decide_approval(
         self, request_id: str, *, tenant_id: str, decision: str, decided_by: str, note: str = "",
     ) -> dict[str, Any]:
+        tenant_id = validate_tenant_id(tenant_id)
         if decision not in {"approved", "rejected"}:
             raise ValueError("decision must be approved or rejected")
         if not decided_by.strip():
@@ -252,6 +256,7 @@ class AuditApprovalStore:
         Resumable retries use their already-persisted OS-vault session instead
         of claiming approval again. A fresh upload needs a fresh approval.
         """
+        tenant_id = validate_tenant_id(tenant_id)
         if not consumed_by or not consumed_by.strip():
             raise ValueError("consumed_by is required")
         digest = canonical_scope_hash(scope)
@@ -291,6 +296,7 @@ class AuditApprovalStore:
     def has_exact_approval(
         self, *, tenant_id: str, channel_id: str, job_id: str, action: str, scope: dict[str, Any],
     ) -> bool:
+        tenant_id = validate_tenant_id(tenant_id)
         digest = canonical_scope_hash(scope)
         with self._connect() as db:
             row = db.execute(

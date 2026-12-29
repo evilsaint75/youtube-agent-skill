@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-from .domain import Job, JobStatus, utc_now
+from .domain import Job, JobStatus, utc_now, validate_tenant_id
 
 _ALLOWED_TRANSITIONS: dict[JobStatus, set[JobStatus]] = {
     JobStatus.BLOCKED: {JobStatus.QUEUED, JobStatus.CANCELLED},
@@ -126,7 +126,8 @@ class JobStore:
         blocked: bool = False,
         tenant_id: str,
     ) -> Job:
-        if not tenant_id.strip() or not channel_id.strip() or not kind.strip() or not idempotency_key.strip():
+        tenant_id = validate_tenant_id(tenant_id)
+        if not channel_id.strip() or not kind.strip() or not idempotency_key.strip():
             raise ValueError("tenant_id, channel_id, kind and idempotency_key are required")
         job = Job.new(
             tenant_id=tenant_id,
@@ -156,6 +157,7 @@ class JobStore:
             return self._decode(row)
 
     def get_job(self, job_id: str, *, tenant_id: str = "default") -> Job | None:
+        tenant_id = validate_tenant_id(tenant_id)
         with self._connect() as db:
             row = db.execute(
                 "SELECT * FROM jobs WHERE id = ? AND tenant_id = ?", (job_id, tenant_id)
@@ -170,6 +172,7 @@ class JobStore:
         tenant_id: str = "default",
         error: str | None = None,
     ) -> Job:
+        tenant_id = validate_tenant_id(tenant_id)
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(

@@ -32,6 +32,7 @@ from youtube_agent.comfyui_local import (
     generate_manifest_scene_images,
 )
 from youtube_agent.credentials import KeyringCredentialVault
+from youtube_agent.domain import validate_tenant_id
 from youtube_agent.editorial import plan_series, score_topic
 from youtube_agent.evidence_scene_plan import write_evidence_linked_scene_plan
 from youtube_agent.experiments import ExperimentRegistry
@@ -92,9 +93,9 @@ DEFAULT_DB = Path(os.environ.get("YOUTUBE_AGENT_DB", "./data/agent3.sqlite3"))
 JOB_STORE_BACKEND = os.environ.get("YOUTUBE_AGENT_JOB_STORE", "sqlite").strip().lower()
 # Static deployment configuration for the current single-tenant MCP server.
 # This is not derived from a caller-controlled tool argument or authenticated identity.
-JOB_TENANT_ID = os.environ.get("YOUTUBE_AGENT_TENANT_ID", "default").strip()
-if not JOB_TENANT_ID:
-    raise ValueError("YOUTUBE_AGENT_TENANT_ID must not be blank")
+JOB_TENANT_ID = validate_tenant_id(
+    os.environ.get("YOUTUBE_AGENT_TENANT_ID", "default")
+)
 store = create_job_store(DEFAULT_DB, backend=JOB_STORE_BACKEND)
 claim_store = ClaimLedgerStore(DEFAULT_DB)
 experiment_registry = ExperimentRegistry(DEFAULT_DB)
