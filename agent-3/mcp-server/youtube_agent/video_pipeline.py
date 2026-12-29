@@ -164,7 +164,8 @@ def validate_project(project: dict[str, Any]) -> ValidationReport:
             subtitle_path = (base / subtitles).resolve()
             if subtitle_path.is_relative_to(base) and subtitle_path.is_file():
                 from youtube_agent.caption_verification import (
-                    CaptionVerificationError, verify_caption_transcript,
+                    CaptionVerificationError,
+                    verify_caption_transcript,
                 )
                 try:
                     caption_report = verify_caption_transcript(
