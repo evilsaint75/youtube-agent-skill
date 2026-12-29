@@ -47,6 +47,36 @@ def inspect_database(database: str | Path) -> dict[str, object]:
     return report
 
 
+def list_workflows(database: str | Path) -> list[dict[str, object]]:
+    """Return a read-only summary of persisted production workflows."""
+    path = Path(database).expanduser()
+    if not path.is_file():
+        return []
+    uri = path.resolve().as_uri() + "?mode=ro"
+    with sqlite3.connect(uri, uri=True, timeout=5) as db:
+        exists = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='production_workflows'"
+        ).fetchone()
+        if not exists:
+            return []
+        rows = db.execute(
+            "SELECT id, channel_id, state, config_json, created_at, updated_at "
+            "FROM production_workflows ORDER BY updated_at DESC, id"
+        ).fetchall()
+    workflows = []
+    for workflow_id, channel_id, state, config_json, created_at, updated_at in rows:
+        try:
+            config = json.loads(config_json)
+        except (TypeError, json.JSONDecodeError):
+            config = {}
+        workflows.append({
+            "workflow_id": workflow_id, "channel_id": channel_id, "state": state,
+            "title": config.get("title") if isinstance(config, dict) else None,
+            "topic": config.get("topic") if isinstance(config, dict) else None,
+            "created_at": created_at, "updated_at": updated_at,
+        })
+    return workflows
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="youtube-agent3",
@@ -61,7 +91,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print machine-readable JSON.",
     )
     parser.add_argument(
-        "command", choices=("status", "doctor", "worker"),
+        "command", choices=("status", "doctor", "worker", "workflows"),
         help="status summarizes the database; doctor checks health; worker runs queued local jobs.",
     )
     parser.add_argument(
@@ -81,6 +111,25 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "workflows":
+        try:
+            workflows = list_workflows(args.db)
+        except (sqlite3.Error, OSError, ValueError) as exc:
+            print(f"Unable to read workflows: {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 1
+        if args.as_json:
+            print(json.dumps({"workflows": workflows}, indent=2, sort_keys=True))
+        elif not workflows:
+            print("No persisted workflows found.")
+        else:
+            for item in workflows:
+                print(
+                    f"{item['workflow_id']}  {item['state']}  "
+                    f"{item['title'] or item['topic'] or '(untitled)'}  "
+                    f"channel={item['channel_id']}"
+                )
+        return 0
+
     if args.command == "worker":
         if not 0.1 <= args.poll_seconds <= 60:
             print("poll-seconds must be between 0.1 and 60", file=sys.stderr)
