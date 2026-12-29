@@ -293,3 +293,13 @@ def test_face_detection_includes_profile_faces_and_mirrored_profiles(monkeypatch
     faces = design.detect_local_faces(source)
 
     assert faces == [(5.0, 4.0, 10.0, 10.0), (14.0, 4.0, 10.0, 10.0)]
+
+
+def test_face_detection_falls_back_when_opencv_is_unavailable(monkeypatch, tmp_path):
+    import sys
+
+    source = tmp_path / "source.png"
+    source.write_bytes(b"source")
+    monkeypatch.setitem(sys.modules, "cv2", None)
+
+    assert design.detect_local_faces(source) == []
