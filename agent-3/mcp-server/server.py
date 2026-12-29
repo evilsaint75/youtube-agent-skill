@@ -19,6 +19,7 @@ from mcp.server.fastmcp import FastMCP
 from youtube_agent.analytics_insights import (
     summarize_content_type_report,
     summarize_daily_report,
+    rank_topics_with_channel_analytics,
     summarize_video_cohorts,
     summarize_weekly_report,
 )
@@ -150,6 +151,7 @@ def agent3_status() -> dict[str, Any]:
             "OS-vault-backed resumable upload session persistence and server-offset reconciliation",
             "read-only YouTube Analytics reports with separate explicit analytics-scope consent",
             "deterministic daily analytics summaries with weighted view duration, half-period comparisons and cautious investigation prompts",
+            "editorial topic re-ranking using a capped lexical-overlap signal from read-only date-range channel video analytics",
             "read-only per-video analytics comparisons with title metadata and date-range views/watch-time ranking",
             "single-video audience-retention curves from YouTube Analytics retention reports",
             "publication-month video cohorts and runtime-band summaries with period views and watch-time metrics",
@@ -1289,6 +1291,47 @@ def get_youtube_video_performance(
         "method_note": "Analytics metrics cover the selected date range; public metadata counts may be cumulative and are shown separately.",
         "credential_expires_in": expires_in,
         "granted_scopes": list(scopes),
+    }
+
+
+@mcp.tool()
+def rank_editorial_topics_with_channel_analytics(
+    account_subject: str,
+    channel_id: str,
+    start_date: str,
+    end_date: str,
+    topics_json: str,
+    limit: int = 50,
+) -> dict[str, Any]:
+    """Re-rank scored editorial topics using read-only, date-range channel video analytics.
+
+    topics_json is an array of already-scored topic objects (for example the
+    output of score_research_candidates_local). Matching uses title-word overlap
+    with historical video titles and applies only a small, capped descriptive
+    adjustment when at least two videos match. This is not semantic research,
+    causal learning or a performance forecast.
+    """
+    if not isinstance(topics_json, str) or len(topics_json) > 512 * 1024:
+        raise ValueError("topics_json must be a bounded JSON array")
+    try:
+        topics = json.loads(topics_json)
+    except json.JSONDecodeError as exc:
+        raise ValueError("topics_json must be valid JSON") from exc
+    if isinstance(topics, dict) and isinstance(topics.get("topics"), list):
+        topics = topics["topics"]
+    if not isinstance(topics, list):
+        raise ValueError("topics_json must decode to an array of scored topics")
+    performance = get_youtube_video_performance(
+        account_subject, channel_id, start_date, end_date, limit
+    )
+    result = rank_topics_with_channel_analytics(topics, performance["videos"])
+    return {
+        **result,
+        "start_date": start_date,
+        "end_date": end_date,
+        "analytics_truncated": performance["truncated"],
+        "credential_expires_in": performance["credential_expires_in"],
+        "granted_scopes": performance["granted_scopes"],
     }
 
 
