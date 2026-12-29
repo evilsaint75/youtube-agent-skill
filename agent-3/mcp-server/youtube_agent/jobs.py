@@ -15,7 +15,7 @@ def transition_work_item(
     job_id: str,
     channel_id: str,
     new_status: str,
-    tenant_id: str = "default",
+    tenant_id: str,
 ) -> dict[str, Any]:
     """Transition a channel-scoped job and record its state change.
 
