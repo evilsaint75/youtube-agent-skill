@@ -37,8 +37,8 @@ from youtube_agent.credentials import KeyringCredentialVault
 from youtube_agent.domain import validate_tenant_id
 from youtube_agent.editorial import plan_series, score_topic
 from youtube_agent.evidence_scene_plan import write_evidence_linked_scene_plan
-from youtube_agent.feeds import PublicFeedDiscovery
 from youtube_agent.experiments import ExperimentRegistry
+from youtube_agent.feeds import PublicFeedDiscovery
 from youtube_agent.google_oauth import (
     authorize_google_desktop,
     list_authenticated_youtube_channels,
