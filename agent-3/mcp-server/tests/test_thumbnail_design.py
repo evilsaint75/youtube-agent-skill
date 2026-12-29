@@ -318,10 +318,10 @@ def test_real_opencv_thumbnail_analysis_pipeline(tmp_path):
     assert analysed.shape == (36, 64, 3)
 
     regions = {
-        "top": (0, 12, 0, 52),
-        "bottom": (24, 36, 0, 52),
-        "left": (7, 29, 0, 25),
-        "right": (7, 29, 39, 64),
+        "top": (0, 12, 3, 60),
+        "bottom": (24, 36, 3, 60),
+        "left": (7, 29, 3, 53),
+        "right": (7, 29, 11, 61),
     }
     scores = design.score_local_visual_saliency(source, regions)
     assert set(scores) == set(regions)
@@ -335,3 +335,27 @@ def test_real_opencv_thumbnail_analysis_pipeline(tmp_path):
         and x + width <= 64.0 and y + height <= 36.0
         for x, y, width, height in faces
     )
+
+
+def test_auto_position_scores_full_left_and_right_text_footprints(monkeypatch, tmp_path):
+    source = tmp_path / "source.png"
+    source.write_bytes(b"source")
+    pixels = bytes(64 * 36)
+    captured = {}
+
+    monkeypatch.setattr(
+        design.subprocess, "run",
+        lambda args, **kwargs: subprocess.CompletedProcess(args, 0, pixels, b""),
+    )
+    monkeypatch.setattr(design, "detect_local_faces", lambda _path: [])
+    monkeypatch.setattr(
+        design, "score_local_visual_saliency",
+        lambda _path, regions: captured.update(regions) or {name: 0.0 for name in regions},
+    )
+
+    design.choose_low_complexity_position(source, "/usr/bin/ffmpeg")
+
+    assert captured["left"] == (7, 29, 3, 53)
+    assert captured["right"] == (7, 29, 11, 61)
+    assert captured["left"][3] - captured["left"][2] > 40
+    assert captured["right"][3] - captured["right"][2] > 40
