@@ -17,6 +17,7 @@ def test_audit_events_are_channel_scoped_and_append_only(tmp_path):
     path = tmp_path / "audit.sqlite3"
     store = AuditApprovalStore(path)
     event = store.append_event(
+        tenant_id="tenant-a",
         actor="operator", channel_id="channel-a", job_id="job-1",
         action="render", outcome="succeeded", details={"artifact": "video.mp4"},
     )
@@ -31,24 +32,30 @@ def test_exact_approval_is_bound_to_action_job_and_scope(tmp_path):
     store = AuditApprovalStore(tmp_path / "audit.sqlite3")
     scope = {"video_id": "draft-1", "privacy": "private", "scheduled_at": None}
     request = store.request_approval(
+        tenant_id="tenant-a",
         channel_id="channel-a", job_id="job-1", action="upload_private",
         scope=scope, requested_by="operator",
     )
     assert not store.has_exact_approval(
+        tenant_id="tenant-a",
         channel_id="channel-a", job_id="job-1", action="upload_private", scope=scope
     )
     store.decide_approval(request["id"], decision="approved", decided_by="operator")
     assert store.has_exact_approval(
+        tenant_id="tenant-a",
         channel_id="channel-a", job_id="job-1", action="upload_private", scope=scope
     )
     assert not store.has_exact_approval(
+        tenant_id="tenant-a",
         channel_id="channel-a", job_id="job-1", action="publish_public", scope=scope
     )
     assert not store.has_exact_approval(
+        tenant_id="tenant-a",
         channel_id="channel-a", job_id="job-1",
         action="upload_private", scope={**scope, "privacy": "public"},
     )
     assert not store.has_exact_approval(
+        tenant_id="tenant-a",
         channel_id="channel-b", job_id="job-1", action="upload_private", scope=scope
     )
 
@@ -56,11 +63,13 @@ def test_exact_approval_is_bound_to_action_job_and_scope(tmp_path):
 def test_rejected_approval_does_not_authorize_and_decision_is_immutable(tmp_path):
     store = AuditApprovalStore(tmp_path / "audit.sqlite3")
     request = store.request_approval(
+        tenant_id="tenant-a",
         channel_id="channel-a", job_id="job-1", action="publish_public",
         scope={"video_id": "v1"}, requested_by="operator",
     )
     store.decide_approval(request["id"], decision="rejected", decided_by="operator")
     assert not store.has_exact_approval(
+        tenant_id="tenant-a",
         channel_id="channel-a", job_id="job-1",
         action="publish_public", scope={"video_id": "v1"},
     )
@@ -72,6 +81,7 @@ def test_approval_requests_are_append_only(tmp_path):
     path = tmp_path / "audit.sqlite3"
     store = AuditApprovalStore(path)
     request = store.request_approval(
+        tenant_id="tenant-a",
         channel_id="channel-a", job_id="job-1", action="upload_private",
         scope={"file_sha256": "abc"}, requested_by="operator",
     )
@@ -85,9 +95,56 @@ def test_approval_requests_are_append_only(tmp_path):
 def test_expired_approval_cannot_be_decided(tmp_path):
     store = AuditApprovalStore(tmp_path / "audit.sqlite3")
     request = store.request_approval(
+        tenant_id="tenant-a",
         channel_id="channel-a", job_id="job-1", action="publish_public",
         scope={"video_id": "v1"}, requested_by="operator", ttl_seconds=1,
     )
     time.sleep(1.05)
     with pytest.raises(ValueError, match="expired"):
         store.decide_approval(request["id"], decision="approved", decided_by="operator")
+
+
+def test_audit_events_and_approval_records_are_tenant_isolated(tmp_path):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    event = store.append_event(
+        tenant_id="tenant-a", actor="operator", channel_id="shared-channel",
+        action="test", outcome="recorded",
+    )
+    assert store.list_events(tenant_id="tenant-a", channel_id="shared-channel")[0]["id"] == event["id"]
+    assert store.list_events(tenant_id="tenant-b", channel_id="shared-channel") == []
+
+    scope = {"video_id": "tenant-a-video"}
+    request = store.request_approval(
+        tenant_id="tenant-a", channel_id="shared-channel", job_id="job-1",
+        action="upload_private", scope=scope, requested_by="operator",
+    )
+    store.decide_approval(
+        request["id"], tenant_id="tenant-a", decision="approved", decided_by="operator",
+    )
+    assert store.has_exact_approval(
+        tenant_id="tenant-a", channel_id="shared-channel", job_id="job-1",
+        action="upload_private", scope=scope,
+    )
+    assert not store.has_exact_approval(
+        tenant_id="tenant-b", channel_id="shared-channel", job_id="job-1",
+        action="upload_private", scope=scope,
+    )
+    assert not store.claim_exact_approval(
+        tenant_id="tenant-b", channel_id="shared-channel", job_id="job-1",
+        action="upload_private", scope=scope, consumed_by="other-tenant",
+    )
+    assert store.claim_exact_approval(
+        tenant_id="tenant-a", channel_id="shared-channel", job_id="job-1",
+        action="upload_private", scope=scope, consumed_by="operator",
+    )
+
+
+def test_legacy_audit_records_migrate_to_default_tenant(tmp_path):
+    path = tmp_path / "legacy.sqlite3"
+    store = AuditApprovalStore(path)
+    event = store.append_event(
+        tenant_id="default", actor="operator", channel_id="channel-a",
+        action="legacy", outcome="recorded",
+    )
+    assert store.list_events(tenant_id="default", channel_id="channel-a")[0]["id"] == event["id"]
+    assert store.list_events(tenant_id="tenant-a", channel_id="channel-a") == []
