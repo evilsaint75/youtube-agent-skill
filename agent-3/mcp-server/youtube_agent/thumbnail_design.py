@@ -235,9 +235,9 @@ def compose_designed_thumbnail(
         "output": str(output), "width": 1280, "height": 720, "format": "jpeg",
         "style": style, "position": position, "title": title.strip(),
         "kicker": kicker.strip(), "composed": True, "draft_only": True,
-        "automatic_subject_detection": False,
+        "automatic_subject_detection": False,\n        "automatic_face_detection": bool(position_details.get("face_avoidance_applied", False)),
         "automatic_position_selection": bool(position_scores),
         "position_complexity_scores": position_scores,
         "position_analysis": position_details,
-        "note": "Automatic placement minimises edge density; it does not identify people or semantic subjects. Review that text does not cover the subject before publishing.",
+        "note": "Automatic placement minimises edge density and, with optional OpenCV, avoids detected faces; it does not recognise general objects. Review that text does not cover the subject before publishing.",
     }
