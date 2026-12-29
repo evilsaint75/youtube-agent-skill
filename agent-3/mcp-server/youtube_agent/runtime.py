@@ -103,7 +103,7 @@ def generate_scene_images_job(payload: dict[str, Any]) -> dict[str, Any]:
     project_path = payload.get("project_path")
     if not isinstance(project_path, str) or not project_path.strip():
         raise TypeError("generate_local_scene_images project_path must be a non-empty string")
-    options = {key: payload[key] for key in ("checkpoint", "width", "height", "steps", "cfg", "timeout_seconds_per_scene", "skip_existing") if key in payload}
+    options = {key: payload[key] for key in ("scene_indices", "checkpoint", "width", "height", "steps", "cfg", "timeout_seconds_per_scene", "skip_existing") if key in payload}
     result = generate_manifest_scene_images(project_path=project_path, **options)
     if result.get("status") != "completed":
         raise RuntimeError("Local scene image generation failed")
