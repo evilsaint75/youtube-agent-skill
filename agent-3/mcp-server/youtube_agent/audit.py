@@ -19,8 +19,16 @@ from .domain import utc_now, validate_tenant_id
 
 
 def canonical_scope_hash(scope: dict[str, Any]) -> str:
-    """Hash a canonical JSON representation so approval is bound to exact parameters."""
-    encoded = json.dumps(scope, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    """Hash a finite JSON object so approval binds to unambiguous exact parameters."""
+    if not isinstance(scope, dict):
+        raise TypeError("approval scope must be a JSON object")
+    try:
+        encoded = json.dumps(
+            scope, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            allow_nan=False,
+        )
+    except (TypeError, ValueError) as exc:
+        raise ValueError("approval scope must contain only finite JSON values") from exc
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
