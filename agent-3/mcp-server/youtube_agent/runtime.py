@@ -7,9 +7,9 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+from .comfyui_local import generate_manifest_scene_images
 from .local_media import DEFAULT_WHISPER_MODEL, inspect_video, transcribe_audio
 from .local_providers import DEFAULT_LOCAL_MODEL, LocalNarrator, OllamaLocalTextProvider
-from .comfyui_local import generate_manifest_scene_images
 from .scene_planner import write_scene_plan
 from .video_pipeline import render_project
 from .worker import WorkerLeaseStore
