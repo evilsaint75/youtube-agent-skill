@@ -24,7 +24,7 @@ def test_workflow_waits_for_script_review_then_queues_scene_plan(tmp_path):
         }},
     )
     worker.run_once()
-    waiting = controller.sync(workflow["workflow_id"])
+    waiting = controller.sync_active()[0]
     assert waiting["state"] == "awaiting_script_review"
     assert waiting["script_approval_required"] is True
     assert waiting["scene_plan_job"] is None
