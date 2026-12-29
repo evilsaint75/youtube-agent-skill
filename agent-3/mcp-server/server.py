@@ -136,6 +136,7 @@ def agent3_status() -> dict[str, Any]:
             "local 1280x720 JPEG thumbnail frame extraction from rendered video",
             "local FFmpeg text-composed thumbnail drafts with optional operator-supplied fonts",
             "local designed thumbnail templates with four styles, four operator-selected text positions and local font discovery",
+            "automatic thumbnail text-region selection using full-footprint edge density, optional OpenCV saliency and frontal/profile-face avoidance; not semantic subject detection",
             "local-model factual claim candidate extraction (verbatim only; unsaved and unverified)",
             "operator-selected RSS/Atom research discovery with bounded SSRF-safe retrieval, source provenance and explicit human review",
             "provenance-preserving ranking of discovered research leads using explicit operator-rated editorial signals",
