@@ -21,6 +21,7 @@
 - [x] Constrained RSS/Atom candidate discovery from explicitly operator-selected feeds, with source metadata, publication dates, provenance and safe URL validation. General web/topic discovery, competitor monitoring, source-quality scoring, production network sandboxing and operational security review remain outstanding.
 - [x] Topic scoring and series planning (local operator-supplied scoring implemented; automated topic discovery, trend signals and competitor monitoring remain future work).
 - [x] Research-to-editorial handoff: rank discovered RSS/Atom candidates using explicit operator ratings while preserving source IDs and provenance; automatic ratings and truth assessment remain out of scope.
+- [x] Analytics-informed editorial review: add a capped, explainable title-overlap signal from read-only date-range video performance; at least two historical matches are required, and the heuristic is not causal learning or a forecast.
 - [x] Local script drafting, channel style profiles, deterministic structured scene plans and an MCP export tool for explicit evidence-linked claim references. Script drafting remains model-generated and requires operator fact review; claim links are never inferred and truth assessment is not automated.
 - [x] Claim ledger MVP: local-model verbatim candidate suggestions, operator-supplied source evidence, provenance hashes, explicit review history and fail-closed contradictory-evidence checks. Automated source retrieval, source-quality scoring and truth assessment remain future work.
 
