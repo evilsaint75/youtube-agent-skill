@@ -30,3 +30,14 @@ def test_free_generation_requires_verified_allowance():
 def test_unknown_and_sensitive_actions_fail_closed():
     assert evaluate_action("invent_action").decision == Decision.DENY
     assert evaluate_action("delete_video", has_exact_approval=True).decision == Decision.DENY
+
+
+def test_local_production_pipeline_actions_are_allowed_without_paid_quota():
+    for action in (
+        "plan_scenes",
+        "generate_local_narration",
+        "transcribe_local_audio",
+        "render_local_video",
+        "inspect_local_video",
+    ):
+        assert evaluate_action(action).decision == Decision.ALLOW
