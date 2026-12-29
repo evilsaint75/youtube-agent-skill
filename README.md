@@ -96,7 +96,7 @@ This project is a prototype. In particular:
 - Claim evidence is operator-supplied and must be assessed by a person.
 - Asset rights records are human attestations, not legal advice or legal clearance.
 - Generated image models have their own licences and use restrictions; check them before commercial or monetised use.
-- Tenant scoping is implemented across jobs, claims, experiments and audit/approval stores using a static per-deployment tenant setting. PostgreSQL row-level security currently covers the jobs table only; the other stores remain SQLite-backed. The configured tenant is not authenticated caller identity, so this is not a production multi-user security boundary. Legacy claim/source databases may also need a table-rebuild migration before independent cross-tenant duplicate writes are possible.
+- Tenant scoping is implemented across jobs, claims, experiments and audit/approval stores using a static per-deployment tenant setting. PostgreSQL row-level security currently covers the jobs table only; the other stores remain SQLite-backed. The configured tenant is not authenticated caller identity, so this is not a production multi-user security boundary. Legacy claim/source databases are upgraded by the tenant-aware table-rebuild migration; back up existing databases before upgrading.
 - Distributed workers, authenticated independent approver roles, trusted identity propagation, production deployment controls, live PostgreSQL isolation validation and independent security review remain outstanding.
 
 ## Safety and cost rules
