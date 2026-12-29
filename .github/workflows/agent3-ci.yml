@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: agent3-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     strategy:
