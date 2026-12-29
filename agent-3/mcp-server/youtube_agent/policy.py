@@ -23,6 +23,7 @@ ACTION_TIERS: dict[str, str] = {
     "draft_script": "draft",
     "draft_metadata": "draft",
     "plan_scenes": "draft",
+    "generate_local_scene_images": "local_free",
     "inspect_local_video": "read_only",
     "draft_thumbnail": "draft",
     "generate_local_narration": "local_free",
