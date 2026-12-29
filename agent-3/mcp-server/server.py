@@ -416,6 +416,7 @@ def export_evidence_linked_scene_plan_local(
         project_id=project_id,
         scene_claims=scene_claims,
         claim_store=claim_store,
+        tenant_id=JOB_TENANT_ID,
     )
 
 
@@ -722,7 +723,7 @@ def render_faceless_video(project_path: str, output_path: str) -> dict[str, Any]
     Approval readiness fails closed unless rights, subtitles, claim-ledger review,
     and automated QA pass. This does not publish, upload, or verify rights.
     """
-    return render_project(project_path, output_path, claim_store=claim_store)
+    return render_project(project_path, output_path, claim_store=claim_store, tenant_id=JOB_TENANT_ID)
 
 
 
