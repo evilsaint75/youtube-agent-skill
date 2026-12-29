@@ -93,7 +93,7 @@ class ExperimentRegistry:
                 db.execute("UPDATE experiments SET updated_at=? WHERE id=? AND tenant_id=?", (now, experiment_id, tenant_id))
             db.execute("INSERT INTO experiment_events VALUES (?, ?, 'note', ?, ?, ?)",
                        (str(uuid.uuid4()), experiment_id, note, json.dumps(metrics or {}, sort_keys=True), now))
-            return self.get(experiment_id, db=db)
+            return self.get(experiment_id, tenant_id=tenant_id, db=db)
 
     def get(self, experiment_id: str, *, tenant_id: str, db=None) -> dict[str, Any]:
         if db is None:
