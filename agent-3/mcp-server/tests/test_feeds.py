@@ -1,7 +1,8 @@
 """Tests for operator-selected RSS and Atom discovery."""
 import pytest
 
-from youtube_agent.feeds import parse_feed
+from youtube_agent.feeds import PublicFeedDiscovery, parse_feed
+from youtube_agent.research import RetrievedResearchSource
 from youtube_agent.research import ResearchSourceError
 
 
@@ -68,3 +69,37 @@ def test_feed_resolves_relative_links_and_rejects_non_http_links():
       <link>javascript:alert(1)</link></item></channel></rss>"""
     with pytest.raises(ResearchSourceError):
         parse_feed(unsafe, feed_url="https://example.org/feed.xml")
+
+
+def test_public_feed_discovery_fetches_only_explicit_urls_and_deduplicates():
+    class FakeFetcher:
+        def __init__(self):
+            self.urls = []
+
+        def fetch(self, url, *, title):
+            self.urls.append(url)
+            return RetrievedResearchSource(
+                url=url,
+                final_url=url,
+                title=title,
+                content_type="application/rss+xml",
+                content_text='<rss><channel><title>Desk</title><item><title>Story</title><link>https://example.org/story</link></item></channel></rss>',
+                content_sha256="a" * 64,
+                byte_count=120,
+                accessed_at="2026-12-29T12:00:00+00:00",
+            )
+
+    fetcher = FakeFetcher()
+    provider = PublicFeedDiscovery(fetcher)
+    found = provider.discover(["https://example.org/a.xml", "https://example.org/b.xml"])
+    assert fetcher.urls == ["https://example.org/a.xml", "https://example.org/b.xml"]
+    assert len(found) == 1
+    assert found[0].title == "Story"
+
+
+def test_public_feed_discovery_rejects_empty_or_duplicate_feed_lists():
+    provider = PublicFeedDiscovery()
+    with pytest.raises(ResearchSourceError):
+        provider.discover([])
+    with pytest.raises(ResearchSourceError):
+        provider.discover(["https://example.org/feed", "https://example.org/feed"])
