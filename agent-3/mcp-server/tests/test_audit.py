@@ -275,3 +275,19 @@ def test_approval_reservation_rejects_invalid_lease_limits(tmp_path, lease_secon
             lease_seconds=lease_seconds,
         )
 
+@pytest.mark.parametrize(
+    "scope",
+    [
+        {"nested": {"value": float("nan")}},
+        {"nested": [float("inf")]},
+        {1: "numeric key"},
+        {"nested": {False: "boolean key"}},
+        {"value": ("tuple", "is not JSON")},
+        {"value": b"bytes are not JSON"},
+        {"value": "\ud800"},
+    ],
+)
+def test_scope_hash_rejects_nonstandard_json_types(scope):
+    with pytest.raises((ValueError, TypeError)):
+        canonical_scope_hash(scope)
+
