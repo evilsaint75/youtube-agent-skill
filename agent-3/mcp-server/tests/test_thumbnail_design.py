@@ -138,3 +138,27 @@ def test_auto_position_avoids_detected_face_region(monkeypatch, tmp_path):
     assert result["position_analysis"]["detected_face_count"] == 1
     assert result["position_analysis"]["face_overlap_scores"]["top"] > 0
     assert result["position_analysis"]["face_overlap_scores"]["bottom"] == 0
+
+
+def test_auto_position_avoids_high_saliency_region(monkeypatch, tmp_path):
+    source = tmp_path / "source.png"
+    source.write_bytes(b"source")
+    output = tmp_path / "auto.jpg"
+
+    def run(args, **kwargs):
+        if "pipe:1" in args:
+            return subprocess.CompletedProcess(args, 0, bytes(64 * 36), b"")
+        output.write_bytes(b"jpeg")
+        return subprocess.CompletedProcess(args, 0, b"", b"")
+
+    monkeypatch.setattr(design, "find_media_binary", lambda _: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(design.subprocess, "run", run)
+    monkeypatch.setattr(design, "detect_local_faces", lambda _: [])
+    monkeypatch.setattr(
+        design, "score_local_visual_saliency",
+        lambda _path, regions: {name: (0.9 if name == "top" else 0.0) for name in regions},
+    )
+    result = design.compose_designed_thumbnail(source, output, "A title", position="auto")
+    assert result["position"] == "bottom"
+    assert result["position_analysis"]["visual_saliency_scores"]["top"] == 0.9
+    assert result["position_analysis"]["visual_saliency_scores"]["bottom"] == 0.0
