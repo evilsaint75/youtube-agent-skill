@@ -7,6 +7,7 @@ automatic subject detection.
 from __future__ import annotations
 
 import subprocess
+import sys
 import textwrap
 from pathlib import Path
 from typing import Any
@@ -15,6 +16,28 @@ from youtube_agent.local_media import find_media_binary
 
 STYLES = ("bold", "editorial", "cinematic", "minimal")
 POSITIONS = ("bottom", "top", "left", "right")
+
+
+def default_local_font() -> Path | None:
+    """Find a bundled system font without downloading or calling a service."""
+    if sys.platform == "win32":
+        candidates = [
+            Path("C:/Windows/Fonts/arialbd.ttf"),
+            Path("C:/Windows/Fonts/Arial.ttf"),
+            Path("C:/Windows/Fonts/calibrib.ttf"),
+        ]
+    elif sys.platform == "darwin":
+        candidates = [
+            Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf"),
+            Path("/System/Library/Fonts/Supplemental/Helvetica.ttc"),
+        ]
+    else:
+        candidates = [
+            Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+            Path("/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf"),
+            Path("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
+        ]
+    return next((candidate for candidate in candidates if candidate.is_file()), None)
 
 
 def compose_designed_thumbnail(
