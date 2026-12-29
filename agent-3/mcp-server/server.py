@@ -107,8 +107,8 @@ audit_store = AuditApprovalStore(DEFAULT_DB)
 def agent3_status() -> dict[str, Any]:
     """Report implemented capabilities and honest implementation boundaries."""
     return {
-        "name": "YouTube Agent 3.0", "version": "1.0.0",
-        "status": "local_ai_production_slice",
+        "name": "YouTube Agent 3.0", "version": "1.0.0rc1",
+        "status": "local_prototype",
         "implemented": [
             "MCP server and configurable SQLite/PostgreSQL work-item persistence",
             "idempotent work-item creation and guarded state transitions",
