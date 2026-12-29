@@ -408,7 +408,9 @@ def test_end_to_end_approved_private_upload_pipeline_with_synthetic_google_respo
             privacy_status=metadata.privacy_status,
             made_for_kids=metadata.made_for_kids,
         )
-    assert len(requests) == 2
+    # Replay is rejected after a fresh session-init POST; no second PUT occurs.
+    assert len(requests) == 3
+    assert [request.get_method() for request in requests] == ["POST", "PUT", "POST"]
 
 def test_exact_upload_approval_claim_is_atomic_under_concurrent_calls(monkeypatch, tmp_path):
     server = load_server(monkeypatch, tmp_path)
