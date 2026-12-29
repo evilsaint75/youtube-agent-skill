@@ -15,7 +15,7 @@ from typing import Any
 from youtube_agent.local_media import find_media_binary
 
 STYLES = ("bold", "editorial", "cinematic", "minimal")
-POSITIONS = ("bottom", "top", "left", "right")
+POSITIONS = ("bottom", "top", "left", "right", "auto")
 
 
 def default_local_font() -> Path | None:
@@ -40,6 +40,42 @@ def default_local_font() -> Path | None:
     return next((candidate for candidate in candidates if candidate.is_file()), None)
 
 
+def choose_low_complexity_position(
+    image_path: Path,
+    ffmpeg: str,
+) -> tuple[str, dict[str, float]]:
+    """Choose the least visually busy broad text region using a local edge map.
+
+    This is a composition heuristic, not semantic subject or face detection.
+    """
+    command = [
+        ffmpeg, "-v", "error", "-i", str(image_path), "-frames:v", "1",
+        "-vf", "scale=64:36:flags=area,edgedetect=low=0.08:high=0.2,format=gray",
+        "-f", "rawvideo", "pipe:1",
+    ]
+    result = subprocess.run(command, capture_output=True, check=False)
+    expected = 64 * 36
+    if result.returncode or len(result.stdout) < expected:
+        detail = result.stderr.decode("utf-8", errors="replace")[-300:] if result.stderr else "edge map unavailable"
+        raise RuntimeError(f"Could not analyse thumbnail composition: {detail}")
+    pixels = result.stdout[:expected]
+    regions = {
+        "top": (0, 12, 0, 52),
+        "bottom": (24, 36, 0, 52),
+        "left": (7, 29, 0, 25),
+        "right": (7, 29, 39, 64),
+    }
+    scores = {}
+    for name, (y0, y1, x0, x1) in regions.items():
+        values = [
+            pixels[y * 64 + x]
+            for y in range(y0, y1)
+            for x in range(x0, x1)
+        ]
+        scores[name] = sum(values) / (255.0 * len(values))
+    return min(scores, key=scores.get), scores
+
+
 def compose_designed_thumbnail(
     image_path: str | Path,
     output_path: str | Path,
@@ -50,7 +86,7 @@ def compose_designed_thumbnail(
     position: str = "bottom",
     font_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Render a 1280x720 designed JPEG with selectable visual treatment."""
+    """Render a 1280x720 designed JPEG; auto selects the least edge-dense text region."""
     source = Path(image_path).expanduser().resolve()
     output = Path(output_path).expanduser().resolve()
     if not source.is_file():
