@@ -55,3 +55,16 @@ def test_feed_limit_is_bounded_and_duplicate_entries_are_removed():
     assert len(parse_feed(xml, feed_url="https://example.org/feed", limit=2)) == 1
     with pytest.raises(ResearchSourceError):
         parse_feed(xml, feed_url="https://example.org/feed", limit=0)
+
+
+
+def test_feed_resolves_relative_links_and_rejects_non_http_links():
+    xml = """<rss><channel><title>Desk</title>
+      <item><title>Relative source</title><link>/story/1</link></item>
+    </channel></rss>"""
+    sources = parse_feed(xml, feed_url="https://example.org/feeds/news.xml")
+    assert sources[0].url == "https://example.org/story/1"
+    unsafe = """<rss><channel><item><title>Unsafe</title>
+      <link>javascript:alert(1)</link></item></channel></rss>"""
+    with pytest.raises(ResearchSourceError):
+        parse_feed(unsafe, feed_url="https://example.org/feed.xml")
