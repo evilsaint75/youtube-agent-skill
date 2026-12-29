@@ -153,3 +153,33 @@ def test_queue_diagnostics_identify_running_jobs_without_leases(tmp_path):
 
     assert report["ok"] is True
     assert report["running_without_lease"] == [job.id]
+
+
+def test_recover_command_requeues_old_orphaned_job(tmp_path, capsys):
+    from datetime import datetime, timedelta
+
+    database = tmp_path / "agent3.sqlite3"
+    store = JobStore(database)
+    job = store.create_job(
+        channel_id="channel-1", kind="draft_script", payload={},
+        idempotency_key="cli-orphan-recovery", tenant_id="default",
+    )
+    with sqlite3.connect(database) as db:
+        db.execute("UPDATE jobs SET status='running' WHERE id=?", (job.id,))
+    future = (datetime.fromisoformat(job.created_at) + timedelta(seconds=600)).isoformat()
+    from youtube_agent.worker import WorkerLeaseStore
+
+    recovered = WorkerLeaseStore(database).recover_orphaned_jobs(
+        min_age_seconds=300, now=future
+    )
+    assert recovered == [job.id]
+    assert JobStore(database).get_job(job.id).status.value == "queued"
+
+
+def test_recover_command_does_not_create_missing_database(tmp_path, capsys):
+    database = tmp_path / "missing.sqlite3"
+
+    exit_code = main(["--db", str(database), "recover"])
+
+    assert exit_code == 1
+    assert not database.exists()
