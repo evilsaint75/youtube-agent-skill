@@ -185,6 +185,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.command == "recover":
         from .worker import WorkerLeaseStore
 
+        if not args.db.expanduser().is_file():
+            print("Database file does not exist; no recovery was performed.", file=sys.stderr)
+            return 1
         try:
             recovered = WorkerLeaseStore(args.db).recover_orphaned_jobs(
                 min_age_seconds=args.min_age_seconds
