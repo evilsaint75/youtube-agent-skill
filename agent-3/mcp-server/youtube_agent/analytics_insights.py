@@ -1,8 +1,8 @@
 """Deterministic, evidence-bounded summaries of YouTube Analytics reports."""
 from __future__ import annotations
 
-from datetime import date
 import re
+from datetime import date
 from statistics import median
 from typing import Any
 
