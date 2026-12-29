@@ -40,7 +40,7 @@ def compose_designed_thumbnail(
         raise ValueError("title must contain 1 to 100 characters")
     if not isinstance(kicker, str) or len(kicker) > 40:
         raise ValueError("kicker must be at most 40 characters")
-    if any(ord(c) < 32 and c not in "\\n\\t" for c in title):
+    if any(ord(c) < 32 and c not in "\n\t" for c in title):
         raise ValueError("title contains unsupported control characters")
     if any(ord(c) < 32 for c in kicker):
         raise ValueError("kicker contains unsupported control characters")
@@ -84,7 +84,7 @@ def compose_designed_thumbnail(
         return str(path).replace("\\\\", "\\\\\\\\").replace(":", "\\\\:").replace("'", "\\\\'")
 
     font_arg = f":fontfile='{escape_filter_path(font)}'" if font else ""
-    title_text = "\\n".join(textwrap.wrap(title.strip(), width=22 if position in {"left", "right"} else 25,
+    title_text = "\n".join(textwrap.wrap(title.strip(), width=22 if position in {"left", "right"} else 25,
                                               break_long_words=True, break_on_hyphens=False))
     title_filter = (
         f"drawtext=textfile='{escape_filter_path(title_file)}'{font_arg}"
