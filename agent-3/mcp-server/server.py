@@ -60,8 +60,8 @@ from youtube_agent.oauth import (
     YOUTUBE_ANALYTICS_READONLY_SCOPE,
     YOUTUBE_UPLOAD_SCOPE,
 )
-from youtube_agent.publishing_assets import compose_thumbnail
 from youtube_agent.policy import action_tier
+from youtube_agent.publishing_assets import compose_thumbnail
 from youtube_agent.production_profiles import (
     list_channel_style_profiles,
     load_channel_style_profile,
