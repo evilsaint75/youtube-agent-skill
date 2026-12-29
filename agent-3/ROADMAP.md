@@ -54,7 +54,8 @@
 - [x] Read-only YouTube channel metadata/statistics and recent-video MCP operations with channel-scoped credential refresh.
 - [x] Read-only YouTube Analytics reporting with separately consented analytics scope and bounded report parameters.
 - [x] Private/unlisted resumable upload with separate upload-scope consent, single-use exact file/metadata approval, interactive terminal confirmation, MCP execution, immutable source snapshots, OS-vault-backed resumable session persistence and server-offset reconciliation. Authenticated multi-user approval and non-production end-to-end validation remain.
-- [ ] Exact approval for scheduling and public publishing.
+- [x] Publishing/scheduling approval design documented in [PUBLISHING_APPROVAL_ADR.md](PUBLISHING_APPROVAL_ADR.md): separate post-upload transition, exact video/channel/metadata/timestamp scope, precondition re-read, least-privilege OAuth consent, reconciliation and required tests. Implementation and live non-production validation remain open.
+- [ ] Implement exact approval and guarded state transition for scheduling and public publishing.
 
 ## Phase 5 — Growth intelligence
 - [x] Deterministic daily analytics summaries with weighted view duration, half-period comparisons and cautious investigation prompts.
