@@ -148,6 +148,52 @@ def test_upload_mcp_tool_does_not_consume_approval_when_session_initiation_fails
     assert audit.claimed == []
 
 
+def test_upload_mcp_tool_does_not_transfer_when_approval_claim_loses_race(monkeypatch, tmp_path):
+    server = load_server(monkeypatch, tmp_path)
+
+    class LostClaimStore(FakeAuditStore):
+        def claim_exact_approval(self, **kwargs):
+            self.claimed.append(kwargs)
+            return False
+
+    audit = LostClaimStore(True)
+    monkeypatch.setattr(server, "audit_store", audit)
+    monkeypatch.setattr(server, "KeyringCredentialVault", lambda: object())
+    monkeypatch.setattr(
+        server, "load_channel_refresh_token",
+        lambda *_args: {"scopes": [YOUTUBE_UPLOAD_SCOPE]},
+    )
+    monkeypatch.setattr(
+        server, "inspect_upload_file",
+        lambda _path: {
+            "file_sha256": "6" * 64, "file_size": 123,
+            "mime_type": "video/mp4", "path": "/tmp/draft.mp4",
+        },
+    )
+    monkeypatch.setattr(
+        server, "_refresh_channel_access_token",
+        lambda *_args: ("access-token", 3600, (YOUTUBE_UPLOAD_SCOPE,)),
+    )
+    monkeypatch.setattr(server, "initiate_resumable_upload", lambda **_kwargs: object())
+    monkeypatch.setattr(
+        server, "store_resumable_upload_session",
+        lambda *_args, **_kwargs: pytest.fail("losing caller must not persist its session"),
+    )
+    monkeypatch.setattr(
+        server, "transfer_resumable_upload",
+        lambda *_args, **_kwargs: pytest.fail("losing caller must not transfer video bytes"),
+    )
+
+    with pytest.raises(PermissionError, match="already been used"):
+        server.upload_youtube_video_private_unlisted(
+            account_subject="subject", channel_id="UC123", job_id="job-race",
+            video_path="/tmp/draft.mp4", title="Title", privacy_status="private",
+            made_for_kids=False,
+        )
+
+    assert audit.claimed
+
+
 def test_upload_mcp_tool_reuses_persisted_session_after_transfer_interruption(monkeypatch, tmp_path):
     server = load_server(monkeypatch, tmp_path)
     audit = FakeAuditStore(True)
