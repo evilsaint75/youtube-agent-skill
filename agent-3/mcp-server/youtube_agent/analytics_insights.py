@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import date
+import re
 from statistics import median
 from typing import Any
 
@@ -258,8 +259,6 @@ def rank_topics_with_channel_analytics(
     }
 
     def tokens(value: str) -> set[str]:
-        import re
-
         return {
             word for word in re.findall(r"[a-z0-9]{3,}", value.casefold())
             if word not in stop_words
@@ -268,7 +267,7 @@ def rank_topics_with_channel_analytics(
     valid_videos: list[dict[str, Any]] = []
     for video in videos:
         if not isinstance(video, dict):
-            raise ValueError("video analytics entries must be objects")
+            raise ValueError("video analytics entries must be objects")  # noqa: TRY004 - public report validation contract
         title, views, minutes = video.get("title"), video.get("views"), video.get("estimated_minutes_watched")
         if not isinstance(title, str) or not title.strip():
             continue
@@ -279,7 +278,7 @@ def rank_topics_with_channel_analytics(
     ranked: list[dict[str, Any]] = []
     for topic in topics:
         if not isinstance(topic, dict) or not isinstance(topic.get("title"), str):
-            raise ValueError("each scored topic must contain a title")
+            raise ValueError("each scored topic must contain a title")  # noqa: TRY004 - public JSON validation contract
         topic_tokens = tokens(topic["title"])
         matches = []
         for video in valid_videos:
