@@ -151,19 +151,14 @@ class WorkerLeaseStore:
         current = now or utc_now()
         expiry = (datetime.fromisoformat(current) + timedelta(seconds=lease_seconds)).isoformat()
         attempt = self._lease_attempts.get(job_id)
+        if attempt is None:
+            return False
         with sqlite3.connect(self.database, timeout=10) as db:
-            if attempt is None:
-                result = db.execute(
-                    "UPDATE worker_leases SET heartbeat_at=?, expires_at=? "
-                    "WHERE job_id=? AND worker_id=? AND expires_at>?",
-                    (current, expiry, job_id, worker_id, current),
-                )
-            else:
-                result = db.execute(
-                    "UPDATE worker_leases SET heartbeat_at=?, expires_at=? "
-                    "WHERE job_id=? AND worker_id=? AND attempt_count=? AND expires_at>?",
-                    (current, expiry, job_id, worker_id, attempt, current),
-                )
+            result = db.execute(
+                "UPDATE worker_leases SET heartbeat_at=?, expires_at=? "
+                "WHERE job_id=? AND worker_id=? AND attempt_count=? AND expires_at>?",
+                (current, expiry, job_id, worker_id, attempt, current),
+            )
             return result.rowcount == 1
 
     def finish(self, job_id: str, worker_id: str, *, succeeded: bool,
@@ -183,9 +178,9 @@ class WorkerLeaseStore:
             lease = db.execute("SELECT * FROM worker_leases WHERE job_id=?", (job_id,)).fetchone()
             expected_attempt = self._lease_attempts.get(job_id)
             if (
-                lease is None or lease["worker_id"] != worker_id
+                expected_attempt is None or lease is None or lease["worker_id"] != worker_id
                 or lease["expires_at"] <= current
-                or (expected_attempt is not None and lease["attempt_count"] != expected_attempt)
+                or lease["attempt_count"] != expected_attempt
             ):
                 self._lease_attempts.pop(job_id, None)
                 raise JobConflictError("Worker does not own an active lease for this job")
