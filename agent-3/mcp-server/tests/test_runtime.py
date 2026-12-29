@@ -269,3 +269,26 @@ def test_runtime_rejects_invalid_result_size_limit(tmp_path, limit):
 def test_runtime_rejects_invalid_worker_limits(tmp_path, option, value):
     with pytest.raises(ValueError, match=option):
         LocalJobRuntime(tmp_path / "agent.sqlite3", "worker-test", **{option: value})
+
+@pytest.mark.parametrize(
+    "handler_result",
+    [
+        {1: "numeric key"}, {True: "boolean key"},
+        {"nested": (1, 2)}, {"nested": b"bytes"},
+        {"nested": float("inf")}, {"nested": 1e9999},
+    ],
+)
+def test_runtime_rejects_non_json_handler_results(tmp_path, handler_result):
+    db = tmp_path / "agent.sqlite3"
+    job = make_job(db)
+    runtime = LocalJobRuntime(
+        db, "worker-test",
+        handlers={"draft_script": lambda _payload: handler_result},
+        max_attempts=1,
+    )
+
+    result = runtime.run_once()
+
+    assert result["status"] == "failed"
+    assert result["error"] in {"handler_typeerror", "handler_valueerror"}
+    assert runtime.get_result(job.id) is None
