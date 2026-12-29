@@ -40,6 +40,25 @@ def default_local_font() -> Path | None:
     return next((candidate for candidate in candidates if candidate.is_file()), None)
 
 
+def _read_thumbnail_analysis_image(image_path: Path, cv2: Any) -> Any:
+    """Read the same centred 16:9 crop used by the thumbnail renderer."""
+    image = cv2.imread(str(image_path))
+    if image is None:
+        return None
+    height, width = image.shape[:2]
+    if height <= 0 or width <= 0:
+        return None
+    if width / height > 16.0 / 9.0:
+        crop_width = max(1, round(height * 16.0 / 9.0))
+        left = (width - crop_width) // 2
+        image = image[:, left:left + crop_width]
+    else:
+        crop_height = max(1, round(width * 9.0 / 16.0))
+        top = (height - crop_height) // 2
+        image = image[top:top + crop_height, :]
+    return cv2.resize(image, (64, 36), interpolation=cv2.INTER_AREA)
+
+
 def detect_local_faces(image_path: Path) -> list[tuple[float, float, float, float]]:
     """Return normalised face boxes when optional local OpenCV is installed."""
     try:
@@ -49,19 +68,18 @@ def detect_local_faces(image_path: Path) -> list[tuple[float, float, float, floa
     cascade_path = Path(cv2.data.haarcascades) / "haarcascade_frontalface_default.xml"
     if not cascade_path.is_file():
         return []
-    image = cv2.imread(str(image_path))
+    image = _read_thumbnail_analysis_image(image_path, cv2)
     if image is None:
         return []
     cascade = cv2.CascadeClassifier(str(cascade_path))
     if cascade.empty():
         return []
-    height, width = image.shape[:2]
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     faces = cascade.detectMultiScale(
         gray, scaleFactor=1.1, minNeighbors=5, minSize=(24, 24),
     )
     return [
-        (x / width * 64, y / height * 36, face_width / width * 64, face_height / height * 36)
+        (float(x), float(y), float(face_width), float(face_height))
         for x, y, face_width, face_height in faces
     ]
 
@@ -81,10 +99,9 @@ def score_local_visual_saliency(
         import numpy as np
     except ImportError:
         return {name: 0.0 for name in regions}
-    image = cv2.imread(str(image_path))
-    if image is None:
+    small = _read_thumbnail_analysis_image(image_path, cv2)
+    if small is None:
         return {name: 0.0 for name in regions}
-    small = cv2.resize(image, (64, 36), interpolation=cv2.INTER_AREA)
     lab = cv2.cvtColor(small, cv2.COLOR_BGR2LAB).astype("float32")
     blurred = cv2.GaussianBlur(lab, (0, 0), sigmaX=5.0, sigmaY=5.0)
     contrast = np.linalg.norm(lab - blurred, axis=2)
@@ -106,7 +123,7 @@ def choose_low_complexity_position(
     """Choose a low-edge region and strongly avoid detected face locations."""
     command = [
         ffmpeg, "-v", "error", "-i", str(image_path), "-frames:v", "1",
-        "-vf", "scale=64:36:flags=area,edgedetect=low=0.08:high=0.2,format=gray",
+        "-vf", "scale=64:36:force_original_aspect_ratio=increase:flags=area,crop=64:36,edgedetect=low=0.08:high=0.2,format=gray",
         "-f", "rawvideo", "pipe:1",
     ]
     result = subprocess.run(command, capture_output=True, check=False)
