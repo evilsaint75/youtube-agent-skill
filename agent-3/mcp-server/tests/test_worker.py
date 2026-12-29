@@ -152,3 +152,54 @@ def test_finish_rejects_invalid_retry_policy(tmp_path, kwargs):
     options.update(kwargs)
     with pytest.raises(ValueError):
         workers.finish(job.id, "worker-a", now=job.created_at, **options)
+
+
+def test_concurrent_workers_only_claim_a_job_once(tmp_path):
+    """SQLite's immediate transaction serializes competing worker claims."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    db = tmp_path / "jobs.sqlite3"
+    job = JobStore(db).create_job(
+        channel_id="c1", kind="draft", payload={}, idempotency_key="concurrent"
+    )
+    workers = [WorkerLeaseStore(db) for _ in range(8)]
+    barrier = Barrier(len(workers))
+
+    def claim(index):
+        barrier.wait()
+        return workers[index].claim_next(f"worker-{index}", now=job.created_at)
+
+    with ThreadPoolExecutor(max_workers=len(workers)) as pool:
+        results = list(pool.map(claim, range(len(workers))))
+
+    winners = [result for result in results if result is not None]
+    assert len(winners) == 1
+    assert winners[0].id == job.id
+
+
+def test_expired_lease_exhausts_attempt_budget(tmp_path):
+    db = tmp_path / "jobs.sqlite3"
+    job = JobStore(db).create_job(
+        channel_id="c1", kind="draft", payload={}, idempotency_key="expired-limit"
+    )
+    workers = WorkerLeaseStore(db)
+    workers.claim_next("worker-a", lease_seconds=5, max_attempts=1, now=job.created_at)
+
+    after_expiry = (datetime.fromisoformat(job.created_at) + timedelta(seconds=6)).isoformat()
+    assert workers.claim_next("worker-b", max_attempts=1, now=after_expiry) is None
+    persisted = JobStore(db).get_job(job.id)
+    assert persisted.status.value == "failed"
+    assert persisted.error == "worker lease expired"
+
+
+def test_expired_worker_cannot_renew_lease(tmp_path):
+    db = tmp_path / "jobs.sqlite3"
+    job = JobStore(db).create_job(
+        channel_id="c1", kind="draft", payload={}, idempotency_key="heartbeat-expired"
+    )
+    workers = WorkerLeaseStore(db)
+    workers.claim_next("worker-a", lease_seconds=5, now=job.created_at)
+    after_expiry = (datetime.fromisoformat(job.created_at) + timedelta(seconds=6)).isoformat()
+
+    assert not workers.heartbeat(job.id, "worker-a", now=after_expiry)
