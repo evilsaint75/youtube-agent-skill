@@ -32,6 +32,7 @@ def test_score_is_deterministic_and_explains_weights():
     ("audience_demand", float("nan")),
     ("channel_fit", float("inf")),
     ("evidence_readiness", float("-inf")),
+    ("production_feasibility", 10**1000),
 ])
 def test_invalid_signal_is_rejected(field, value):
     with pytest.raises(ValueError):
