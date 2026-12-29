@@ -27,7 +27,7 @@ def test_jobs_have_guarded_transitions(tmp_path):
     assert store.transition(job.id, JobStatus.RUNNING, tenant_id="default").status == JobStatus.RUNNING
     assert store.transition(job.id, JobStatus.SUCCEEDED, tenant_id="default").status == JobStatus.SUCCEEDED
     with pytest.raises(JobConflictError):
-        store.transition(job.id, JobStatus.RUNNING)
+        store.transition(job.id, JobStatus.RUNNING, tenant_id="default")
 
 
 def test_blocked_job_requires_release_before_queue(tmp_path):
