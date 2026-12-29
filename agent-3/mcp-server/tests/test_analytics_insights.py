@@ -1,6 +1,10 @@
 ﻿import pytest
 
-from youtube_agent.analytics_insights import summarize_daily_report, summarize_video_cohorts
+from youtube_agent.analytics_insights import (
+    rank_topics_with_channel_analytics,
+    summarize_daily_report,
+    summarize_video_cohorts,
+)
 
 
 def report(rows, headers=None):
@@ -187,3 +191,50 @@ def test_content_type_report_rejects_unknown_type():
     }
     with pytest.raises(ValueError, match="unknown format"):
         summarize_content_type_report(report)
+
+
+
+def test_channel_analytics_topic_ranking_applies_capped_signal_for_repeated_title_overlap():
+    topics = [
+        {"title": "Ancient Roman roads", "score": 6.0},
+        {"title": "Growing tomatoes indoors", "score": 6.5},
+    ]
+    videos = [
+        {"title": "Ancient Roman roads explained", "views": 200, "estimated_minutes_watched": 100},
+        {"title": "How Roman roads changed Europe", "views": 180, "estimated_minutes_watched": 90},
+        {"title": "Growing tomatoes indoors", "views": 20, "estimated_minutes_watched": 10},
+        {"title": "Best indoor tomato growing tips", "views": 30, "estimated_minutes_watched": 15},
+        {"title": "A completely different topic", "views": 100, "estimated_minutes_watched": 40},
+    ]
+    result = rank_topics_with_channel_analytics(topics, videos)
+    roman, tomatoes = result["topics"]
+    assert roman["title"] == "Ancient Roman roads"
+    assert roman["analytics_adjustment"] > 0
+    assert roman["channel_analytics_signal"]["matched_video_count"] == 2
+    assert tomatoes["analytics_adjustment"] < 0
+    assert result["historical_video_count"] == 5
+    assert "does not establish causality" in result["limitations"][-2]
+
+
+def test_channel_analytics_topic_ranking_does_not_adjust_single_match_or_unmatched_topic():
+    result = rank_topics_with_channel_analytics(
+        [{"title": "Ancient Roman roads", "score": 7.0}, {"title": "Space elevators", "score": 6.0}],
+        [
+            {"title": "Ancient Roman roads explained", "views": 100, "estimated_minutes_watched": 50},
+            {"title": "Another subject", "views": 100, "estimated_minutes_watched": 50},
+        ],
+    )
+    by_title = {item["title"]: item for item in result["topics"]}
+    assert by_title["Ancient Roman roads"]["analytics_adjustment"] == 0
+    assert by_title["Space elevators"]["analytics_adjustment"] == 0
+    assert by_title["Ancient Roman roads"]["channel_analytics_signal"]["applied"] is False
+
+
+def test_channel_analytics_topic_ranking_validates_video_metrics_and_scores():
+    with pytest.raises(ValueError, match="non-negative integers"):
+        rank_topics_with_channel_analytics(
+            [{"title": "Topic", "score": 5}],
+            [{"title": "Topic", "views": -1, "estimated_minutes_watched": 2}],
+        )
+    with pytest.raises(ValueError, match="topic score"):
+        rank_topics_with_channel_analytics([{"title": "Topic", "score": 11}], [])
