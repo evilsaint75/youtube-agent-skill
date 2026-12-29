@@ -177,6 +177,8 @@ class JobStore:
 
     def get_job(self, job_id: str, *, tenant_id: str = "default") -> Job | None:
         tenant_id = validate_tenant_id(tenant_id)
+        if not isinstance(job_id, str) or not job_id.strip():
+            raise ValueError("job_id is required")
         with self._connect() as db:
             row = db.execute(
                 "SELECT * FROM jobs WHERE id = ? AND tenant_id = ?", (job_id, tenant_id)
