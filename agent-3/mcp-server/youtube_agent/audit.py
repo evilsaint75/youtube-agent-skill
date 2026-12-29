@@ -194,10 +194,14 @@ class AuditApprovalStore:
         requested_by: str, ttl_seconds: int = 900,
     ) -> dict[str, Any]:
         tenant_id = validate_tenant_id(tenant_id)
-        if not all(value.strip() for value in (channel_id, job_id, action, requested_by)):
-            raise ValueError("channel_id, job_id, action and requested_by are required")
-        if not 1 <= ttl_seconds <= 86400:
-            raise ValueError("ttl_seconds must be between 1 and 86400")
+        fields = (channel_id, job_id, action, requested_by)
+        if any(not isinstance(value, str) or not value.strip() for value in fields):
+            raise ValueError("channel_id, job_id, action and requested_by are required strings")
+        if (
+            not isinstance(ttl_seconds, int) or isinstance(ttl_seconds, bool)
+            or not 1 <= ttl_seconds <= 86400
+        ):
+            raise ValueError("ttl_seconds must be an integer between 1 and 86400")
         now = datetime.now(UTC)
         request = {
             "id": str(uuid4()), "tenant_id": tenant_id, "channel_id": channel_id, "job_id": job_id,
@@ -318,10 +322,13 @@ class AuditApprovalStore:
         Expired reservations can be reclaimed after a process crash.
         """
         tenant_id = validate_tenant_id(tenant_id)
-        if not reserved_by or not reserved_by.strip():
+        if not isinstance(reserved_by, str) or not reserved_by.strip():
             raise ValueError("reserved_by is required")
-        if not 1 <= lease_seconds <= 3600:
-            raise ValueError("lease_seconds must be between 1 and 3600")
+        if (
+            not isinstance(lease_seconds, int) or isinstance(lease_seconds, bool)
+            or not 1 <= lease_seconds <= 3600
+        ):
+            raise ValueError("lease_seconds must be an integer between 1 and 3600")
         digest = canonical_scope_hash(scope)
         now_dt = datetime.now(UTC)
         now = now_dt.isoformat()
