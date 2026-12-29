@@ -124,7 +124,7 @@ class JobStore:
         payload: dict[str, Any],
         idempotency_key: str,
         blocked: bool = False,
-        tenant_id: str = "default",
+        tenant_id: str,
     ) -> Job:
         if not tenant_id.strip() or not channel_id.strip() or not kind.strip() or not idempotency_key.strip():
             raise ValueError("tenant_id, channel_id, kind and idempotency_key are required")
