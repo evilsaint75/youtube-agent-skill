@@ -78,7 +78,7 @@ actually says. Human listening and caption review remain required.
 
 ## Release verification
 
-Before using a release candidate or preparing a stable release, follow the [release gate checklist](RELEASE_GATE_CHECKLIST.md). It distinguishes CI checks from the live non-production YouTube validation, independent security review and operator-managed deletion checks that CI cannot prove.
+Before using a release candidate or preparing a stable release, follow the [release gate checklist](RELEASE_GATE_CHECKLIST.md). It distinguishes CI checks from the live non-production YouTube validation, independent security review and operator-managed deletion checks that CI cannot prove. The future public/scheduled publishing design is documented separately in [PUBLISHING_APPROVAL_ADR.md](../PUBLISHING_APPROVAL_ADR.md); the current server does not implement those actions.
 
 ## Requirements
 
