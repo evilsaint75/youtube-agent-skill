@@ -128,7 +128,7 @@ def compose_thumbnail(
         raise ValueError(f"Thumbnail image not found: {source}")
     if not isinstance(title, str) or not title.strip() or len(title) > 100:
         raise ValueError("title must contain 1 to 100 characters")
-    if any(ord(char) < 32 and char not in "\\n\\t" for char in title):
+    if any(ord(char) < 32 and char not in "\n\t" for char in title):
         raise ValueError("title contains unsupported control characters")
     if not isinstance(kicker, str) or len(kicker) > 40 or any(
         ord(char) < 32 for char in kicker
@@ -149,7 +149,7 @@ def compose_thumbnail(
     kicker_file.write_text(kicker.strip(), encoding="utf-8")
 
     def filter_path(path: Path) -> str:
-        return str(path).replace("\\\\", "\\\\\\\\").replace(":", "\\\\:").replace("'", "\\\\'")
+        return str(path).replace("\\", "\\\\").replace(":", "\\:").replace("'", "\\'")
 
     font_option = f":fontfile='{filter_path(font)}'" if font else ""
     title_filter = (
