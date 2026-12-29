@@ -7,7 +7,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import FrozenSet
 
 
 class DeploymentMode(str, Enum):
@@ -22,7 +21,7 @@ class RequestPrincipal:
     issuer: str
     subject: str
     tenant_id: str
-    permissions: FrozenSet[str]
+    permissions: frozenset[str]
     authentication_method: str
     authenticated_at: int
     expires_at: int
