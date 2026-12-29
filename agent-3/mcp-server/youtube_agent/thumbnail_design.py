@@ -6,7 +6,6 @@ automatic subject detection.
 """
 from __future__ import annotations
 
-import math
 import subprocess
 import textwrap
 from pathlib import Path
