@@ -55,6 +55,7 @@ escape_systemd() {
   printf '"%s"' "$value"
 }
 
+umask 077
 mkdir -p -- "$(dirname -- "$DATABASE_PATH")" "$HOME/.config/systemd/user"
 UNIT_PATH="$HOME/.config/systemd/user/youtube-agent-worker.service"
 cat > "$UNIT_PATH" <<EOF
