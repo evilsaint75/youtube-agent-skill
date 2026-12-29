@@ -116,6 +116,59 @@ Before a production render, inspect the project manifest and asset paths, run te
 
 Avoid running unreviewed code against valuable project data. Keep a known-good source revision and a tested backup.
 
+## 9. Local worker supervision
+
+The worker can be run manually with \`youtube-agent3 worker\`, or supervised by the current user's operating-system session. These installers do not run as root or administrator, do not expose a network service, and do not grant publishing permissions. The worker uses the same local SQLite database as the MCP server; configure \`YOUTUBE_AGENT_DB\` in the MCP client to the exact database path supplied to the installer.
+
+### Windows 10/11 (Task Scheduler)
+
+Install the project into the local virtual environment first. From the repository's \`agent-3\` directory, run PowerShell:
+
+\`\`\`powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\install-worker-task.ps1
+\`\`\`
+
+The installer validates the virtual-environment interpreter, registers a limited-privilege task for the current interactive user, and starts it. It defaults to:
+- Python: \`scripts\\..\\mcp-server\\.venv\\Scripts\\python.exe\`
+- Database: \`%LOCALAPPDATA%\\YouTubeAgent3\\agent3.sqlite3\`
+- Logs: \`%LOCALAPPDATA%\\YouTubeAgent3\\logs\`
+
+Override paths when needed:
+
+\`\`\`powershell
+.\scripts\install-worker-task.ps1 -PythonPath "C:\\path with spaces\\python.exe" -DatabasePath "C:\\Users\\you\\AppData\\Local\\YouTubeAgent3\\agent3.sqlite3"
+\`\`\`
+
+The supervisor restarts an exited worker with a 2-to-60-second backoff. Each worker run writes separate stdout/stderr files; files older than 30 days are pruned on supervisor start, and the supervisor log is rotated at 5 MiB. Check task state with \`Get-ScheduledTask -TaskName YouTubeAgent3Worker\`. Remove the task with \`.\scripts\\uninstall-worker-task.ps1\`; this leaves database, project and log files untouched. The task starts at user logon and is not configured to run as a background service before interactive logon.
+
+### Linux (systemd user service)
+
+From the repository's \`agent-3\` directory, install the local virtual environment and run:
+
+\`\`\`bash
+bash scripts/install-worker-user-service.sh
+\`\`\`
+
+Optional path overrides:
+
+\`\`\`bash
+bash scripts/install-worker-user-service.sh --python "$PWD/mcp-server/.venv/bin/python" --database "$HOME/.local/share/youtube-agent-3/agent3.sqlite3" --project-dir "$PWD/mcp-server"
+\`\`\`
+
+The installer creates a user-level unit, enables it at login and starts it immediately. It runs as the current user, uses a restrictive umask, and restarts the worker after exits. Inspect it with:
+
+\`\`\`bash
+systemctl --user status youtube-agent-worker.service
+journalctl --user -u youtube-agent-worker.service -f
+\`\`\`
+
+Remove the service with \`bash scripts/uninstall-worker-user-service.sh\`; database and project files are left untouched. The service follows the user systemd session. Enabling lingering is an optional host-level decision and is deliberately not changed by the installer.
+
+### Operational boundaries
+
+These are local session supervisors, not production process orchestration. They do not validate model/provider readiness, repair SQLite corruption, perform backups, or prove that a previous handler stopped before an operator performs orphan recovery. Keep the database and project directories backed up, review \`audit_recorded\` in worker output, and inspect queue diagnostics after an unexpected restart. Public upload, scheduling and publication remain outside the worker's handler allow-list.
+
 ## 9. Not production deployment
 
 This guide does not supply network ingress, TLS termination, authenticated user identity or tenant authorisation, production secret management, PostgreSQL provisioning/operations, distributed queues, monitoring, high availability or disaster recovery. Limited tenant scoping exists in local stores, and PostgreSQL row-level security exists for jobs only; neither is a substitute for trusted caller identity or a complete multi-tenant security boundary. Do not expose this prototype as a shared hosted service. See the [security threat model](SECURITY_THREAT_MODEL.md), [data retention and deletion policy](DATA_RETENTION_AND_DELETION.md), and [roadmap](ROADMAP.md) for outstanding work.
