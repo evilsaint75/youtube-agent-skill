@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import threading
 import time
 from pathlib import Path
@@ -155,7 +156,7 @@ def agent3_status() -> dict[str, Any]:
             "designed thumbnail composition, text/layout generation and metadata packaging",
             "automated research, source retrieval and automatic claim truth assessment",
             "scheduling and public publishing",
-            "complete topic-to-video orchestration and production worker supervision; current local runtime dispatches allow-listed script-drafting jobs only",
+            "complete topic-to-video orchestration and production worker supervision; the local runtime dispatches allow-listed production-stage jobs but does not chain them autonomously",
             "production PostgreSQL stores beyond the jobs table, trusted tenant identity, complete multi-tenant row-level security and operational controls",
             "automated legal/licence interpretation or rights verification",
         ],
@@ -553,9 +554,23 @@ def create_work_item(channel_id: str, kind: str, payload_json: str,
 
 @mcp.tool()
 def get_work_item(job_id: str) -> dict[str, Any] | None:
-    """Read a persisted work item by its ID."""
+    """Read a work item and, for the local SQLite worker, its persisted result."""
     job = store.get_job(job_id, tenant_id=JOB_TENANT_ID)
-    return job.to_dict() if job else None
+    if job is None:
+        return None
+    result = job.to_dict()
+    if JOB_STORE_BACKEND == "sqlite":
+        try:
+            with sqlite3.connect(DEFAULT_DB, timeout=5) as db:
+                row = db.execute(
+                    "SELECT result_json FROM job_results WHERE job_id=?", (job_id,)
+                ).fetchone()
+        except sqlite3.OperationalError:
+            # The worker has not initialised its result table yet.
+            row = None
+        if row is not None:
+            result["execution_result"] = json.loads(row[0])
+    return result
 
 
 @mcp.tool()
