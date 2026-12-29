@@ -113,6 +113,7 @@ def agent3_status() -> dict[str, Any]:
         "implemented": [
             "MCP server and configurable SQLite/PostgreSQL work-item persistence",
             "idempotent work-item creation and guarded state transitions",
+            "single-host local worker runtime with allow-listed script, scene-plan, narration, transcription, render and media-inspection handlers; persisted job results and bounded retries",
             "fail-closed zero-cost action policy",
             "local Ollama script drafting over loopback only",
             "offline macOS Speech, Windows Speech or eSpeak NG narration",
