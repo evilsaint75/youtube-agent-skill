@@ -109,3 +109,34 @@ def test_job_store_rejects_invalid_tenant_scope(tmp_path, tenant_id):
             tenant_id=tenant_id, channel_id="channel-a", kind="draft",
             payload={}, idempotency_key="job-1",
         )
+
+
+
+def test_job_payload_size_is_bounded_before_persistence(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "bounded.sqlite3"
+    store = JobStore(database, max_payload_bytes=1024)
+    with pytest.raises(ValueError, match="payload exceeds"):
+        store.create_job(
+            tenant_id="default", channel_id="channel-a", kind="draft",
+            payload={"prompt": "x" * 1100}, idempotency_key="too-large",
+        )
+    with sqlite3.connect(database) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize("payload", [[], "text", {"value": float("nan")}, {"value": float("inf")}])
+def test_job_payload_requires_finite_json_object(tmp_path, payload):
+    store = JobStore(tmp_path / "invalid-payload.sqlite3")
+    with pytest.raises((TypeError, ValueError), match="payload"):
+        store.create_job(
+            tenant_id="default", channel_id="channel-a", kind="draft",
+            payload=payload, idempotency_key="invalid-payload",
+        )
+
+
+@pytest.mark.parametrize("limit", [True, 0, 1023, 10 * 1024 * 1024 + 1, "4096"])
+def test_job_store_rejects_invalid_payload_size_limit(tmp_path, limit):
+    with pytest.raises(ValueError, match="max_payload_bytes"):
+        JobStore(tmp_path / "invalid-limit.sqlite3", max_payload_bytes=limit)
