@@ -15,7 +15,7 @@ def test_transition_records_audit_event(tmp_path):
     )
 
     result = transition_work_item(
-        jobs, audit, job_id=job.id, channel_id="channel-a", new_status="running"
+        jobs, audit, job_id=job.id, channel_id="channel-a", new_status="running", tenant_id="default"
     )
 
     assert result["status"] == "running"
@@ -36,7 +36,7 @@ def test_transition_rejects_cross_channel_access(tmp_path):
 
     with pytest.raises(KeyError):
         transition_work_item(
-            jobs, audit, job_id=job.id, channel_id="channel-b", new_status="running"
+            jobs, audit, job_id=job.id, channel_id="channel-b", new_status="running", tenant_id="default"
         )
     assert jobs.get_job(job.id).status == JobStatus.QUEUED
 
@@ -54,7 +54,7 @@ def test_transition_preserves_job_when_audit_append_fails(tmp_path, monkeypatch)
 
     monkeypatch.setattr(audit, "append_event", fail)
     result = transition_work_item(
-        jobs, audit, job_id=job.id, channel_id="channel-a", new_status="running"
+        jobs, audit, job_id=job.id, channel_id="channel-a", new_status="running", tenant_id="default"
     )
 
     assert jobs.get_job(job.id).status == JobStatus.RUNNING
@@ -73,5 +73,5 @@ def test_transition_keeps_store_guardrails(tmp_path):
 
     with pytest.raises(JobConflictError):
         transition_work_item(
-            jobs, audit, job_id=job.id, channel_id="channel-a", new_status="running"
+            jobs, audit, job_id=job.id, channel_id="channel-a", new_status="running", tenant_id="default"
         )
