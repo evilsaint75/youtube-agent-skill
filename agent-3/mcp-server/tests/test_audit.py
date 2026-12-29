@@ -21,8 +21,8 @@ def test_audit_events_are_channel_scoped_and_append_only(tmp_path):
         actor="operator", channel_id="channel-a", job_id="job-1",
         action="render", outcome="succeeded", details={"artifact": "video.mp4"},
     )
-    assert store.list_events(channel_id="channel-a", job_id="job-1")[0]["id"] == event["id"]
-    assert store.list_events(channel_id="channel-b") == []
+    assert store.list_events(tenant_id="tenant-a", channel_id="channel-a", job_id="job-1")[0]["id"] == event["id"]
+    assert store.list_events(tenant_id="tenant-a", channel_id="channel-b") == []
 
     with sqlite3.connect(path) as db, pytest.raises(sqlite3.IntegrityError, match="append-only"):
             db.execute("DELETE FROM audit_events WHERE id = ?", (event["id"],))
@@ -40,7 +40,7 @@ def test_exact_approval_is_bound_to_action_job_and_scope(tmp_path):
         tenant_id="tenant-a",
         channel_id="channel-a", job_id="job-1", action="upload_private", scope=scope
     )
-    store.decide_approval(request["id"], decision="approved", decided_by="operator")
+    store.decide_approval(request["id"], tenant_id="tenant-a", decision="approved", decided_by="operator")
     assert store.has_exact_approval(
         tenant_id="tenant-a",
         channel_id="channel-a", job_id="job-1", action="upload_private", scope=scope
@@ -67,14 +67,14 @@ def test_rejected_approval_does_not_authorize_and_decision_is_immutable(tmp_path
         channel_id="channel-a", job_id="job-1", action="publish_public",
         scope={"video_id": "v1"}, requested_by="operator",
     )
-    store.decide_approval(request["id"], decision="rejected", decided_by="operator")
+    store.decide_approval(request["id"], tenant_id="tenant-a", decision="rejected", decided_by="operator")
     assert not store.has_exact_approval(
         tenant_id="tenant-a",
         channel_id="channel-a", job_id="job-1",
         action="publish_public", scope={"video_id": "v1"},
     )
     with pytest.raises(ValueError, match="already has a decision"):
-        store.decide_approval(request["id"], decision="approved", decided_by="operator")
+        store.decide_approval(request["id"], tenant_id="tenant-a", decision="approved", decided_by="operator")
 
 
 def test_approval_requests_are_append_only(tmp_path):
@@ -101,7 +101,7 @@ def test_expired_approval_cannot_be_decided(tmp_path):
     )
     time.sleep(1.05)
     with pytest.raises(ValueError, match="expired"):
-        store.decide_approval(request["id"], decision="approved", decided_by="operator")
+        store.decide_approval(request["id"], tenant_id="tenant-a", decision="approved", decided_by="operator")
 
 
 def test_audit_events_and_approval_records_are_tenant_isolated(tmp_path):
