@@ -419,7 +419,7 @@ def test_optional_caption_transcript_check_passes_and_warns_that_it_is_lexical_o
     )
     (tmp_path / "scene.jpg").write_bytes(b"fixture")
     (tmp_path / "captions.srt").write_text(
-        "1\\n00:00:00,000 --> 00:00:03,000\\nA local creator makes videos.\\n",
+        "1\n00:00:00,000 --> 00:00:03,000\nA local creator makes videos.\n",
         encoding="utf-8",
     )
     report = validate_project({
@@ -443,7 +443,7 @@ def test_optional_caption_transcript_check_rejects_mismatched_captions(tmp_path,
     )
     (tmp_path / "scene.jpg").write_bytes(b"fixture")
     (tmp_path / "captions.srt").write_text(
-        "1\\n00:00:00,000 --> 00:00:03,000\\nCompletely different transcript.\\n",
+        "1\n00:00:00,000 --> 00:00:03,000\nCompletely different transcript.\n",
         encoding="utf-8",
     )
     report = validate_project({
@@ -468,7 +468,7 @@ def test_caption_verification_requires_narration_text_on_every_scene(tmp_path, m
     )
     (tmp_path / "scene.jpg").write_bytes(b"fixture")
     (tmp_path / "captions.srt").write_text(
-        "1\\n00:00:00,000 --> 00:00:03,000\\nHello there.\\n",
+        "1\n00:00:00,000 --> 00:00:03,000\nHello there.\n",
         encoding="utf-8",
     )
     report = validate_project({
