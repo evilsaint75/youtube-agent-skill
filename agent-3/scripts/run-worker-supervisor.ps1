@@ -51,7 +51,7 @@ while ($true) {
     try {
         $pollArgument = $PollSeconds.ToString([System.Globalization.CultureInfo]::InvariantCulture)
         $workerArguments = '-m youtube_agent.cli --db "' + $DatabasePath.Replace('"', '\\"') + '" --poll-seconds ' + $pollArgument + ' --once worker'
-        $process = Start-Process -FilePath $PythonPath -ArgumentList $workerArguments -WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru -Wait -RedirectStandardOutput $attemptOut -RedirectStandardError $attemptErr
+        $process = Start-Process -FilePath $PythonPath -ArgumentList $workerArguments -WorkingDirectory $WorkingDirectory -WindowStyle Hidden -PassThru -Wait -RedirectStandardOutput $attemptOut -RedirectStandardError $attemptErr
         $hadOutput = (Test-Path -LiteralPath $attemptOut) -and (Get-Item -LiteralPath $attemptOut).Length -gt 0
         Add-BoundedLog $attemptOut $stdout
         Add-BoundedLog $attemptErr $stderr
