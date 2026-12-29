@@ -1,5 +1,3 @@
-from datetime import datetime, timedelta
-
 from youtube_agent.runtime import LocalJobRuntime
 from youtube_agent.store import JobStore
 
@@ -66,3 +64,14 @@ def test_runtime_returns_none_when_queue_empty(tmp_path):
     db = tmp_path / "agent.sqlite3"
     runtime = LocalJobRuntime(db, "worker-test", handlers={})
     assert runtime.run_once() is None
+
+def test_worker_cli_processes_at_most_one_job(tmp_path, capsys):
+    from youtube_agent.cli import main
+
+    code = main([
+        "--db", str(tmp_path / "cli.sqlite3"),
+        "--once", "worker",
+    ])
+
+    assert code == 0
+    assert capsys.readouterr().out == ""
