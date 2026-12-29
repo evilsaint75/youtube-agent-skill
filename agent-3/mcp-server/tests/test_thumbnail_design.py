@@ -162,3 +162,75 @@ def test_auto_position_avoids_high_saliency_region(monkeypatch, tmp_path):
     assert result["position"] == "bottom"
     assert result["position_analysis"]["visual_saliency_scores"]["top"] == 0.9
     assert result["position_analysis"]["visual_saliency_scores"]["bottom"] == 0.0
+
+
+def test_analysis_image_uses_same_centered_wide_crop_as_renderer(tmp_path):
+    source = tmp_path / "source.png"
+    source.write_bytes(b"source")
+    seen = {}
+
+    class FakeImage:
+        def __init__(self, height, width):
+            self.shape = (height, width, 3)
+
+        def __getitem__(self, key):
+            rows, columns = key
+            height = rows.stop - rows.start
+            width = columns.stop - columns.start
+            seen["crop"] = (height, width, rows.start, columns.start)
+            return FakeImage(height, width)
+
+    class FakeCV2:
+        INTER_AREA = 3
+
+        @staticmethod
+        def imread(_path):
+            return FakeImage(100, 200)
+
+        @staticmethod
+        def resize(image, size, interpolation):
+            seen["resize_input"] = image.shape[:2]
+            seen["resize_output"] = size
+            return "resized"
+
+    result = design._read_thumbnail_analysis_image(source, FakeCV2)
+    assert result == "resized"
+    assert seen["crop"] == (100, 178, 0, 11)
+    assert seen["resize_input"] == (100, 178)
+    assert seen["resize_output"] == (64, 36)
+
+
+def test_analysis_image_uses_same_centered_tall_crop_as_renderer(tmp_path):
+    source = tmp_path / "source.png"
+    source.write_bytes(b"source")
+    seen = {}
+
+    class FakeImage:
+        def __init__(self, height, width):
+            self.shape = (height, width, 3)
+
+        def __getitem__(self, key):
+            rows, columns = key
+            height = rows.stop - rows.start
+            width = columns.stop - columns.start
+            seen["crop"] = (height, width, rows.start, columns.start)
+            return FakeImage(height, width)
+
+    class FakeCV2:
+        INTER_AREA = 3
+
+        @staticmethod
+        def imread(_path):
+            return FakeImage(200, 100)
+
+        @staticmethod
+        def resize(image, size, interpolation):
+            seen["resize_input"] = image.shape[:2]
+            seen["resize_output"] = size
+            return "resized"
+
+    result = design._read_thumbnail_analysis_image(source, FakeCV2)
+    assert result == "resized"
+    assert seen["crop"] == (56, 100, 72, 0)
+    assert seen["resize_input"] == (56, 100)
+    assert seen["resize_output"] == (64, 36)
