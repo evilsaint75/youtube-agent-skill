@@ -32,8 +32,8 @@ not be a superuser and must not have `BYPASSRLS`.
 The MCP server now takes its job tenant from the static deployment setting `YOUTUBE_AGENT_TENANT_ID` (default `default`) and passes it to create, read and transition operations. This setting is not a per-request identity and must not be exposed as a client-controlled tool argument. It supports one configured tenant per server deployment only. The repository's `tenant_id` argument is still caller-provided to direct repository consumers. RLS prevents
 accidental cross-tenant access when the scope is set correctly, but it does not
 authenticate the caller: anyone who can choose an arbitrary tenant ID can set
-that same scope. The MCP server currently uses the default tenant for its job
-operations. Do not expose this as a multi-tenant service until a trusted
+that same scope. The MCP server uses the configured tenant for its job operations (the
+`default` tenant unless `YOUTUBE_AGENT_TENANT_ID` is set). Do not expose this as a multi-tenant service until a trusted
 authenticated principal is propagated to every tenant-scoped operation.
 
 ## Validation
