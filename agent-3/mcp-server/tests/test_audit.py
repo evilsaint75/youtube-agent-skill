@@ -363,3 +363,15 @@ def test_approval_decision_rejects_non_string_note(tmp_path, note):
             request["id"], tenant_id="tenant-a", decision="approved",
             decided_by="operator", note=note,
         )
+
+@pytest.mark.parametrize(
+    "details",
+    [{"nested": float("nan")}, {"nested": [float("inf")]}, {"bad": object()}, {1: "bad key"}],
+)
+def test_audit_event_rejects_non_finite_or_non_json_details(tmp_path, details):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    with pytest.raises((ValueError, TypeError)):
+        store.append_event(
+            tenant_id="tenant-a", actor="operator", channel_id="channel-a",
+            action="test", outcome="recorded", details=details,
+        )
