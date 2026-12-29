@@ -84,8 +84,8 @@ def verify_caption_transcript(
         raise CaptionVerificationError("Narration reference contains no words")
     if not hypothesis:
         raise CaptionVerificationError("Subtitle transcript contains no words")
-    if len(reference) > 20000 or len(hypothesis) > 20000:
-        raise CaptionVerificationError("Transcript exceeds the 20,000-word verification limit")
+    if len(reference) > 5000 or len(hypothesis) > 5000:
+        raise CaptionVerificationError("Transcript exceeds the 5,000-word verification limit")
     distance = _edit_distance(reference, hypothesis)
     wer = distance / len(reference)
     return {
