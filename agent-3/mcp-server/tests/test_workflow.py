@@ -49,7 +49,7 @@ def test_workflow_creation_is_idempotent(tmp_path):
     controller = LocalWorkflowController(tmp_path / "agent.sqlite3")
     args = {
         "channel_id": "channel-1", "topic": "Topic", "audience": "Audience",
-        "output_path": str(tmp_path / "project.json"), "idempotency_key": "same-request",
+        "output_path": str(tmp_path / "project.json"), "idempotency_key": "same-request", "intended_use": "monetized_youtube",
     }
     first = controller.create(**args)
     second = controller.create(**args)
