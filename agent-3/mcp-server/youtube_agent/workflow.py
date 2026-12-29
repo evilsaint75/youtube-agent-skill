@@ -179,15 +179,20 @@ class LocalWorkflowController:
                 return self.get(workflow_id)  # type: ignore[return-value]
             if row["state"] != "awaiting_script_review":
                 raise ValueError("Workflow changed while script approval was being recorded")
-            scene = self.jobs.create_job(
-                channel_id=current["channel_id"], kind="plan_scenes",
-                payload={
-                    "script": result["script"], "output_path": config["output_path"],
-                    "title": config["title"], "aspect_ratio": config["aspect_ratio"],
-                },
-                idempotency_key=f"workflow:{workflow_id}:scene-plan",
-                tenant_id=self.tenant_id,
-            )
+            # Create the idempotent job before taking the workflow-row write lock;
+            # JobStore uses its own connection and must not run inside this transaction.
+            db.commit()
+        scene = self.jobs.create_job(
+            channel_id=current["channel_id"], kind="plan_scenes",
+            payload={
+                "script": result["script"], "output_path": config["output_path"],
+                "title": config["title"], "aspect_ratio": config["aspect_ratio"],
+            },
+            idempotency_key=f"workflow:{workflow_id}:scene-plan",
+            tenant_id=self.tenant_id,
+        )
+        with sqlite3.connect(self.database, timeout=10) as db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute(
                 "UPDATE production_workflows SET state='planning_scenes',scene_job_id=?,updated_at=? "
                 "WHERE id=? AND tenant_id=?",
