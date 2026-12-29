@@ -41,7 +41,7 @@ def canonical_scope_hash(scope: dict[str, Any]) -> str:
             for item in value.values():
                 validate_json_value(item)
             return
-        raise ValueError("approval scope must contain only JSON values")
+        raise ValueError("approval scope must contain only finite JSON values")
 
     validate_json_value(scope)
     try:
