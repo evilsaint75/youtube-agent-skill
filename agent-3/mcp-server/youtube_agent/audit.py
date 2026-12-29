@@ -289,7 +289,7 @@ class AuditApprovalStore:
             try:
                 db.execute(
                     "INSERT INTO approval_consumptions (request_id, consumed_at, consumed_by) VALUES (?, ?, ?)",
-                    (row["id"], now, consumed_by),
+                    (row["request_id"], now, consumed_by),
                 )
             except sqlite3.IntegrityError:
                 return False
@@ -354,7 +354,7 @@ class AuditApprovalStore:
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             row = db.execute(
-                """SELECT r.id, q.tenant_id, q.channel_id, q.job_id, q.scope_hash
+                """SELECT r.request_id, q.tenant_id, q.channel_id, q.job_id, q.scope_hash
                    FROM approval_reservations r JOIN approval_requests q ON q.id = r.request_id
                    WHERE r.reservation_id = ? AND r.expires_at > ?""",
                 (reservation_id, now),
@@ -369,7 +369,7 @@ class AuditApprovalStore:
         self.append_event(
             tenant_id=row["tenant_id"], actor=consumed_by, channel_id=row["channel_id"],
             job_id=row["job_id"], action="approval.consumed", outcome="consumed",
-            details={"request_id": row["id"], "scope_hash": row["scope_hash"]},
+            details={"request_id": row["request_id"], "scope_hash": row["scope_hash"]},
         )
         return True
 
