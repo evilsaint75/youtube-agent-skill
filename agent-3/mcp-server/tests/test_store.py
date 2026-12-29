@@ -8,7 +8,7 @@ def test_create_job_is_idempotent(tmp_path):
     store = JobStore(tmp_path / "jobs.sqlite3")
     first = store.create_job(
         channel_id="channel-a", kind="research", payload={"topic": "lost cities"},
-        idempotency_key="research-001",
+        idempotency_key="research-001", tenant_id="default",
     )
     second = store.create_job(
         channel_id="channel-a", kind="research", payload={"topic": "different payload"},
@@ -22,10 +22,10 @@ def test_jobs_have_guarded_transitions(tmp_path):
     store = JobStore(tmp_path / "jobs.sqlite3")
     job = store.create_job(
         channel_id="channel-a", kind="draft", payload={},
-        idempotency_key="draft-001",
+        idempotency_key="draft-001", tenant_id="default",
     )
-    assert store.transition(job.id, JobStatus.RUNNING).status == JobStatus.RUNNING
-    assert store.transition(job.id, JobStatus.SUCCEEDED).status == JobStatus.SUCCEEDED
+    assert store.transition(job.id, JobStatus.RUNNING, tenant_id="default").status == JobStatus.RUNNING
+    assert store.transition(job.id, JobStatus.SUCCEEDED, tenant_id="default").status == JobStatus.SUCCEEDED
     with pytest.raises(JobConflictError):
         store.transition(job.id, JobStatus.RUNNING)
 
@@ -34,10 +34,10 @@ def test_blocked_job_requires_release_before_queue(tmp_path):
     store = JobStore(tmp_path / "jobs.sqlite3")
     job = store.create_job(
         channel_id="channel-a", kind="publish", payload={},
-        idempotency_key="publish-001", blocked=True,
+        idempotency_key="publish-001", blocked=True, tenant_id="default",
     )
     assert job.status == JobStatus.BLOCKED
-    assert store.transition(job.id, JobStatus.QUEUED).status == JobStatus.QUEUED
+    assert store.transition(job.id, JobStatus.QUEUED, tenant_id="default").status == JobStatus.QUEUED
 
 
 def test_idempotency_is_scoped_to_tenant(tmp_path):
@@ -90,7 +90,7 @@ def test_legacy_database_migrates_to_default_tenant(tmp_path):
     connection.close()
 
     store = JobStore(database)
-    migrated = store.get_job("legacy-id")
+    migrated = store.get_job("legacy-id", tenant_id="default")
     assert migrated is not None
     assert migrated.tenant_id == "default"
     # The old uniqueness rule is gone: another tenant can use the same key.
