@@ -37,3 +37,52 @@ def test_generate_chapters_rejects_too_short_interval(tmp_path: Path):
     source.write_text("1\n00:00:00,000 --> 00:00:02,000\nIntro\n", encoding="utf-8")
     with pytest.raises(ValueError, match="at least 10"):
         generate_chapters(source, tmp_path / "out.txt", min_interval_seconds=5)
+
+
+def test_compose_thumbnail_uses_local_ffmpeg_and_cleans_text_files(
+    tmp_path: Path, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from youtube_agent import publishing_assets
+
+    source = tmp_path / "frame.jpg"
+    source.write_bytes(b"image")
+    output = tmp_path / "thumbnail.jpg"
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        output.write_bytes(b"jpeg")
+        return SimpleNamespace(returncode=0, stderr="")
+
+    monkeypatch.setattr(publishing_assets, "find_media_binary", lambda name: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(publishing_assets.subprocess, "run", fake_run)
+    result = publishing_assets.compose_thumbnail(
+        source, output, "THE BIG REVEAL", kicker="EXPLAINED",
+    )
+
+    assert result["composed"] is True
+    assert result["draft_only"] is True
+    assert result["width"] == 1280 and result["height"] == 720
+    command = calls[0]
+    assert "-vf" in command
+    filters = command[command.index("-vf") + 1]
+    assert "drawtext=textfile=" in filters
+    assert "fontsize=76" in filters
+    assert output.read_bytes() == b"jpeg"
+    assert not list(tmp_path.glob(".*.title.txt"))
+    assert not list(tmp_path.glob(".*.kicker.txt"))
+
+
+def test_compose_thumbnail_rejects_invalid_title_and_missing_font(tmp_path: Path):
+    from youtube_agent.publishing_assets import compose_thumbnail
+
+    source = tmp_path / "frame.jpg"
+    source.write_bytes(b"image")
+    with pytest.raises(ValueError, match="title"):
+        compose_thumbnail(source, tmp_path / "out.jpg", " ")
+    with pytest.raises(ValueError, match="Font file not found"):
+        compose_thumbnail(
+            source, tmp_path / "out.jpg", "A title", font_path=tmp_path / "missing.ttf"
+        )
