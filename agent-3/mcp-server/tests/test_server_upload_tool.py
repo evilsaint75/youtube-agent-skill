@@ -111,6 +111,43 @@ def test_upload_mcp_tool_does_not_consume_approval_when_oauth_refresh_fails(monk
     assert audit.claimed == []
 
 
+def test_upload_mcp_tool_does_not_consume_approval_when_session_initiation_fails(monkeypatch, tmp_path):
+    server = load_server(monkeypatch, tmp_path)
+    audit = FakeAuditStore(True)
+    monkeypatch.setattr(server, "audit_store", audit)
+    monkeypatch.setattr(server, "KeyringCredentialVault", lambda: object())
+    monkeypatch.setattr(server, "load_resumable_upload_session", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        server, "load_channel_refresh_token",
+        lambda *_args: {"scopes": [YOUTUBE_UPLOAD_SCOPE]},
+    )
+    monkeypatch.setattr(
+        server, "inspect_upload_file",
+        lambda _path: {
+            "file_sha256": "8" * 64, "file_size": 123,
+            "mime_type": "video/mp4", "path": "/tmp/draft.mp4",
+        },
+    )
+    monkeypatch.setattr(
+        server, "_refresh_channel_access_token",
+        lambda *_args: ("access-token", 3600, (YOUTUBE_UPLOAD_SCOPE,)),
+    )
+
+    def fail_session_creation(**_kwargs):
+        raise RuntimeError("temporary YouTube session-initiation failure")
+
+    monkeypatch.setattr(server, "initiate_resumable_upload", fail_session_creation)
+    with pytest.raises(RuntimeError, match="session-initiation failure"):
+        server.upload_youtube_video_private_unlisted(
+            account_subject="subject", channel_id="UC123", job_id="job-session-failure",
+            video_path="/tmp/draft.mp4", title="Title", privacy_status="private",
+            made_for_kids=False,
+        )
+
+    assert audit.checked
+    assert audit.claimed == []
+
+
 def test_upload_mcp_tool_requires_upload_scope_and_returns_private_result(monkeypatch, tmp_path):
     server = load_server(monkeypatch, tmp_path)
     audit = FakeAuditStore(True)
@@ -371,7 +408,9 @@ def test_end_to_end_approved_private_upload_pipeline_with_synthetic_google_respo
             privacy_status=metadata.privacy_status,
             made_for_kids=metadata.made_for_kids,
         )
-    assert len(requests) == 2
+    # Replay is rejected after a fresh session-init POST; no second PUT occurs.
+    assert len(requests) == 3
+    assert [request.get_method() for request in requests] == ["POST", "PUT", "POST"]
 
 def test_exact_upload_approval_claim_is_atomic_under_concurrent_calls(monkeypatch, tmp_path):
     server = load_server(monkeypatch, tmp_path)
