@@ -283,10 +283,19 @@ class LocalWorkflowController:
         if state == "drafting_script" and draft and draft["status"] == "succeeded":
             self._save(workflow_id, "awaiting_script_review", config)
         elif state == "planning_scenes" and scene and scene["status"] == "succeeded":
-            self._save(workflow_id, "awaiting_scene_review", config)
-        elif state in {"drafting_script", "planning_scenes", "narrating", "transcribing", "rendering", "inspecting"}:
+            if config.get("generate_images"):
+                next_job = self.jobs.create_job(
+                    channel_id=current["channel_id"], kind="generate_local_scene_images",
+                    payload={"project_path": config["output_path"], "skip_existing": True},
+                    idempotency_key=f"workflow:{workflow_id}:scene-images", tenant_id=self.tenant_id,
+                )
+                config["asset_generation_job_id"] = next_job.id
+                self._save(workflow_id, "generating_assets", config)
+            else:
+                self._save(workflow_id, "awaiting_scene_review", config)
+        elif state in {"drafting_script", "planning_scenes", "generating_assets", "narrating", "transcribing", "rendering", "inspecting"}:
             stage_jobs = {
-                "drafting_script": draft, "planning_scenes": scene,
+                "drafting_script": draft, "planning_scenes": scene, "generating_assets": current["asset_generation_job"],
                 "narrating": current["narration_job"],
                 "transcribing": current["transcription_job"],
                 "rendering": current["render_job"],
@@ -296,6 +305,9 @@ class LocalWorkflowController:
             if job and job["status"] in {"failed", "cancelled"}:
                 self._save(workflow_id, "failed", config)
             elif job and job["status"] == "succeeded":
+                if state == "generating_assets":
+                    self._save(workflow_id, "awaiting_scene_review", config)
+                elif state == "narrating":
                 if state == "narrating":
                     audio = config["narration_output_path"]
                     subtitle = config["subtitle_output_path"]
