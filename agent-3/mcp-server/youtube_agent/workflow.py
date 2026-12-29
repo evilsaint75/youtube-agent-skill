@@ -150,13 +150,6 @@ class LocalWorkflowController:
             job_id = config.get(key)
             job = self.jobs.get_job(job_id, tenant_id=self.tenant_id) if job_id else None
             return job.to_dict() if job else None
-        def jobs_for(key: str) -> list[dict[str, Any]]:
-            result = []
-            for job_id in config.get(key, []):
-                job = self.jobs.get_job(job_id, tenant_id=self.tenant_id)
-                if job:
-                    result.append(job.to_dict())
-            return result
         draft = self.jobs.get_job(row["draft_job_id"], tenant_id=self.tenant_id)
         scene = self.jobs.get_job(row["scene_job_id"], tenant_id=self.tenant_id) if row["scene_job_id"] else None
         return {
@@ -165,7 +158,7 @@ class LocalWorkflowController:
             "scene_plan_job": scene.to_dict() if scene else None,
             "narration_job": job_for("narration_job_id"),
             "transcription_job": job_for("transcription_job_id"),
-            "render_job": job_for("render_job_id"), "inspection_job": job_for("inspection_job_id"), "asset_generation_jobs": jobs_for("asset_generation_job_ids"),
+            "render_job": job_for("render_job_id"), "inspection_job": job_for("inspection_job_id"), "asset_generation_job": job_for("asset_generation_job_id"),
             "script_approval_required": row["state"] == "awaiting_script_review",
             "asset_and_scene_review_required": row["state"] == "awaiting_scene_review",
             "final_review_required": row["state"] == "awaiting_final_review",
