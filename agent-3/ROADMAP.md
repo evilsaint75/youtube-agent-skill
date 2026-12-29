@@ -64,7 +64,8 @@
 - [x] Operator-facing retention and deletion baseline documented in [DATA_RETENTION_AND_DELETION.md](DATA_RETENTION_AND_DELETION.md); automated project-scoped erasure and backup lifecycle management remain outstanding.
 - [x] Local setup/operations guide and non-secret environment example documented; Docker and production deployment guide remain outstanding.
 - [ ] Full end-to-end workflow and live non-production YouTube validation; synthetic approved-upload pipeline, concurrent approval-claim and runtime FastMCP tool-registration tests are implemented. See [YOUTUBE_UPLOAD_VALIDATION.md](YOUTUBE_UPLOAD_VALIDATION.md) for the live-account procedure.
-- [ ] Versioned releases and contribution guide.
+- [ ] Versioned releases.
+- [x] Contributor guidance in the repository root [CONTRIBUTING.md](../CONTRIBUTING.md); versioned release publication remains outstanding.
 - [x] Synthetic local demo workflow documented in [DEMO_WORKFLOW.md](DEMO_WORKFLOW.md); live YouTube upload and production validation remain separate release gates.
 
 ## Release criteria
