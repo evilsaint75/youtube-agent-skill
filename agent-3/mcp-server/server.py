@@ -1,7 +1,8 @@
 """YouTube Agent 3.0 MCP server.
 
-Local-first planning, script drafting, narration and video assembly. No paid
-providers, uploads, scheduling or public publishing are executed here.
+Local-first planning, script drafting, narration and video assembly, with
+read-only YouTube access and explicitly approved private/unlisted uploads.
+Scheduling and public publishing are not implemented; paid providers are denied.
 """
 from __future__ import annotations
 
@@ -155,7 +156,7 @@ def agent3_status() -> dict[str, Any]:
             "automated research, source retrieval and automatic claim truth assessment",
             "scheduling and public publishing",
             "durable production workers, authenticated operator identity and approval UI",
-            "production PostgreSQL analytics, trusted tenant identity, row-level security and operational controls",
+            "production PostgreSQL stores beyond the jobs table, trusted tenant identity, complete multi-tenant row-level security and operational controls",
             "automated legal/licence interpretation or rights verification",
         ],
         "local_stack": local_stack_status().to_dict(),
