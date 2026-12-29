@@ -275,7 +275,7 @@ def test_worker_console_summary_omits_generated_content():
 
 
 def test_systemd_worker_scripts_have_valid_bash_syntax():
-    scripts_dir = __file__.replace("\\\\", "/").rsplit("/mcp-server/tests/", 1)[0] + "/scripts"
+    scripts_dir = __file__.replace("\\", "/").rsplit("/mcp-server/tests/", 1)[0] + "/scripts"
     for script_name in ("install-worker-user-service.sh", "uninstall-worker-user-service.sh"):
         try:
             result = subprocess.run(
@@ -288,7 +288,7 @@ def test_systemd_worker_scripts_have_valid_bash_syntax():
 
 
 def test_systemd_worker_installer_help_does_not_change_host_state():
-    scripts_dir = __file__.replace("\\\\", "/").rsplit("/mcp-server/tests/", 1)[0] + "/scripts"
+    scripts_dir = __file__.replace("\\", "/").rsplit("/mcp-server/tests/", 1)[0] + "/scripts"
     try:
         result = subprocess.run(
             ["bash", f"{scripts_dir}/install-worker-user-service.sh", "--help"],
