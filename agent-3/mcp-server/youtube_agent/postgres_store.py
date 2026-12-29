@@ -94,10 +94,10 @@ class PostgresJobStore:
             raise TypeError("payload must be a JSON object")
         try:
             encoded_payload = json.dumps(payload, sort_keys=True, allow_nan=False)
-            if len(encoded_payload.encode("utf-8")) > 1024 * 1024:
-                raise ValueError("job payload exceeds configured size limit")
         except (TypeError, ValueError) as exc:
-            raise ValueError("payload must contain only finite JSON values within 1 MiB") from exc
+            raise ValueError("payload must contain only finite JSON values") from exc
+        if len(encoded_payload.encode("utf-8")) > 1024 * 1024:
+            raise ValueError("job payload exceeds configured 1 MiB size limit")
         status = JobStatus.BLOCKED if blocked else JobStatus.QUEUED
         now = utc_now()
         with self._connect(tenant_id) as connection:
