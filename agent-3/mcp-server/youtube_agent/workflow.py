@@ -307,7 +307,6 @@ class LocalWorkflowController:
             elif job and job["status"] == "succeeded":
                 if state == "generating_assets":
                     self._save(workflow_id, "awaiting_scene_review", config)
-                elif state == "narrating":
                 if state == "narrating":
                     audio = config["narration_output_path"]
                     subtitle = config["subtitle_output_path"]
