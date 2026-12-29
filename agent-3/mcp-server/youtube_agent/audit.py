@@ -176,12 +176,12 @@ class AuditApprovalStore:
             raise ValueError("actor, channel_id, action and outcome are required strings")
         if job_id is not None and (not isinstance(job_id, str) or not job_id.strip()):
             raise ValueError("job_id must be a non-empty string when provided")
-        if details is not None and not isinstance(details, dict):
-            raise ValueError("details must be a JSON object")
+        if details is not None:
+            canonical_scope_hash(details)
         event = {
             "id": str(uuid4()), "occurred_at": utc_now(), "actor": actor,
             "tenant_id": tenant_id, "channel_id": channel_id, "job_id": job_id, "action": action,
-            "outcome": outcome, "details": details or {},
+            "outcome": outcome, "details": details if details is not None else {},
         }
         with self._connect() as db:
             db.execute(
@@ -189,7 +189,7 @@ class AuditApprovalStore:
                    (id, occurred_at, actor, channel_id, job_id, action, outcome, details_json, tenant_id)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (event["id"], event["occurred_at"], actor, channel_id, job_id,
-                 action, outcome, json.dumps(event["details"], sort_keys=True), tenant_id),
+                 action, outcome, json.dumps(event["details"], sort_keys=True, allow_nan=False), tenant_id),
             )
         return event
 
