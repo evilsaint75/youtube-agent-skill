@@ -2,9 +2,7 @@
 import pytest
 
 from youtube_agent.feeds import PublicFeedDiscovery, parse_feed
-from youtube_agent.research import RetrievedResearchSource
-from youtube_agent.research import ResearchSourceError
-
+from youtube_agent.research import ResearchSourceError, RetrievedResearchSource
 
 def test_parse_rss_candidates_with_publisher_and_date():
     xml = """<?xml version="1.0"?>
@@ -20,7 +18,6 @@ def test_parse_rss_candidates_with_publisher_and_date():
     assert sources[0].published_at == "2023-01-02T10:00:00+00:00"
     assert sources[0].provenance == "provider_retrieved"
 
-
 def test_parse_atom_namespaced_entries_and_links():
     xml = """<feed xmlns="http://www.w3.org/2005/Atom">
       <title>Science desk</title>
@@ -32,7 +29,6 @@ def test_parse_atom_namespaced_entries_and_links():
     assert len(sources) == 1
     assert sources[0].url == "https://example.org/climate"
     assert sources[0].published_at == "2025-05-01T12:30:00+00:00"
-
 
 @pytest.mark.parametrize("xml", [
     "<!DOCTYPE rss [<!ENTITY x SYSTEM 'file:///etc/passwd'>]><rss><channel/></rss>",
@@ -46,7 +42,6 @@ def test_feed_parser_rejects_entities_wrong_roots_or_skips_incomplete_entries(xm
         with pytest.raises(ResearchSourceError):
             parse_feed(xml, feed_url="https://example.org/feed")
 
-
 def test_feed_limit_is_bounded_and_duplicate_entries_are_removed():
     xml = """<rss><channel><title>Desk</title>
       <item><title>Same</title><link>https://example.org/a</link></item>
@@ -56,8 +51,6 @@ def test_feed_limit_is_bounded_and_duplicate_entries_are_removed():
     assert len(parse_feed(xml, feed_url="https://example.org/feed", limit=2)) == 1
     with pytest.raises(ResearchSourceError):
         parse_feed(xml, feed_url="https://example.org/feed", limit=0)
-
-
 
 def test_feed_resolves_relative_links_and_rejects_non_http_links():
     xml = """<rss><channel><title>Desk</title>
@@ -69,7 +62,6 @@ def test_feed_resolves_relative_links_and_rejects_non_http_links():
       <link>javascript:alert(1)</link></item></channel></rss>"""
     with pytest.raises(ResearchSourceError):
         parse_feed(unsafe, feed_url="https://example.org/feed.xml")
-
 
 def test_public_feed_discovery_fetches_only_explicit_urls_and_deduplicates():
     class FakeFetcher:
@@ -95,7 +87,6 @@ def test_public_feed_discovery_fetches_only_explicit_urls_and_deduplicates():
     assert fetcher.urls == ["https://example.org/a.xml", "https://example.org/b.xml"]
     assert len(found) == 1
     assert found[0].title == "Story"
-
 
 def test_public_feed_discovery_rejects_empty_or_duplicate_feed_lists():
     provider = PublicFeedDiscovery()
