@@ -1320,14 +1320,13 @@ def upload_youtube_video_private_unlisted(
         job_id=job_id,
         approval_scope=approval_scope,
     )
-    if session is None:
-        if not audit_store.has_exact_approval(
-            tenant_id=JOB_TENANT_ID,
-            channel_id=channel_id,
-            job_id=job_id,
-            action="upload_private",
-            scope=approval_scope,
-        ):
+    if session is None and not audit_store.has_exact_approval(
+        tenant_id=JOB_TENANT_ID,
+        channel_id=channel_id,
+        job_id=job_id,
+        action="upload_private",
+        scope=approval_scope,
+    ):
             raise PermissionError(
                 "Exact upload approval is missing, expired or does not match this file and metadata"
             )
