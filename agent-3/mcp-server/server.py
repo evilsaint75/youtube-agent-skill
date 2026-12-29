@@ -645,6 +645,18 @@ def approve_video_workflow_assets_local(
 
 
 @mcp.tool()
+def approve_video_workflow_final_local(
+    workflow_id: str, reviewer: str, rationale: str,
+) -> dict[str, Any]:
+    """Record final human approval after passing QA; does not publish or upload."""
+    if JOB_STORE_BACKEND != "sqlite":
+        raise ValueError("Production workflow controller currently requires the local SQLite backend")
+    return workflow_controller.approve_final_review(
+        workflow_id, reviewer=reviewer, rationale=rationale,
+    )
+
+
+@mcp.tool()
 def identify_script_claims(script: str, model: str = DEFAULT_LOCAL_MODEL) -> dict[str, Any]:
     """Suggest verbatim factual claim candidates using local Ollama; never saves or verifies them."""
     prompt = build_claim_extraction_prompt(script)
