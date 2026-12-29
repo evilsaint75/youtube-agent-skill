@@ -29,8 +29,14 @@ class JobConflictError(ValueError):
 
 
 class JobStore:
-    def __init__(self, database: str | Path):
+    def __init__(self, database: str | Path, *, max_payload_bytes: int = 1024 * 1024):
+        if (
+            not isinstance(max_payload_bytes, int) or isinstance(max_payload_bytes, bool)
+            or not 1024 <= max_payload_bytes <= 10 * 1024 * 1024
+        ):
+            raise ValueError("max_payload_bytes must be between 1024 and 10485760")
         self.database = str(database)
+        self.max_payload_bytes = max_payload_bytes
         Path(self.database).parent.mkdir(parents=True, exist_ok=True)
         self._initialise()
 
@@ -129,6 +135,14 @@ class JobStore:
         tenant_id = validate_tenant_id(tenant_id)
         if not channel_id.strip() or not kind.strip() or not idempotency_key.strip():
             raise ValueError("tenant_id, channel_id, kind and idempotency_key are required")
+        if not isinstance(payload, dict):
+            raise TypeError("payload must be a JSON object")
+        try:
+            payload_json = json.dumps(payload, sort_keys=True, allow_nan=False)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("payload must contain only finite JSON values") from exc
+        if len(payload_json.encode("utf-8")) > self.max_payload_bytes:
+            raise ValueError("job payload exceeds configured size limit")
         job = Job.new(
             tenant_id=tenant_id,
             channel_id=channel_id,
@@ -145,7 +159,7 @@ class JobStore:
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)""",
                 (
                     job.id, job.tenant_id, job.channel_id, job.kind,
-                    json.dumps(job.payload, sort_keys=True), job.status.value,
+                    payload_json, job.status.value,
                     job.idempotency_key, job.created_at, job.updated_at,
                 ),
             )
