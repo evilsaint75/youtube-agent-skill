@@ -205,7 +205,7 @@ class AuditApprovalStore:
         return request
 
     def decide_approval(
-        self, request_id: str, *, decision: str, decided_by: str, note: str = "",
+        self, request_id: str, *, tenant_id: str, decision: str, decided_by: str, note: str = "",
     ) -> dict[str, Any]:
         if decision not in {"approved", "rejected"}:
             raise ValueError("decision must be approved or rejected")
