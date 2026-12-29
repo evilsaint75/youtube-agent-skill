@@ -416,6 +416,7 @@ def export_evidence_linked_scene_plan_local(
         project_id=project_id,
         scene_claims=scene_claims,
         claim_store=claim_store,
+        tenant_id=JOB_TENANT_ID,
     )
 
 
@@ -623,7 +624,7 @@ def create_claim(channel_id: str, claim_text: str, idempotency_key: str,
                  project_id: str = "", category: str = "general") -> dict[str, Any]:
     """Record a factual script claim as unverified; no model can mark it supported."""
     result = claim_store.create_claim(
-        channel_id=channel_id, claim_text=claim_text,
+        tenant_id=JOB_TENANT_ID, channel_id=channel_id, claim_text=claim_text,
         idempotency_key=idempotency_key, project_id=project_id, category=category,
     )
     return _audit_claim_mutation(
@@ -640,7 +641,7 @@ def add_claim_evidence(claim_id: str, channel_id: str, source_url: str,
                        locator: str = "") -> dict[str, Any]:
     """Attach operator-supplied source metadata and an excerpt; this tool does not fetch URLs."""
     result = claim_store.add_evidence(
-        claim_id=claim_id, channel_id=channel_id, source_url=source_url,
+        tenant_id=JOB_TENANT_ID, claim_id=claim_id, channel_id=channel_id, source_url=source_url,
         source_title=source_title, excerpt=excerpt, relationship=relationship,
         accessed_at=accessed_at, publisher=publisher or None,
         published_at=published_at or None, content_sha256=content_sha256 or None,
@@ -684,7 +685,7 @@ def review_claim(claim_id: str, channel_id: str, decision: str,
                  reviewer: str, rationale: str) -> dict[str, Any]:
     """Record an explicit human evidence review; evidence is mandatory and contradictions fail closed."""
     result = claim_store.review_claim(
-        claim_id=claim_id, channel_id=channel_id, decision=decision,
+        tenant_id=JOB_TENANT_ID, claim_id=claim_id, channel_id=channel_id, decision=decision,
         reviewer=reviewer, rationale=rationale,
     )
     return _audit_claim_mutation(
@@ -697,7 +698,7 @@ def review_claim(claim_id: str, channel_id: str, decision: str,
 @mcp.tool()
 def get_claim(claim_id: str, channel_id: str) -> dict[str, Any] | None:
     """Return a claim, attached source provenance, evidence excerpts and review history."""
-    return claim_store.get_claim(claim_id, channel_id)
+    return claim_store.get_claim(claim_id, channel_id, JOB_TENANT_ID)
 
 
 @mcp.tool()
@@ -705,7 +706,7 @@ def list_claims(channel_id: str, project_id: str = "",
                 assessment: str = "") -> list[dict[str, Any]]:
     """List claims by channel/project and optionally by assessment state."""
     return claim_store.list_claims(
-        channel_id=channel_id, project_id=project_id,
+        tenant_id=JOB_TENANT_ID, channel_id=channel_id, project_id=project_id,
         assessment=assessment or None,
     )
 
@@ -724,7 +725,7 @@ def render_faceless_video(project_path: str, output_path: str) -> dict[str, Any]
     Approval readiness fails closed unless rights, subtitles, claim-ledger review,
     and automated QA pass. This does not publish, upload, or verify rights.
     """
-    return render_project(project_path, output_path, claim_store=claim_store)
+    return render_project(project_path, output_path, claim_store=claim_store, tenant_id=JOB_TENANT_ID)
 
 
 
