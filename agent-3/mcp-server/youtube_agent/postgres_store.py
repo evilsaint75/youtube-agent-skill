@@ -9,7 +9,7 @@ import json
 import os
 from typing import Any
 
-from .domain import Job, JobStatus, utc_now
+from .domain import Job, JobStatus, utc_now, validate_tenant_id
 from .store import _ALLOWED_TRANSITIONS, JobConflictError
 
 
