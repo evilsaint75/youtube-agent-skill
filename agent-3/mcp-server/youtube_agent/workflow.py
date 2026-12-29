@@ -249,6 +249,28 @@ class LocalWorkflowController:
         self._save(workflow_id, "narrating", config)
         return self.get(workflow_id)  # type: ignore[return-value]
 
+    def approve_final_review(self, workflow_id: str, *, reviewer: str, rationale: str) -> dict[str, Any]:
+        """Record final human review after technical QA; never publish or upload."""
+        if not all(isinstance(v, str) and v.strip() for v in (reviewer, rationale)):
+            raise ValueError("reviewer and rationale are required")
+        current = self.get(workflow_id)
+        if current is None:
+            raise KeyError(workflow_id)
+        if current["state"] != "awaiting_final_review":
+            raise ValueError("Workflow is not awaiting final review")
+        inspection = current["inspection_job"]
+        result = LocalJobRuntime(self.database, "workflow-controller").get_result(inspection["id"]) if inspection else None
+        if not result or result.get("passed") is not True:
+            raise ValueError("Final review requires a passing technical inspection result")
+        with sqlite3.connect(self.database, timeout=10) as db:
+            db.execute(
+                "INSERT OR IGNORE INTO workflow_reviews VALUES(?,?,?,?,?,?)",
+                (str(uuid4()), workflow_id, "final", reviewer.strip(), rationale.strip(), utc_now()),
+            )
+        self._save(workflow_id, "completed_local_reviewed", current["config"])
+        return self.get(workflow_id)  # type: ignore[return-value]
+
+
     def sync(self, workflow_id: str) -> dict[str, Any]:
         """Advance completed local stages idempotently; never cross a human review gate."""
         current = self.get(workflow_id)
