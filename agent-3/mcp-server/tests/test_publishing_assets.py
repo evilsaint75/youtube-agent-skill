@@ -95,5 +95,5 @@ def test_compose_thumbnail_rejects_same_path_and_non_jpeg_output(tmp_path: Path)
     source.write_bytes(b"image")
     with pytest.raises(ValueError, match="different files"):
         compose_thumbnail(source, source, "A title")
-    with pytest.raises(ValueError, match="jpg or jpeg"):
+    with pytest.raises(ValueError, match="\\.jpg or \\.jpeg"):
         compose_thumbnail(source, tmp_path / "out.png", "A title")
