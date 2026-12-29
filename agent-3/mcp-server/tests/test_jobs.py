@@ -11,7 +11,7 @@ def test_transition_records_audit_event(tmp_path):
     jobs = JobStore(db)
     audit = AuditApprovalStore(db)
     job = jobs.create_job(
-        channel_id="channel-a", kind="draft", payload={}, idempotency_key="draft-1"
+        channel_id="channel-a", kind="draft", payload={}, tenant_id="default", idempotency_key="draft-1"
     )
 
     result = transition_work_item(
@@ -31,14 +31,14 @@ def test_transition_rejects_cross_channel_access(tmp_path):
     jobs = JobStore(db)
     audit = AuditApprovalStore(db)
     job = jobs.create_job(
-        channel_id="channel-a", kind="draft", payload={}, idempotency_key="draft-2"
+        channel_id="channel-a", kind="draft", payload={}, tenant_id="default", idempotency_key="draft-2"
     )
 
     with pytest.raises(KeyError):
         transition_work_item(
             jobs, audit, job_id=job.id, channel_id="channel-b", new_status="running", tenant_id="default"
         )
-    assert jobs.get_job(job.id).status == JobStatus.QUEUED
+    assert jobs.get_job(job.id, tenant_id="default").status == JobStatus.QUEUED
 
 
 def test_transition_preserves_job_when_audit_append_fails(tmp_path, monkeypatch):
@@ -46,7 +46,7 @@ def test_transition_preserves_job_when_audit_append_fails(tmp_path, monkeypatch)
     jobs = JobStore(db)
     audit = AuditApprovalStore(db)
     job = jobs.create_job(
-        channel_id="channel-a", kind="draft", payload={}, idempotency_key="draft-3"
+        channel_id="channel-a", kind="draft", payload={}, tenant_id="default", idempotency_key="draft-3"
     )
 
     def fail(**kwargs):
@@ -66,10 +66,10 @@ def test_transition_keeps_store_guardrails(tmp_path):
     jobs = JobStore(db)
     audit = AuditApprovalStore(db)
     job = jobs.create_job(
-        channel_id="channel-a", kind="draft", payload={}, idempotency_key="draft-4"
+        channel_id="channel-a", kind="draft", payload={}, tenant_id="default", idempotency_key="draft-4"
     )
-    jobs.transition(job.id, JobStatus.RUNNING)
-    jobs.transition(job.id, JobStatus.SUCCEEDED)
+    jobs.transition(job.id, JobStatus.RUNNING, tenant_id="default")
+    jobs.transition(job.id, JobStatus.SUCCEEDED, tenant_id="default")
 
     with pytest.raises(JobConflictError):
         transition_work_item(
