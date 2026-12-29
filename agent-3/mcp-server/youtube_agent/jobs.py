@@ -36,6 +36,7 @@ def transition_work_item(
     updated = store.transition(job_id, target, tenant_id=tenant_id)
     try:
         audit_store.append_event(
+            tenant_id=tenant_id,
             actor="local-operator-unverified",
             channel_id=channel_id,
             job_id=job_id,
