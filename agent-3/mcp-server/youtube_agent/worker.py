@@ -199,10 +199,16 @@ class WorkerLeaseStore:
                 raise ValueError("result_json must encode a JSON object")
 
             def validate_finite_json(value: object) -> None:
-                if isinstance(value, float) and not math.isfinite(value):
+                if isinstance(value, str):
+                    try:
+                        value.encode("utf-8")
+                    except UnicodeEncodeError:
+                        raise ValueError("result_json must contain valid Unicode strings") from None
+                elif isinstance(value, float) and not math.isfinite(value):
                     raise ValueError("result_json must contain only finite JSON numbers")
                 if isinstance(value, dict):
-                    for nested in value.values():
+                    for key, nested in value.items():
+                        validate_finite_json(key)
                         validate_finite_json(nested)
                 elif isinstance(value, list):
                     for nested in value:
