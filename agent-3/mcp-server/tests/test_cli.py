@@ -215,7 +215,7 @@ def test_recover_command_dry_run_reports_without_mutating(tmp_path, capsys):
 
     exit_code = main([
         "--db", str(database), "--json", "--min-age-seconds", "300",
-        "recover", "--dry-run",
+        "recover",
     ])
     output = json.loads(capsys.readouterr().out)
 
@@ -317,3 +317,39 @@ def test_worker_uninstall_scripts_wait_before_removing_service():
     assert "was not unregistered" in windows_script
     assert "did not stop within 30 seconds" in linux_script
     assert "unit file was left in place" in linux_script
+
+
+def test_recover_apply_requires_explicit_flag_and_requeues_job(tmp_path, capsys):
+    from datetime import datetime, timedelta
+
+    database = tmp_path / "agent3.sqlite3"
+    store = JobStore(database)
+    job = store.create_job(
+        channel_id="channel-1", kind="draft_script", payload={},
+        idempotency_key="cli-orphan-apply", tenant_id="default",
+    )
+    old_updated_at = (datetime.now().astimezone() - timedelta(seconds=600)).isoformat()
+    with sqlite3.connect(database) as db:
+        db.execute(
+            "UPDATE jobs SET status='running', updated_at=? WHERE id=?",
+            (old_updated_at, job.id),
+        )
+
+    preview_code = main([
+        "--db", str(database), "--json", "--min-age-seconds", "300", "recover",
+    ])
+    preview = json.loads(capsys.readouterr().out)
+    assert preview_code == 0
+    assert preview["dry_run"] is True
+    assert preview["eligible_job_ids"] == [job.id]
+    assert JobStore(database).get_job(job.id).status.value == "running"
+
+    apply_code = main([
+        "--db", str(database), "--json", "--min-age-seconds", "300",
+        "recover", "--apply",
+    ])
+    applied = json.loads(capsys.readouterr().out)
+    assert apply_code == 0
+    assert applied["dry_run"] is False
+    assert applied["recovered_job_ids"] == [job.id]
+    assert JobStore(database).get_job(job.id).status.value == "queued"
