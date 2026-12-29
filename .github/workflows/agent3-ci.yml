@@ -40,5 +40,5 @@ jobs:
       - name: Dependency consistency
         run: python -m pip check
       - name: Build wheel
-        run: python -m pip wheel --no-deps --no-build-isolation . --wheel-dir dist
+        run: python -m pip wheel --no-deps . --wheel-dir dist
 
