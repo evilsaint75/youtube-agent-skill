@@ -116,3 +116,25 @@ def test_auto_position_rejects_unusable_edge_map(monkeypatch, tmp_path):
     )
     with pytest.raises(RuntimeError, match="Could not analyse thumbnail composition"):
         design.compose_designed_thumbnail(source, tmp_path / "auto.jpg", "A title", position="auto")
+
+
+def test_auto_position_avoids_detected_face_region(monkeypatch, tmp_path):
+    source = tmp_path / "source.png"
+    source.write_bytes(b"source")
+    output = tmp_path / "auto.jpg"
+
+    def run(args, **kwargs):
+        if "pipe:1" in args:
+            return subprocess.CompletedProcess(args, 0, bytes(64 * 36), b"")
+        output.write_bytes(b"jpeg")
+        return subprocess.CompletedProcess(args, 0, b"", b"")
+
+    monkeypatch.setattr(design, "find_media_binary", lambda _: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(design.subprocess, "run", run)
+    monkeypatch.setattr(design, "detect_local_faces", lambda _: [(5.0, 2.0, 12.0, 12.0)])
+    result = design.compose_designed_thumbnail(source, output, "A title", position="auto")
+    assert result["position"] == "bottom"
+    assert result["position_analysis"]["face_avoidance_applied"] is True
+    assert result["position_analysis"]["detected_face_count"] == 1
+    assert result["position_analysis"]["face_overlap_scores"]["top"] > 0
+    assert result["position_analysis"]["face_overlap_scores"]["bottom"] == 0
