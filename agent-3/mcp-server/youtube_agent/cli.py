@@ -144,6 +144,16 @@ def inspect_queue(database: str | Path) -> dict[str, object]:
         report["ok"] = True
     return report
 
+
+def safe_worker_output(result: dict[str, object]) -> dict[str, object]:
+    """Expose job state without printing generated scripts, media paths or payloads."""
+    return {
+        key: result[key]
+        for key in ("job_id", "status", "error", "audit_recorded")
+        if key in result
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="youtube-agent3",
@@ -268,7 +278,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 result = runtime.run_once()
                 workflows.sync_active()
                 if result is not None:
-                    print(json.dumps(result, sort_keys=True))
+                    print(json.dumps(safe_worker_output(result), sort_keys=True))
                 elif args.once:
                     break
                 else:
