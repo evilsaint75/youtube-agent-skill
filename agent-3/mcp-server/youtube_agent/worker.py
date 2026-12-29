@@ -27,6 +27,43 @@ class WorkerLeaseStore:
                 db.execute("UPDATE jobs SET available_at=created_at WHERE available_at IS NULL")
             db.execute("CREATE TABLE IF NOT EXISTS worker_attempts (job_id TEXT PRIMARY KEY REFERENCES jobs(id), attempt_count INTEGER NOT NULL)")
 
+    def recover_orphaned_jobs(
+        self, *, min_age_seconds: int = 300, now: str | None = None
+    ) -> list[str]:
+        """Explicitly requeue old running jobs that have no lease record.
+
+        The age threshold avoids racing a worker during startup or brief
+        lease-table inconsistencies. Expired leases are handled separately by
+        claim_next and are never treated as orphaned here.
+        """
+        if (
+            not isinstance(min_age_seconds, int)
+            or isinstance(min_age_seconds, bool)
+            or not 1 <= min_age_seconds <= 604800
+        ):
+            raise ValueError("min_age_seconds must be between 1 and 604800")
+        current = now or utc_now()
+        cutoff = (datetime.fromisoformat(current) - timedelta(seconds=min_age_seconds)).isoformat()
+        with sqlite3.connect(self.database, timeout=10) as db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute(
+                """SELECT j.id FROM jobs j
+                   LEFT JOIN worker_leases l ON l.job_id=j.id
+                   WHERE j.status='running' AND l.job_id IS NULL
+                     AND j.updated_at<=?
+                   ORDER BY j.updated_at, j.id""",
+                (cutoff,),
+            ).fetchall()
+            job_ids = [row[0] for row in rows]
+            for job_id in job_ids:
+                db.execute(
+                    """UPDATE jobs SET status='queued', updated_at=?, error=?,
+                       available_at=? WHERE id=? AND status='running'
+                       AND NOT EXISTS (SELECT 1 FROM worker_leases WHERE job_id=?)""",
+                    (current, "worker_lease_missing_recovered", current, job_id, job_id),
+                )
+        return job_ids
+
     def claim_next(self, worker_id: str, *, lease_seconds: int = 60,
                    max_attempts: int = 3, now: str | None = None) -> Job | None:
         if (
