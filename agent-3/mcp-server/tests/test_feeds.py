@@ -4,6 +4,7 @@ import pytest
 from youtube_agent.feeds import PublicFeedDiscovery, parse_feed
 from youtube_agent.research import ResearchSourceError, RetrievedResearchSource
 
+
 def test_parse_rss_candidates_with_publisher_and_date():
     xml = """<?xml version="1.0"?>
     <rss version="2.0"><channel><title>Research Desk</title>
@@ -29,6 +30,7 @@ def test_parse_atom_namespaced_entries_and_links():
     assert len(sources) == 1
     assert sources[0].url == "https://example.org/climate"
     assert sources[0].published_at == "2025-05-01T12:30:00+00:00"
+
 
 @pytest.mark.parametrize("xml", [
     "<!DOCTYPE rss [<!ENTITY x SYSTEM 'file:///etc/passwd'>]><rss><channel/></rss>",
