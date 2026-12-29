@@ -17,6 +17,7 @@ Local-first MCP foundation for YouTube Agent 3.0.
 - Offline narration using macOS built-in Speech, Windows System.Speech, or eSpeak NG fallback.
 - Offline speech-to-subtitles with whisper.cpp and a locally stored English model (SRT output).
 - Local video QA for stream integrity, sustained black frames/silence, clipped or near-clipped audio, integrated loudness/peak levels, and optional SRT cue timing against the rendered duration.
+- Optional local narration-to-caption lexical verification: compare each scene's planned `narration_text` with the Whisper-generated SRT using a configurable word-error-rate threshold. This detects transcription drift but is not semantic verification or proof of audio truth; operator review remains required.
 - Optional SRT sidecar attachment and subtitle burn-in using FFmpeg with libass.
 - Editable YouTube chapter text generated from local SRT captions; heuristic titles require human editing.
 - Local 1280x720 JPEG thumbnail frame extraction from rendered video; this creates a frame draft, not designed artwork.
