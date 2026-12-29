@@ -309,24 +309,34 @@ class LocalWorkflowController:
                 if not 1 <= scene_count <= 30:
                     self._save(workflow_id, "failed", config)
                 else:
-                    job_ids = []
-                    for scene_index in range(1, scene_count + 1):
-                        image_job = self.jobs.create_job(
-                            channel_id=current["channel_id"], kind="generate_local_scene_images",
-                            payload={"project_path": config["output_path"], "scene_indices": [scene_index], "skip_existing": True},
-                            idempotency_key=f"workflow:{workflow_id}:scene-image:{scene_index}", tenant_id=self.tenant_id,
-                        )
-                        job_ids.append(image_job.id)
-                    config["asset_generation_job_ids"] = job_ids
+                    image_job = self.jobs.create_job(
+                        channel_id=current["channel_id"], kind="generate_local_scene_images",
+                        payload={"project_path": config["output_path"], "scene_indices": [1], "skip_existing": True},
+                        idempotency_key=f"workflow:{workflow_id}:scene-image:1", tenant_id=self.tenant_id,
+                    )
+                    config["asset_generation_job_id"] = image_job.id
+                    config["asset_generation_scene_count"] = scene_count
+                    config["asset_generation_next_index"] = 2
                     self._save(workflow_id, "generating_assets", config)
             else:
                 self._save(workflow_id, "awaiting_scene_review", config)
         elif state == "generating_assets":
-            asset_jobs = current["asset_generation_jobs"]
-            if any(job["status"] in {"failed", "cancelled"} for job in asset_jobs):
+            asset_job = current["asset_generation_job"]
+            if asset_job and asset_job["status"] in {"failed", "cancelled"}:
                 self._save(workflow_id, "failed", config)
-            elif asset_jobs and all(job["status"] == "succeeded" for job in asset_jobs):
-                self._save(workflow_id, "awaiting_scene_review", config)
+            elif asset_job and asset_job["status"] == "succeeded":
+                next_index = config["asset_generation_next_index"]
+                if next_index <= config["asset_generation_scene_count"]:
+                    next_job = self.jobs.create_job(
+                        channel_id=current["channel_id"], kind="generate_local_scene_images",
+                        payload={"project_path": config["output_path"], "scene_indices": [next_index], "skip_existing": True},
+                        idempotency_key=f"workflow:{workflow_id}:scene-image:{next_index}", tenant_id=self.tenant_id,
+                    )
+                    config["asset_generation_job_id"] = next_job.id
+                    config["asset_generation_next_index"] = next_index + 1
+                    self._save(workflow_id, "generating_assets", config)
+                else:
+                    self._save(workflow_id, "awaiting_scene_review", config)
         elif state in {"drafting_script", "planning_scenes", "narrating", "transcribing", "rendering", "inspecting"}:
             stage_jobs = {
                 "drafting_script": draft, "planning_scenes": scene,
