@@ -100,9 +100,11 @@ youtube-agent3 doctor
 youtube-agent3 --db ./data/agent3.sqlite3 --json doctor
 youtube-agent3 workflows
 youtube-agent3 --db ./data/agent3.sqlite3 --json workflows
+youtube-agent3 queue
+youtube-agent3 --db ./data/agent3.sqlite3 --json queue
 ```
 
-`workflows` lists persisted production workflows (newest updated first), including their current review/production state, title/topic, channel and each queued/completed/failed production-stage job; JSON output is available for scripting. It is read-only and does not create a missing database. `status` prints an informational summary. `doctor` exits non-zero if the database is missing, unreadable, fails SQLite integrity checking, or lacks the expected jobs/audit/approval tables. Diagnostics open an existing database in read-only mode and never create, migrate, repair, or delete data. Set `YOUTUBE_AGENT_DB` or pass `--db` to select the database.
+`queue` reports job counts, active worker leases and expired leases awaiting recovery. It is a read-only snapshot, not a worker liveness guarantee. `workflows` lists persisted production workflows (newest updated first), including their current review/production state, title/topic, channel and each queued/completed/failed production-stage job; JSON output is available for scripting. It is read-only and does not create a missing database. `status` prints an informational summary. `doctor` exits non-zero if the database is missing, unreadable, fails SQLite integrity checking, or lacks the expected jobs/audit/approval tables. Diagnostics open an existing database in read-only mode and never create, migrate, repair, or delete data. Set `YOUTUBE_AGENT_DB` or pass `--db` to select the database.
 
 To create a one-time private/unlisted upload approval, run the separate interactive command after preparing a local video file:
 
