@@ -1,4 +1,5 @@
 import json
+import pathlib
 import sqlite3
 import subprocess
 
@@ -302,8 +303,8 @@ def test_systemd_worker_installer_help_does_not_change_host_state():
 
 def test_worker_uninstall_scripts_wait_before_removing_service():
     scripts_dir = __file__.replace("\\\\", "/").rsplit("/mcp-server/tests/", 1)[0] + "/scripts"
-    windows_script = open(f"{scripts_dir}/uninstall-worker-task.ps1", encoding="utf-8").read()
-    linux_script = open(f"{scripts_dir}/uninstall-worker-user-service.sh", encoding="utf-8").read()
+    windows_script = pathlib.Path(f"{scripts_dir}/uninstall-worker-task.ps1").read_text(encoding="utf-8")
+    linux_script = pathlib.Path(f"{scripts_dir}/uninstall-worker-user-service.sh").read_text(encoding="utf-8")
 
     assert "did not stop within 30 seconds" in windows_script
     assert "was not unregistered" in windows_script
