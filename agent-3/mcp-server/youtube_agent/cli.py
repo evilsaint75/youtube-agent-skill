@@ -177,6 +177,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--min-age-seconds", type=int, default=300,
         help="Minimum age before recovering a running job with no lease (recover command only).",
     )
+    parser.add_argument(
+        "--dry-run", action="store_true",
+        help="List eligible orphan jobs without changing their state (recover command only).",
+    )
     return parser
 
 
@@ -190,16 +194,21 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
         try:
             recovered = WorkerLeaseStore(args.db).recover_orphaned_jobs(
-                min_age_seconds=args.min_age_seconds
+                min_age_seconds=args.min_age_seconds, dry_run=args.dry_run
             )
         except (sqlite3.Error, OSError, ValueError) as exc:
             print(f"Unable to recover orphaned jobs: {type(exc).__name__}: {exc}", file=sys.stderr)
             return 1
-        report = {"recovered_job_ids": recovered, "recovered_count": len(recovered)}
+        report = {
+            "dry_run": args.dry_run,
+            "eligible_job_ids" if args.dry_run else "recovered_job_ids": recovered,
+            "eligible_count" if args.dry_run else "recovered_count": len(recovered),
+        }
         if args.as_json:
             print(json.dumps(report, indent=2, sort_keys=True))
         else:
-            print(f"Recovered {len(recovered)} orphaned running job(s).")
+            action = "Would recover" if args.dry_run else "Recovered"
+            print(f"{action} {len(recovered)} orphaned running job(s).")
             for job_id in recovered:
                 print(job_id)
         return 0
