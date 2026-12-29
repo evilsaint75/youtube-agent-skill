@@ -66,7 +66,7 @@
 - [ ] Full end-to-end workflow and live non-production YouTube validation; synthetic approved-upload pipeline, concurrent approval-claim and runtime FastMCP tool-registration tests are implemented. See [YOUTUBE_UPLOAD_VALIDATION.md](YOUTUBE_UPLOAD_VALIDATION.md) for the live-account procedure.
 - [x] Initial versioned prerelease published (`v1.0.0-rc.1`; historical release notes describe the earlier feature set and are not current installation/status guidance).
 - [ ] Stable versioned release after current release gates pass.
-- [x] Contributor guidance in the repository root [CONTRIBUTING.md](../CONTRIBUTING.md); versioned release publication remains outstanding.
+- [x] Contributor guidance in the repository root [CONTRIBUTING.md](../CONTRIBUTING.md); stable release publication remains outstanding.
 - [x] Synthetic local demo workflow documented in [DEMO_WORKFLOW.md](DEMO_WORKFLOW.md); live YouTube upload and production validation remain separate release gates.
 
 ## Release criteria
