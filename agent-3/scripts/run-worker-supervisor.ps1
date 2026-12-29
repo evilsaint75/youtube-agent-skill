@@ -20,34 +20,57 @@ if (-not (Test-Path -LiteralPath $WorkingDirectory -PathType Container)) {
     throw "Project working directory not found: $WorkingDirectory"
 }
 New-Item -ItemType Directory -Force -Path $LogDirectory | Out-Null
-Get-ChildItem -LiteralPath $LogDirectory -File -ErrorAction SilentlyContinue |
-    Where-Object {
-        $_.Name -match '^worker-.*\.(out|err)\.log$' -and
-        $_.LastWriteTime -lt (Get-Date).AddDays(-30)
-    } |
-    Remove-Item -Force
 
-$supervisorLog = Join-Path $LogDirectory "supervisor.log"
-$previousLog = Join-Path $LogDirectory "supervisor.previous.log"
-if ((Test-Path -LiteralPath $supervisorLog) -and (Get-Item -LiteralPath $supervisorLog).Length -gt 5MB) {
-    Move-Item -LiteralPath $supervisorLog -Destination $previousLog -Force
+function Add-BoundedLog([string]$Source, [string]$Destination) {
+    if ((Test-Path -LiteralPath $Source) -and (Get-Item -LiteralPath $Source).Length -gt 0) {
+        if ((Test-Path -LiteralPath $Destination) -and (Get-Item -LiteralPath $Destination).Length -gt 5MB) {
+            Move-Item -LiteralPath $Destination -Destination "$Destination.1" -Force
+        }
+        Get-Content -LiteralPath $Source | Add-Content -LiteralPath $Destination
+    }
+    Remove-Item -LiteralPath $Source -Force -ErrorAction SilentlyContinue
 }
 
+$supervisorLog = Join-Path $LogDirectory "supervisor.log"
 $delaySeconds = 2
 while ($true) {
-    $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
-    $stdout = Join-Path $LogDirectory "worker-$stamp.out.log"
-    $stderr = Join-Path $LogDirectory "worker-$stamp.err.log"
-    Add-Content -LiteralPath $supervisorLog -Value "$(Get-Date -Format o) starting worker"
+    Get-ChildItem -LiteralPath $LogDirectory -File -Filter "worker-*.log*" -ErrorAction SilentlyContinue |
+        Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-30) } |
+        Remove-Item -Force
+    if ((Test-Path -LiteralPath $supervisorLog) -and (Get-Item -LiteralPath $supervisorLog).Length -gt 5MB) {
+        Move-Item -LiteralPath $supervisorLog -Destination "$supervisorLog.1" -Force
+    }
+
+    $stamp = Get-Date -Format "yyyyMMdd-HHmmss-fff"
+    $day = Get-Date -Format "yyyyMMdd"
+    $attemptOut = Join-Path $LogDirectory "attempt-$stamp.out.tmp"
+    $attemptErr = Join-Path $LogDirectory "attempt-$stamp.err.tmp"
+    $stdout = Join-Path $LogDirectory "worker-$day.out.log"
+    $stderr = Join-Path $LogDirectory "worker-$day.err.log"
+    Add-Content -LiteralPath $supervisorLog -Value "$(Get-Date -Format o) starting one-shot worker"
     try {
         $pollArgument = $PollSeconds.ToString([System.Globalization.CultureInfo]::InvariantCulture)
-        $workerArguments = '-m youtube_agent.cli --db "' + $DatabasePath.Replace('"', '\"') + '" --poll-seconds ' + $pollArgument + ' worker'
-        $process = Start-Process -FilePath $PythonPath -ArgumentList $workerArguments -WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru -Wait -RedirectStandardOutput $stdout -RedirectStandardError $stderr
-        Add-Content -LiteralPath $supervisorLog -Value "$(Get-Date -Format o) worker exited code=$($process.ExitCode)"
+        $workerArguments = '-m youtube_agent.cli --db "' + $DatabasePath.Replace('"', '\\"') + '" --poll-seconds ' + $pollArgument + ' --once worker'
+        $process = Start-Process -FilePath $PythonPath -ArgumentList $workerArguments -WorkingDirectory $WorkingDirectory -NoNewWindow -PassThru -Wait -RedirectStandardOutput $attemptOut -RedirectStandardError $attemptErr
+        Add-BoundedLog $attemptOut $stdout
+        Add-BoundedLog $attemptErr $stderr
+        if ($process.ExitCode -ne 0) {
+            Add-Content -LiteralPath $supervisorLog -Value "$(Get-Date -Format o) worker exited code=$($process.ExitCode)"
+            Start-Sleep -Seconds $delaySeconds
+            $delaySeconds = [Math]::Min(60, $delaySeconds * 2)
+        }
+        elseif ((-not (Test-Path -LiteralPath $stdout)) -or (Get-Item -LiteralPath $stdout).Length -eq 0) {
+            Start-Sleep -Milliseconds ([int]($PollSeconds * 1000))
+            $delaySeconds = 2
+        }
+        else {
+            $delaySeconds = 2
+        }
     }
     catch {
         Add-Content -LiteralPath $supervisorLog -Value "$(Get-Date -Format o) worker launch failed type=$($_.Exception.GetType().Name)"
+        Start-Sleep -Seconds $delaySeconds
+        $delaySeconds = [Math]::Min(60, $delaySeconds * 2)
+        Remove-Item -LiteralPath $attemptOut, $attemptErr -Force -ErrorAction SilentlyContinue
     }
-    Start-Sleep -Seconds $delaySeconds
-    $delaySeconds = [Math]::Min(60, $delaySeconds * 2)
 }
