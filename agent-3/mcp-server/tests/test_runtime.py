@@ -221,3 +221,32 @@ def test_runtime_surfaces_audit_write_failure_without_losing_job_result(tmp_path
     assert result["audit_recorded"] is False
     assert runtime.get_result(job.id) == {"script": "ready"}
     assert JobStore(db).get_job(job.id).status.value == "succeeded"
+
+
+
+def test_runtime_rejects_oversized_result_without_persisting_content(tmp_path):
+    db = tmp_path / "agent.sqlite3"
+    job = make_job(db)
+    runtime = LocalJobRuntime(
+        db, "worker-test",
+        handlers={"draft_script": lambda _payload: {"script": "x" * 2048}},
+        max_result_bytes=1024,
+        max_attempts=1,
+    )
+
+    result = runtime.run_once()
+
+    assert result == {
+        "job_id": job.id,
+        "status": "failed",
+        "error": "handler_valueerror",
+        "audit_recorded": True,
+    }
+    assert runtime.get_result(job.id) is None
+    assert "x" * 100 not in str(result)
+
+
+@pytest.mark.parametrize("limit", [True, 0, 1023, 50 * 1024 * 1024 + 1, "4096"])
+def test_runtime_rejects_invalid_result_size_limit(tmp_path, limit):
+    with pytest.raises(ValueError, match="max_result_bytes"):
+        LocalJobRuntime(tmp_path / "agent.sqlite3", "worker-test", max_result_bytes=limit)
