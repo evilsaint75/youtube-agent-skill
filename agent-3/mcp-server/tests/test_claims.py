@@ -260,3 +260,85 @@ def test_legacy_claims_migrate_to_default_tenant(tmp_path):
     migrated = ClaimLedgerStore(database)
     assert migrated.get_claim("legacy", "channel-a", "default")["claim_text"] == "Old claim"
     assert migrated.get_claim("legacy", "channel-a", "tenant-a") is None
+
+
+
+def test_legacy_unique_constraints_rebuild_preserves_history_and_allows_tenant_duplicates(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "legacy-with-history.sqlite3"
+    with sqlite3.connect(database) as db:
+        db.executescript("""
+            CREATE TABLE claims (
+                id TEXT PRIMARY KEY, channel_id TEXT NOT NULL,
+                project_id TEXT NOT NULL DEFAULT '', claim_text TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT 'general', assessment TEXT NOT NULL DEFAULT 'unverified',
+                idempotency_key TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                UNIQUE(channel_id, idempotency_key)
+            );
+            CREATE TABLE claim_sources (
+                id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, url TEXT NOT NULL, title TEXT NOT NULL,
+                publisher TEXT, published_at TEXT, accessed_at TEXT NOT NULL, content_sha256 TEXT,
+                snapshot_path TEXT, provenance TEXT NOT NULL DEFAULT 'operator_supplied',
+                created_at TEXT NOT NULL, UNIQUE(channel_id, url)
+            );
+            CREATE TABLE claim_evidence (
+                id TEXT PRIMARY KEY, claim_id TEXT NOT NULL REFERENCES claims(id),
+                source_id TEXT NOT NULL REFERENCES claim_sources(id),
+                relationship TEXT NOT NULL, excerpt TEXT NOT NULL, locator TEXT,
+                excerpt_sha256 TEXT NOT NULL, created_at TEXT NOT NULL,
+                UNIQUE(claim_id, source_id, relationship, excerpt_sha256)
+            );
+            CREATE TABLE claim_reviews (
+                id TEXT PRIMARY KEY, claim_id TEXT NOT NULL REFERENCES claims(id),
+                decision TEXT NOT NULL, reviewer TEXT NOT NULL, rationale TEXT NOT NULL,
+                evidence_count INTEGER NOT NULL, created_at TEXT NOT NULL
+            );
+            INSERT INTO claims VALUES (
+                'legacy-claim', 'channel-a', 'project-a', 'Legacy claim', 'general',
+                'supported', 'legacy-key', '2025-01-01', '2025-01-02'
+            );
+            INSERT INTO claim_sources VALUES (
+                'legacy-source', 'channel-a', 'https://example.org/report', 'Legacy source',
+                'Example Institute', NULL, '2025-01-02T10:00:00+00:00', NULL, NULL,
+                'operator_supplied', '2025-01-02'
+            );
+            INSERT INTO claim_evidence VALUES (
+                'legacy-evidence', 'legacy-claim', 'legacy-source', 'supports',
+                'Legacy supporting excerpt', NULL, 'legacy-hash', '2025-01-02'
+            );
+            INSERT INTO claim_reviews VALUES (
+                'legacy-review', 'legacy-claim', 'supported', 'reviewer',
+                'Legacy review rationale', 1, '2025-01-03'
+            );
+        """)
+
+    store = ClaimLedgerStore(database)
+    legacy = store.get_claim("legacy-claim", "channel-a", "default")
+    assert legacy["claim_text"] == "Legacy claim"
+    assert legacy["evidence"][0]["id"] == "legacy-evidence"
+    assert legacy["latest_review"]["id"] == "legacy-review"
+
+    other_tenant_claim = _claim(
+        store, tenant_id="tenant-b", claim_text="Separate tenant claim",
+    )
+    other_tenant_evidence = _evidence(
+        store, other_tenant_claim["id"], tenant_id="tenant-b",
+    )
+    assert other_tenant_evidence["url"] == "https://example.org/report"
+    assert store.get_claim(other_tenant_claim["id"], "channel-a", "tenant-b") is not None
+
+    with sqlite3.connect(database) as db:
+        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
+        claim_indexes = {
+            tuple(row[2] for row in db.execute(f"PRAGMA index_info({index[1]})"))
+            for index in db.execute("PRAGMA index_list(claims)") if index[2]
+        }
+        source_indexes = {
+            tuple(row[2] for row in db.execute(f"PRAGMA index_info({index[1]})"))
+            for index in db.execute("PRAGMA index_list(claim_sources)") if index[2]
+        }
+    assert ("tenant_id", "channel_id", "idempotency_key") in claim_indexes
+    assert ("channel_id", "idempotency_key") not in claim_indexes
+    assert ("tenant_id", "channel_id", "url") in source_indexes
+    assert ("channel_id", "url") not in source_indexes
