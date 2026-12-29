@@ -50,6 +50,54 @@ def score_topic(topic: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+
+def score_research_candidates(
+    candidates: list[dict[str, Any]],
+    signal_by_source_id: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    """Rank feed candidates using explicit operator ratings, preserving source provenance."""
+    if not isinstance(candidates, list) or len(candidates) > 500:
+        raise ValueError("candidates must be a list of at most 500 items")
+    if not isinstance(signal_by_source_id, dict):
+        raise ValueError("signal_by_source_id must be an object")
+    scored: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for index, candidate in enumerate(candidates):
+        if not isinstance(candidate, dict):
+            raise ValueError(f"candidate at index {index} must be an object")
+        source_id, title, url = candidate.get("source_id"), candidate.get("title"), candidate.get("url")
+        if not isinstance(source_id, str) or not source_id.strip() or source_id in seen:
+            raise ValueError(f"candidate at index {index} needs a unique source_id")
+        if not isinstance(title, str) or not title.strip() or not isinstance(url, str) or not url.startswith(("https://", "http://")):
+            raise ValueError(f"candidate at index {index} needs a title and HTTP(S) URL")
+        seen.add(source_id)
+        signals = signal_by_source_id.get(source_id)
+        if not isinstance(signals, dict):
+            raise ValueError(f"operator ratings are missing for source {source_id}")
+        result = score_topic({"title": title, **signals})
+        scored.append({
+            **result,
+            "source": {
+                "source_id": source_id,
+                "url": url,
+                "publisher": candidate.get("publisher"),
+                "published_at": candidate.get("published_at"),
+                "provenance": candidate.get("provenance", "unverified_feed_candidate"),
+            },
+        })
+    scored.sort(key=lambda item: item["score"], reverse=True)
+    return {
+        "topics": scored,
+        "topic_count": len(scored),
+        "method": "operator_rated_feed_candidates_v1",
+        "limitations": [
+            "Feed titles are unverified research leads, not established facts.",
+            "All scoring signals and risk values are operator estimates.",
+            "Source count, publisher identity and publication date do not establish accuracy or audience demand.",
+            "No automatic truth assessment, trend detection or performance prediction is performed.",
+        ],
+    }
+
 def plan_series(topics: list[dict[str, Any]], max_per_series: int = 10) -> dict[str, Any]:
     """Rank supplied topics within named series; preserve source order for score ties."""
     if not isinstance(topics, list) or len(topics) > 500:
