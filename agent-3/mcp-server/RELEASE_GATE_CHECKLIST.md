@@ -37,7 +37,7 @@ Public publishing and scheduling remain deliberately unavailable. Do not work ar
 
 ## 4. Data deletion and recovery
 
-- [ ] Follow `DATA_RETENTION_AND_DELETION.md` for operator-managed project and database deletion.
+- [ ] Follow `../DATA_RETENTION_AND_DELETION.md` for operator-managed project and database deletion.
 - [ ] Confirm project media, manifests, sidecars, generated outputs, local model caches and backups are included in the operator's retention plan.
 - [ ] Confirm deletion of credentials and resumable upload session references after disconnect.
 - [ ] Test backup restoration before treating backups as a recovery control.
