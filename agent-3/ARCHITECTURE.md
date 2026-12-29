@@ -1,5 +1,7 @@
 # YouTube Agent 3.0 — Architecture
 
+**Status note:** This document describes the target architecture, not the deployed system. The current implementation is a local stdio MCP prototype. It does not provide a hosted MCP gateway, authenticated multi-user sessions, object storage, a distributed queue, or production observability. See [DEPLOYMENT.md](DEPLOYMENT.md) and [SECURITY_THREAT_MODEL.md](SECURITY_THREAT_MODEL.md) for implemented boundaries and release gates.
+
 ## Design goals
 
 - Multi-channel and provider-neutral.
@@ -41,7 +43,7 @@ flowchart TD
 ChatGPT app via MCP, command-line interface and (later) web dashboard. The UI presents plans, approvals, run status, artefacts and audit history. The agent must work without relying on a single chat transcript as its database.
 
 ### 2. MCP gateway
-A narrow, typed tool surface. Tools should be task-oriented (for example `research_topics`, `draft_video`, `prepare_upload`, `request_publish_approval`) rather than exposing unrestricted shell or arbitrary HTTP access. Use MCP over Streamable HTTP for hosted deployments and stdio for local development where supported.
+A narrow, typed tool surface. Tools should be task-oriented (for example `research_topics`, `draft_video`, `prepare_upload`, `request_publish_approval`) rather than exposing unrestricted shell or arbitrary HTTP access. For a future hosted deployment, evaluate MCP over Streamable HTTP only after trusted authentication, tenant authorisation, request-context identity propagation and transport hardening are implemented and independently reviewed. The current supported deployment is local stdio.
 
 ### 3. Orchestrator
 Turns a goal into a dependency graph of jobs. Each job has:
@@ -68,7 +70,7 @@ Evaluates permissions before every external side effect. Approval is scoped to t
 Each adapter implements a documented interface and maps provider-specific APIs into stable internal models. Provider outages must not corrupt project state. Provider choice and model version are recorded for reproducibility.
 
 ### 7. Persistence and observability
-Use PostgreSQL for production state, object storage for media, and a durable queue for jobs. Store source records, script versions, approvals, costs, API responses (redacted), retries and publish IDs. Provide structured logs, metrics and tracing.
+Target state: use PostgreSQL for production state, object storage for media, and a durable queue for jobs. The current prototype has PostgreSQL job storage and jobs-table RLS, while claims, experiments and audit/approval remain SQLite-backed. Object storage, a distributed queue, and production logs/metrics/tracing are not implemented.
 
 ## Core data entities
 
@@ -100,4 +102,4 @@ Each transition is explicit and persisted. A failed job can resume from its last
 
 ## Security
 
-OAuth tokens are encrypted at rest and scoped to the minimum required API permissions. Use per-user/per-channel isolation, tenant-aware authorisation, secret redaction, audit trails and deletion/export controls. Do not request or store YouTube passwords.
+Current controls: Google OAuth uses PKCE and verified identity; refresh tokens and resumable session capabilities use supported OS credential vaults, with channel-scoped storage. Local stores are tenant-scoped using a static deployment setting, not an authenticated caller principal. Target hosted controls still required: per-user/per-channel authorisation, trusted identity propagation, production secret management, tamper-evident audit export and verified deletion/export controls. Do not request or store YouTube passwords.
