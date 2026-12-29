@@ -94,3 +94,29 @@ def test_postgres_transition_requires_job_status_before_connect(status):
     store = object.__new__(PostgresJobStore)
     with pytest.raises(TypeError, match="JobStatus"):
         store.transition("job-1", status, tenant_id="tenant-a")
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {1: "numeric key"}, {True: "boolean key"},
+        {"nested": (1, 2)}, {"nested": b"bytes"},
+        {"nested": "\ud800"},
+    ],
+)
+def test_postgres_create_job_rejects_non_json_values_before_connect(payload):
+    store = object.__new__(PostgresJobStore)
+    with pytest.raises(ValueError, match="payload"):
+        store.create_job(
+            tenant_id="tenant-a", channel_id="channel-a", kind="draft",
+            payload=payload, idempotency_key="invalid-json",
+        )
+
+
+def test_postgres_create_job_rejects_oversized_payload_before_connect():
+    store = object.__new__(PostgresJobStore)
+    with pytest.raises(ValueError, match="1 MiB"):
+        store.create_job(
+            tenant_id="tenant-a", channel_id="channel-a", kind="draft",
+            payload={"value": "x" * (1024 * 1024)},
+            idempotency_key="oversized-json",
+        )
