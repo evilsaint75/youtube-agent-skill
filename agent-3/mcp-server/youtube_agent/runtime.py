@@ -8,7 +8,7 @@ from pathlib import Path
 from threading import Event, Thread
 from typing import Any
 
-from .audit import AuditApprovalStore
+from .audit import AuditApprovalStore, canonical_scope_hash
 from .comfyui_local import generate_manifest_scene_images
 from .local_media import DEFAULT_WHISPER_MODEL, inspect_video, transcribe_audio
 from .local_providers import DEFAULT_LOCAL_MODEL, LocalNarrator, OllamaLocalTextProvider
@@ -265,6 +265,7 @@ class LocalJobRuntime:
             result = handler(dict(job.payload))
             if not isinstance(result, dict):
                 raise TypeError("job handler must return a JSON object")
+            canonical_scope_hash(result)
             encoded = json.dumps(result, sort_keys=True, ensure_ascii=False, allow_nan=False)
             if len(encoded.encode("utf-8")) > self.max_result_bytes:
                 raise ValueError("job result exceeds configured persistence limit")
