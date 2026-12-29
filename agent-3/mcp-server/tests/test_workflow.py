@@ -224,6 +224,7 @@ def test_workflow_can_generate_scene_assets_locally_before_human_review(tmp_path
         generating = controller.sync(workflow["workflow_id"])
         if generating["state"] != "generating_assets":
             break
+    waiting = generating
     assert waiting["state"] == "awaiting_scene_review"
     assert waiting["asset_and_scene_review_required"] is True
     assert waiting["public_actions_enabled"] is False
