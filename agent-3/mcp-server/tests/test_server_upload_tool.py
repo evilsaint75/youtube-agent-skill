@@ -202,11 +202,11 @@ def test_upload_mcp_tool_reuses_persisted_session_after_transfer_interruption(mo
     monkeypatch.setattr(server, "transfer_resumable_upload", transfer)
     monkeypatch.setattr(server, "delete_resumable_upload_session", lambda *_args, **_kwargs: True)
 
-    kwargs = dict(
-        account_subject="subject", channel_id="UC123", job_id="job-retry",
-        video_path="/tmp/draft.mp4", title="Title", privacy_status="private",
-        made_for_kids=False,
-    )
+    kwargs = {
+        "account_subject": "subject", "channel_id": "UC123", "job_id": "job-retry",
+        "video_path": "/tmp/draft.mp4", "title": "Title", "privacy_status": "private",
+        "made_for_kids": False,
+    }
     with pytest.raises(RuntimeError, match="interrupted transfer"):
         server.upload_youtube_video_private_unlisted(**kwargs)
 
