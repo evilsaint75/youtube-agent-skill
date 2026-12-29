@@ -1331,6 +1331,17 @@ def upload_youtube_video_private_unlisted(
             raise PermissionError(
                 "Exact upload approval is missing, expired or does not match this file and metadata"
             )
+    # YouTube requires a valid OAuth bearer token for status probes and every
+    # resumable PUT, not only for the initial session-creation POST.
+    access_token, expires_in, refreshed_scopes = _refresh_channel_access_token(
+        account_subject, channel_id
+    )
+    if YOUTUBE_UPLOAD_SCOPE not in refreshed_scopes:
+        raise PermissionError("Refreshed Google credentials do not include YouTube upload permission")
+    scopes = refreshed_scopes
+    if session is None:
+        # Do not consume a one-shot approval until OAuth refresh has succeeded.
+        # A transient credential/provider failure must leave the approved upload retryable.
         if not audit_store.claim_exact_approval(
             tenant_id=JOB_TENANT_ID,
             channel_id=channel_id,
@@ -1342,15 +1353,6 @@ def upload_youtube_video_private_unlisted(
             raise PermissionError(
                 "This exact upload approval has already been used; create a new approval for a new upload"
             )
-    # YouTube requires a valid OAuth bearer token for status probes and every
-    # resumable PUT, not only for the initial session-creation POST.
-    access_token, expires_in, refreshed_scopes = _refresh_channel_access_token(
-        account_subject, channel_id
-    )
-    if YOUTUBE_UPLOAD_SCOPE not in refreshed_scopes:
-        raise PermissionError("Refreshed Google credentials do not include YouTube upload permission")
-    scopes = refreshed_scopes
-    if session is None:
         session = initiate_resumable_upload(
             access_token=access_token,
             granted_scopes=refreshed_scopes,
