@@ -15,7 +15,7 @@ def utc_now() -> str:
 def validate_tenant_id(value: str) -> str:
     """Validate a deployment tenant key; this does not authenticate its caller."""
     if not isinstance(value, str):
-        raise ValueError("tenant_id must be a string")
+        raise TypeError("tenant_id must be a string")
     tenant_id = value.strip()
     if not tenant_id or len(tenant_id) > 128:
         raise ValueError("tenant_id must contain 1 to 128 characters")
