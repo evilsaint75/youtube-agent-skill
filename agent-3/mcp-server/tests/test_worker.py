@@ -385,3 +385,31 @@ def test_finish_rejects_unbounded_or_non_integer_attempt_limits(tmp_path, value)
             job.id, "worker-a", succeeded=False, max_attempts=value,
             now=job.created_at,
         )
+
+@pytest.mark.parametrize(
+    "job_id,worker_id",
+    [(None, "worker-a"), (1, "worker-a"), (" ", "worker-a"), ("job", None), ("job", 1), ("job", " ")],
+)
+def test_worker_heartbeat_rejects_invalid_identity(tmp_path, job_id, worker_id):
+    workers = WorkerLeaseStore(tmp_path / "jobs.sqlite3")
+    with pytest.raises(ValueError, match="job_id and worker_id"):
+        workers.heartbeat(job_id, worker_id)
+
+
+@pytest.mark.parametrize(
+    "succeeded,error_code",
+    [(1, None), ("yes", None), (True, 1), (False, [])],
+)
+def test_worker_finish_rejects_invalid_result_flags(tmp_path, succeeded, error_code):
+    db = tmp_path / "jobs.sqlite3"
+    job = JobStore(db).create_job(
+        channel_id="c1", kind="draft", payload={}, tenant_id="default",
+        idempotency_key="strict-finish-flags",
+    )
+    workers = WorkerLeaseStore(db)
+    workers.claim_next("worker-a", now=job.created_at)
+    with pytest.raises(ValueError, match="succeeded must be boolean"):
+        workers.finish(
+            job.id, "worker-a", succeeded=succeeded, error_code=error_code,
+            now=job.created_at,
+        )
