@@ -1,6 +1,6 @@
 import pytest
 
-from youtube_agent.editorial import plan_series, score_topic
+from youtube_agent.editorial import plan_series, score_research_candidates, score_topic
 
 
 def topic(title="A topic", **overrides):
@@ -58,3 +58,56 @@ def test_invalid_series_and_limits_are_rejected():
         plan_series([topic()])
     with pytest.raises(ValueError, match="max_per_series"):
         plan_series([], max_per_series=0)
+
+
+
+def test_research_candidates_rank_from_operator_ratings_and_keep_source_provenance():
+    candidates = [
+        {
+            "source_id": "feed-a",
+            "title": "Topic A",
+            "url": "https://example.org/a",
+            "publisher": "Publisher A",
+            "published_at": "2026-01-01T00:00:00+00:00",
+            "provenance": "provider_retrieved",
+        },
+        {
+            "source_id": "feed-b",
+            "title": "Topic B",
+            "url": "https://example.org/b",
+            "publisher": "Publisher B",
+            "provenance": "provider_retrieved",
+        },
+    ]
+    ratings = {
+        "feed-a": {
+            "audience_demand": 5,
+            "channel_fit": 5,
+            "evidence_readiness": 5,
+            "production_feasibility": 5,
+        },
+        "feed-b": {
+            "audience_demand": 9,
+            "channel_fit": 9,
+            "evidence_readiness": 8,
+            "production_feasibility": 7,
+        },
+    }
+    result = score_research_candidates(candidates, ratings)
+    assert [item["title"] for item in result["topics"]] == ["Topic B", "Topic A"]
+    assert result["topics"][0]["source"]["source_id"] == "feed-b"
+    assert result["method"] == "operator_rated_feed_candidates_v1"
+    assert any("operator estimates" in item for item in result["limitations"])
+
+
+def test_research_candidate_ranking_requires_ratings_and_unique_source_ids():
+    candidate = {"source_id": "feed-a", "title": "Topic A", "url": "https://example.org/a"}
+    with pytest.raises(ValueError, match="ratings are missing"):
+        score_research_candidates([candidate], {})
+    with pytest.raises(ValueError, match="unique source_id"):
+        score_research_candidates([candidate, candidate], {"feed-a": {
+            "audience_demand": 5,
+            "channel_fit": 5,
+            "evidence_readiness": 5,
+            "production_feasibility": 5,
+        }})
