@@ -9,6 +9,46 @@ from .domain import Job, utc_now
 from .store import JobConflictError, JobStore
 
 
+def find_orphaned_jobs_readonly(
+    database: str | Path, *, min_age_seconds: int = 300, now: str | None = None
+) -> list[str]:
+    """List old running jobs without leases using a strictly read-only DB handle."""
+    if (
+        not isinstance(min_age_seconds, int)
+        or isinstance(min_age_seconds, bool)
+        or not 1 <= min_age_seconds <= 604800
+    ):
+        raise ValueError("min_age_seconds must be between 1 and 604800")
+    path = Path(database).expanduser()
+    if not path.is_file():
+        raise FileNotFoundError("Database file does not exist")
+    current = now or utc_now()
+    cutoff = (datetime.fromisoformat(current) - timedelta(seconds=min_age_seconds)).isoformat()
+    uri = path.resolve().as_uri() + "?mode=ro"
+    with sqlite3.connect(uri, uri=True, timeout=5) as db:
+        tables = {row[0] for row in db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )}
+        if "jobs" not in tables:
+            raise sqlite3.OperationalError("Job table is missing")
+        if "worker_leases" in tables:
+            rows = db.execute(
+                """SELECT j.id FROM jobs j
+                   LEFT JOIN worker_leases l ON l.job_id=j.id
+                   WHERE j.status='running' AND l.job_id IS NULL
+                     AND j.updated_at<=?
+                   ORDER BY j.updated_at, j.id""",
+                (cutoff,),
+            ).fetchall()
+        else:
+            rows = db.execute(
+                """SELECT id FROM jobs WHERE status='running' AND updated_at<=?
+                   ORDER BY updated_at, id""",
+                (cutoff,),
+            ).fetchall()
+    return [row[0] for row in rows]
+
+
 class WorkerLeaseStore:
     """Coordinates local workers on one host; not a distributed queue."""
 
