@@ -221,6 +221,131 @@ class ClaimLedgerStore:
             }
             if "snapshot_path" not in source_columns:
                 db.execute("ALTER TABLE claim_sources ADD COLUMN snapshot_path TEXT")
+            self._rebuild_legacy_tenant_uniques(db)
+
+    @staticmethod
+    def _rebuild_legacy_tenant_uniques(db: sqlite3.Connection) -> None:
+        """Replace pre-tenant unique constraints without losing dependent history.
+
+        SQLite cannot drop a table-level UNIQUE constraint. Rebuilding all four
+        related tables together keeps evidence/review rows and their foreign
+        keys intact. Foreign-key enforcement is disabled only for this
+        transaction; the rebuilt schema is checked before commit.
+        """
+        def unique_column_sets(table: str) -> set[tuple[str, ...]]:
+            found: set[tuple[str, ...]] = set()
+            for index in db.execute(f"PRAGMA index_list({table})").fetchall():
+                if not index["unique"]:
+                    continue
+                columns = tuple(
+                    row["name"]
+                    for row in db.execute(f"PRAGMA index_info({index['name']})").fetchall()
+                )
+                found.add(columns)
+            return found
+
+        claim_uniques = unique_column_sets("claims")
+        source_uniques = unique_column_sets("claim_sources")
+        legacy_claim_unique = ("channel_id", "idempotency_key") in claim_uniques
+        legacy_source_unique = ("channel_id", "url") in source_uniques
+        tenant_claim_unique = ("tenant_id", "channel_id", "idempotency_key") in claim_uniques
+        tenant_source_unique = ("tenant_id", "channel_id", "url") in source_uniques
+        if not (
+            (legacy_claim_unique and not tenant_claim_unique)
+            or (legacy_source_unique and not tenant_source_unique)
+        ):
+            return
+
+        db.commit()
+        db.execute("PRAGMA foreign_keys = OFF")
+        try:
+            db.executescript("""
+                BEGIN IMMEDIATE;
+                CREATE TABLE claims_rebuild (
+                    id TEXT PRIMARY KEY,
+                    tenant_id TEXT NOT NULL DEFAULT 'default',
+                    channel_id TEXT NOT NULL,
+                    project_id TEXT NOT NULL DEFAULT '',
+                    claim_text TEXT NOT NULL,
+                    category TEXT NOT NULL DEFAULT 'general',
+                    assessment TEXT NOT NULL DEFAULT 'unverified'
+                        CHECK (assessment IN ('unverified','supported','contradicted','inconclusive','needs_review')),
+                    idempotency_key TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    UNIQUE(tenant_id, channel_id, idempotency_key)
+                );
+                CREATE TABLE claim_sources_rebuild (
+                    id TEXT PRIMARY KEY,
+                    tenant_id TEXT NOT NULL DEFAULT 'default',
+                    channel_id TEXT NOT NULL,
+                    url TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    publisher TEXT,
+                    published_at TEXT,
+                    accessed_at TEXT NOT NULL,
+                    content_sha256 TEXT,
+                    snapshot_path TEXT,
+                    provenance TEXT NOT NULL DEFAULT 'operator_supplied'
+                        CHECK (provenance IN ('operator_supplied','agent_retrieved')),
+                    created_at TEXT NOT NULL,
+                    UNIQUE(tenant_id, channel_id, url)
+                );
+                CREATE TABLE claim_evidence_rebuild (
+                    id TEXT PRIMARY KEY,
+                    claim_id TEXT NOT NULL REFERENCES claims_rebuild(id),
+                    source_id TEXT NOT NULL REFERENCES claim_sources_rebuild(id),
+                    relationship TEXT NOT NULL CHECK (relationship IN ('supports','contradicts','context')),
+                    excerpt TEXT NOT NULL,
+                    locator TEXT,
+                    excerpt_sha256 TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(claim_id, source_id, relationship, excerpt_sha256)
+                );
+                CREATE TABLE claim_reviews_rebuild (
+                    id TEXT PRIMARY KEY,
+                    claim_id TEXT NOT NULL REFERENCES claims_rebuild(id),
+                    decision TEXT NOT NULL CHECK (decision IN ('supported','contradicted','inconclusive','needs_review')),
+                    reviewer TEXT NOT NULL,
+                    rationale TEXT NOT NULL,
+                    evidence_count INTEGER NOT NULL CHECK (evidence_count > 0),
+                    created_at TEXT NOT NULL
+                );
+                INSERT INTO claims_rebuild
+                    SELECT id, tenant_id, channel_id, project_id, claim_text, category,
+                           assessment, idempotency_key, created_at, updated_at FROM claims;
+                INSERT INTO claim_sources_rebuild
+                    SELECT id, tenant_id, channel_id, url, title, publisher, published_at,
+                           accessed_at, content_sha256, snapshot_path, provenance, created_at
+                    FROM claim_sources;
+                INSERT INTO claim_evidence_rebuild
+                    SELECT id, claim_id, source_id, relationship, excerpt, locator,
+                           excerpt_sha256, created_at FROM claim_evidence;
+                INSERT INTO claim_reviews_rebuild
+                    SELECT id, claim_id, decision, reviewer, rationale, evidence_count, created_at
+                    FROM claim_reviews;
+                DROP TABLE claim_evidence;
+                DROP TABLE claim_reviews;
+                DROP TABLE claims;
+                DROP TABLE claim_sources;
+                ALTER TABLE claims_rebuild RENAME TO claims;
+                ALTER TABLE claim_sources_rebuild RENAME TO claim_sources;
+                ALTER TABLE claim_evidence_rebuild RENAME TO claim_evidence;
+                ALTER TABLE claim_reviews_rebuild RENAME TO claim_reviews;
+                CREATE INDEX idx_claims_channel_status
+                    ON claims(channel_id, assessment, created_at);
+                CREATE INDEX idx_claim_evidence_claim
+                    ON claim_evidence(claim_id, created_at);
+            """)
+            violations = db.execute("PRAGMA foreign_key_check").fetchall()
+            if violations:
+                raise ClaimLedgerError("legacy claims migration produced invalid foreign keys")
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.execute("PRAGMA foreign_keys = ON")
 
     @staticmethod
     def _claim_dict(row: sqlite3.Row) -> dict[str, Any]:
