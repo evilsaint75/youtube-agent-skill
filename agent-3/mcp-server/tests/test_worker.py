@@ -413,3 +413,40 @@ def test_worker_finish_rejects_invalid_result_flags(tmp_path, succeeded, error_c
             job.id, "worker-a", succeeded=succeeded, error_code=error_code,
             now=job.created_at,
         )
+
+@pytest.mark.parametrize(
+    "result_json",
+    [None, 1, "[]", '"text"', '{"value": NaN}', '{"value": Infinity}', 'not-json'],
+)
+def test_finish_rejects_invalid_worker_result_json(tmp_path, result_json):
+    db = tmp_path / "jobs.sqlite3"
+    job = JobStore(db).create_job(
+        channel_id="c1", kind="draft", payload={}, tenant_id="default",
+        idempotency_key="strict-result-json",
+    )
+    workers = WorkerLeaseStore(db)
+    workers.claim_next("worker-a", now=job.created_at)
+    if result_json is None:
+        return
+    with pytest.raises((TypeError, ValueError), match="result_json"):
+        workers.finish(
+            job.id, "worker-a", succeeded=True, result_json=result_json,
+            now=job.created_at,
+        )
+    assert JobStore(db).get_job(job.id).status.value == "running"
+
+
+def test_finish_does_not_accept_result_for_failed_job(tmp_path):
+    db = tmp_path / "jobs.sqlite3"
+    job = JobStore(db).create_job(
+        channel_id="c1", kind="draft", payload={}, tenant_id="default",
+        idempotency_key="failed-result-json",
+    )
+    workers = WorkerLeaseStore(db)
+    workers.claim_next("worker-a", now=job.created_at)
+    with pytest.raises(ValueError, match="only be persisted for a successful"):
+        workers.finish(
+            job.id, "worker-a", succeeded=False, result_json='{"unsafe": true}',
+            now=job.created_at,
+        )
+    assert JobStore(db).get_job(job.id).status.value == "running"
