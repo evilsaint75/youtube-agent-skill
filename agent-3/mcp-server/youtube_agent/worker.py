@@ -182,7 +182,11 @@ class WorkerLeaseStore:
         if result_json is not None:
             if not isinstance(result_json, str):
                 raise TypeError("result_json must be a JSON object string")
-            if len(result_json.encode("utf-8")) > 50 * 1024 * 1024:
+            try:
+                result_size = len(result_json.encode("utf-8"))
+            except UnicodeEncodeError:
+                raise ValueError("result_json must be valid UTF-8") from None
+            if result_size > 50 * 1024 * 1024:
                 raise ValueError("result_json exceeds the 50 MiB persistence limit")
             def reject_constant(value: str) -> None:
                 raise ValueError(f"invalid JSON constant: {value}")
