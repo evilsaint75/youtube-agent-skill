@@ -61,12 +61,12 @@ from youtube_agent.oauth import (
     YOUTUBE_UPLOAD_SCOPE,
 )
 from youtube_agent.policy import action_tier
-from youtube_agent.publishing_assets import compose_thumbnail
 from youtube_agent.production_profiles import (
     list_channel_style_profiles,
     load_channel_style_profile,
     save_channel_style_profile,
 )
+from youtube_agent.publishing_assets import compose_thumbnail
 from youtube_agent.research import OperatorSuppliedSourceProvider, ResearchSource
 from youtube_agent.scene_alignment import write_aligned_scene_plan
 from youtube_agent.scene_asset_qa import inspect_scene_assets
