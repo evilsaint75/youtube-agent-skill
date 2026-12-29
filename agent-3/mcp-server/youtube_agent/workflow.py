@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from .asset_reviews import AssetReviewStore
 from .domain import utc_now, validate_tenant_id
 from .runtime import LocalJobRuntime
 from .store import JobStore
@@ -84,13 +85,13 @@ class LocalWorkflowController:
 
     def create(
         self, *, channel_id: str, topic: str, audience: str, output_path: str,
-        idempotency_key: str, title: str = "", style: str = "documentary",
+        idempotency_key: str, intended_use: str, title: str = "", style: str = "documentary",
         target_minutes: int = 5, aspect_ratio: str = "16:9",
         narration_output_path: str = "", subtitle_output_path: str = "",
         video_output_path: str = "",
     ) -> dict[str, Any]:
         """Queue local script drafting and persist the workflow record."""
-        required = (channel_id, topic, audience, output_path, idempotency_key, style, aspect_ratio)
+        required = (channel_id, topic, audience, output_path, idempotency_key, intended_use, style, aspect_ratio)
         if any(not isinstance(v, str) or not v.strip() for v in required):
             raise ValueError("channel, topic, audience, output_path, idempotency_key, style and aspect_ratio are required")
         if isinstance(target_minutes, bool) or not isinstance(target_minutes, int) or not 1 <= target_minutes <= 60:
