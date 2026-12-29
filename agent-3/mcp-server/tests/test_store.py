@@ -140,3 +140,31 @@ def test_job_payload_requires_finite_json_object(tmp_path, payload):
 def test_job_store_rejects_invalid_payload_size_limit(tmp_path, limit):
     with pytest.raises(ValueError, match="max_payload_bytes"):
         JobStore(tmp_path / "invalid-limit.sqlite3", max_payload_bytes=limit)
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("channel_id", None), ("channel_id", 1), ("channel_id", " "),
+        ("kind", None), ("kind", []), ("kind", " "),
+        ("idempotency_key", None), ("idempotency_key", 1), ("idempotency_key", " "),
+    ],
+)
+def test_job_creation_rejects_invalid_string_identities(tmp_path, field, value):
+    store = JobStore(tmp_path / "invalid-identities.sqlite3")
+    args = {
+        "tenant_id": "default", "channel_id": "channel-a", "kind": "draft",
+        "payload": {}, "idempotency_key": "job-1",
+    }
+    args[field] = value
+    with pytest.raises(ValueError, match="channel_id, kind and idempotency_key"):
+        store.create_job(**args)
+
+
+@pytest.mark.parametrize("blocked", [None, 0, 1, "false", []])
+def test_job_creation_requires_boolean_blocked_flag(tmp_path, blocked):
+    store = JobStore(tmp_path / "invalid-blocked.sqlite3")
+    with pytest.raises(TypeError, match="blocked"):
+        store.create_job(
+            tenant_id="default", channel_id="channel-a", kind="draft",
+            payload={}, idempotency_key="job-1", blocked=blocked,
+        )
