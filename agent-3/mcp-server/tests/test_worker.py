@@ -416,7 +416,7 @@ def test_worker_finish_rejects_invalid_result_flags(tmp_path, succeeded, error_c
 
 @pytest.mark.parametrize(
     "result_json",
-    [None, 1, "[]", '"text"', '{"value": NaN}', '{"value": Infinity}', 'not-json'],
+    [1, "[]", '"text"', '{"value": NaN}', '{"value": Infinity}', 'not-json'],
 )
 def test_finish_rejects_invalid_worker_result_json(tmp_path, result_json):
     db = tmp_path / "jobs.sqlite3"
@@ -426,8 +426,6 @@ def test_finish_rejects_invalid_worker_result_json(tmp_path, result_json):
     )
     workers = WorkerLeaseStore(db)
     workers.claim_next("worker-a", now=job.created_at)
-    if result_json is None:
-        return
     with pytest.raises((TypeError, ValueError), match="result_json"):
         workers.finish(
             job.id, "worker-a", succeeded=True, result_json=result_json,
