@@ -117,7 +117,7 @@ def test_workflow_runs_reviewed_assets_through_narration_subtitles_render_and_qa
         )
     waiting = controller.approve_scene_assets(
         workflow["workflow_id"], reviewer="operator",
-        rationale="Every scene visual reviewed", rights_attestation="All image files are original or licensed for this use.",
+        rationale="Every scene visual and rights record reviewed",
     )
     assert waiting["state"] == "narrating"
 
@@ -186,7 +186,7 @@ def test_workflow_asset_gate_rejects_missing_scene_files(tmp_path):
     try:
         controller.approve_scene_assets(
             workflow["workflow_id"], reviewer="operator", rationale="Reviewed",
-            rights_attestation="Rights confirmed",
+            
         )
     except ValueError as exc:
         assert "missing or empty" in str(exc).lower()
