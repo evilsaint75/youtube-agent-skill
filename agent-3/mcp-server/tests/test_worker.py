@@ -231,3 +231,37 @@ def test_expired_lease_reclaim_fences_previous_worker(tmp_path):
     with pytest.raises(JobConflictError):
         first.finish(job.id, "worker-a", succeeded=True, now=later)
     assert second.heartbeat(job.id, "worker-b", now=later)
+
+
+def test_recover_orphaned_running_job_only_after_age_threshold(tmp_path):
+    db = tmp_path / "jobs.sqlite3"
+    job = JobStore(db).create_job(
+        channel_id="c1", kind="draft", payload={}, tenant_id="default",
+        idempotency_key="orphan-recovery",
+    )
+    with __import__("sqlite3").connect(db) as connection:
+        connection.execute("UPDATE jobs SET status='running' WHERE id=?", (job.id,))
+    workers = WorkerLeaseStore(db)
+    now = (datetime.fromisoformat(job.created_at) + timedelta(seconds=600)).isoformat()
+
+    assert workers.recover_orphaned_jobs(min_age_seconds=900, now=now) == []
+    recovered = workers.recover_orphaned_jobs(min_age_seconds=300, now=now)
+
+    assert recovered == [job.id]
+    persisted = JobStore(db).get_job(job.id)
+    assert persisted.status.value == "queued"
+    assert persisted.error == "worker_lease_missing_recovered"
+
+
+def test_recovery_does_not_touch_jobs_with_active_or_expired_lease(tmp_path):
+    db = tmp_path / "jobs.sqlite3"
+    job = JobStore(db).create_job(
+        channel_id="c1", kind="draft", payload={}, tenant_id="default",
+        idempotency_key="leased-not-orphan",
+    )
+    workers = WorkerLeaseStore(db)
+    workers.claim_next("worker-a", lease_seconds=5, now=job.created_at)
+    now = (datetime.fromisoformat(job.created_at) + timedelta(seconds=600)).isoformat()
+
+    assert workers.recover_orphaned_jobs(min_age_seconds=1, now=now) == []
+    assert JobStore(db).get_job(job.id).status.value == "running"
