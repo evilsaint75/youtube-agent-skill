@@ -204,7 +204,7 @@ class LocalWorkflowController:
         narration: list[str] = []
         for scene in scenes:
             if not isinstance(scene, dict):
-                raise ValueError("Scene manifest contains an invalid scene")
+                raise TypeError("Scene manifest contains an invalid scene")
             image_value = scene.get("image")
             if not isinstance(image_value, str) or not image_value.strip():
                 raise ValueError("Every scene must reference an image asset")
@@ -248,14 +248,14 @@ class LocalWorkflowController:
         elif state == "planning_scenes" and scene and scene["status"] == "succeeded":
             self._save(workflow_id, "awaiting_scene_review", config)
         elif state in {"drafting_script", "planning_scenes", "narrating", "transcribing", "rendering", "inspecting"}:
-            stage_map = {
-                "drafting_script": (draft, None), "planning_scenes": (scene, None),
-                "narrating": (current["narration_job"], "narration"),
-                "transcribing": (current["transcription_job"], "transcription"),
-                "rendering": (current["render_job"], "render"),
-                "inspecting": (current["inspection_job"], "inspection"),
+            stage_jobs = {
+                "drafting_script": draft, "planning_scenes": scene,
+                "narrating": current["narration_job"],
+                "transcribing": current["transcription_job"],
+                "rendering": current["render_job"],
+                "inspecting": current["inspection_job"],
             }
-            job, stage = stage_map[state]
+            job = stage_jobs[state]
             if job and job["status"] in {"failed", "cancelled"}:
                 self._save(workflow_id, "failed", config)
             elif job and job["status"] == "succeeded":
