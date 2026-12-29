@@ -70,3 +70,80 @@ def test_workflow_cannot_approve_before_script_job_succeeds(tmp_path):
         assert "not awaiting script review" in str(exc).lower()
     else:
         raise AssertionError("approval must be rejected before the draft job completes")
+
+
+def test_workflow_runs_reviewed_assets_through_narration_subtitles_render_and_qa(tmp_path):
+    db = tmp_path / "agent.sqlite3"
+    manifest_path = tmp_path / "project.json"
+    controller = LocalWorkflowController(db)
+    workflow = controller.create(
+        channel_id="channel-1", topic="Ancient maps", audience="curious adults",
+        output_path=str(manifest_path), idempotency_key="full-local-flow",
+    )
+    draft_worker = LocalJobRuntime(
+        db, "draft-worker",
+        handlers={"draft_script": lambda payload: {
+            "script": "Ancient maps reveal how people understood their world.",
+        }},
+    )
+    draft_worker.run_once()
+    controller.sync(workflow["workflow_id"])
+    controller.approve_script(
+        workflow["workflow_id"], reviewer="operator", rationale="Claims reviewed against supplied sources.",
+    )
+    scene_worker = LocalJobRuntime(db, "scene-worker")
+    scene_worker.run_once()
+    controller.sync(workflow["workflow_id"])
+
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    for scene in manifest["scenes"]:
+        asset = manifest_path.parent / scene["image"]
+        asset.parent.mkdir(parents=True, exist_ok=True)
+        asset.write_bytes(b"reviewed-image-placeholder")
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+    waiting = controller.approve_scene_assets(
+        workflow["workflow_id"], reviewer="operator",
+        rationale="Every scene visual reviewed", rights_attestation="All image files are original or licensed for this use.",
+    )
+    assert waiting["state"] == "narrating"
+
+    narration_path = tmp_path / "voice.wav"
+    def make_audio(payload):
+        narration_path.write_bytes(b"audio")
+        return {"output": str(narration_path), "provider": "test-local"}
+    LocalJobRuntime(
+        db, "narration-worker",
+        handlers={"generate_local_narration": make_audio},
+    ).run_once()
+    assert controller.sync(workflow["workflow_id"])["state"] == "transcribing"
+
+    subtitle_path = tmp_path / "captions.srt"
+    def make_srt(payload):
+        subtitle_path.write_text("1\\n00:00:00,000 --> 00:00:01,000\\nAncient maps.\\n", encoding="utf-8")
+        return {"output": str(subtitle_path)}
+    LocalJobRuntime(
+        db, "transcription-worker",
+        handlers={"transcribe_local_audio": make_srt},
+    ).run_once()
+    assert controller.sync(workflow["workflow_id"])["state"] == "rendering"
+
+    video_path = tmp_path / "finished.mp4"
+    def make_video(payload):
+        video_path.write_bytes(b"video")
+        return {"output": str(video_path)}
+    LocalJobRuntime(
+        db, "render-worker",
+        handlers={"render_local_video": make_video},
+    ).run_once()
+    assert controller.sync(workflow["workflow_id"])["state"] == "inspecting"
+
+    def inspect(payload):
+        return {"passed": True, "video_path": payload["video_path"]}
+    LocalJobRuntime(
+        db, "qa-worker",
+        handlers={"inspect_local_video": inspect},
+    ).run_once()
+    final = controller.sync(workflow["workflow_id"])
+    assert final["state"] == "awaiting_final_review"
+    assert final["final_review_required"] is True
+    assert final["public_actions_enabled"] is False
