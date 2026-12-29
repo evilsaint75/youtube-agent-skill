@@ -1,7 +1,7 @@
 # YouTube Agent 3.0 — Security Threat Model (Initial Baseline)
 
 **Status:** engineering baseline for review, not a completed independent security assessment.  
-**Scope:** current local-first Agent 3.0 repository, including MCP tools, SQLite state, local media providers, research retrieval, approvals, Google OAuth and guarded private/unlisted YouTube upload.
+**Scope:** current local-first Agent 3.0 repository, including MCP tools, SQLite state, local media providers, research retrieval, approvals, Google OAuth and guarded private/unlisted YouTube upload. The proposed trusted caller identity and tenant-authorisation design contract is documented in [TRUSTED_CALLER_IDENTITY_ADR.md](TRUSTED_CALLER_IDENTITY_ADR.md); it does not represent implemented controls.
 
 ## Security objectives
 
