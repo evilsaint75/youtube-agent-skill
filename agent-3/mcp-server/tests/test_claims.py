@@ -21,6 +21,7 @@ def _claim(store, **overrides):
 
 def _evidence(store, claim_id, **overrides):
     values = {
+        "tenant_id": "tenant-a",
         "claim_id": claim_id,
         "channel_id": "channel-a",
         "source_url": "https://example.org/report",
