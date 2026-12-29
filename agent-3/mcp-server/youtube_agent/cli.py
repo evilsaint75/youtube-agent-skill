@@ -100,7 +100,8 @@ def inspect_queue(database: str | Path) -> dict[str, object]:
     path = Path(database).expanduser()
     report: dict[str, object] = {
         "database_exists": path.is_file(), "job_counts": {},
-        "active_leases": [], "expired_leases": 0, "ok": False,
+        "active_leases": [], "expired_leases": 0,
+        "running_without_lease": [], "ok": False,
     }
     if not path.is_file():
         report["error"] = "Database file does not exist."
@@ -117,6 +118,12 @@ def inspect_queue(database: str | Path) -> dict[str, object]:
             "SELECT status, COUNT(*) FROM jobs GROUP BY status ORDER BY status"
         )}
         if "worker_leases" in tables:
+            report["running_without_lease"] = [
+                row[0] for row in db.execute(
+                    "SELECT j.id FROM jobs j LEFT JOIN worker_leases l ON l.job_id=j.id "
+                    "WHERE j.status='running' AND l.job_id IS NULL ORDER BY j.updated_at, j.id"
+                )
+            ]
             now = utc_now()
             leases = db.execute(
                 "SELECT job_id, worker_id, expires_at, heartbeat_at, attempt_count "
@@ -179,6 +186,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 print(f"{status}: {count}")
             print(f"Active leases: {len(report['active_leases'])}")
             print(f"Expired leases awaiting recovery: {report['expired_leases']}")
+            print(f"Running jobs without a lease: {len(report['running_without_lease'])}")
         return 0 if report["ok"] else 1
 
     if args.command == "workflows":
