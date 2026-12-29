@@ -2,11 +2,11 @@
 
 An open-source, provider-neutral YouTube operations agent for individual creators, teams and agencies.
 
-**Audience:** both individual creators and professional teams.  
+**Audience:** individual creators and professional teams.  
 **Distribution:** open source, self-hostable, provider-neutral.  
 **License:** MIT, subject to the repository's existing license and attribution obligations.  
 **Operating cost policy:** $0 / £0 incremental spend. Paid services, subscriptions, credit purchases and paid fallbacks are disabled by policy.  
-**Status:** local MCP foundation with a working free local AI production slice; not production-ready.
+**Status:** substantial local-first production prototype; not yet production-ready. The local single-operator workflow is implemented, while public publishing, full non-production upload recovery validation and release assurance remain open.
 
 ## Zero-cost commitment
 
@@ -17,10 +17,10 @@ See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) for the binding project rules, [S
 ## Product principles
 
 1. **Creator-owned:** channel data, credentials and decisions stay under the operator's control.
-2. **Autonomous preparation:** research, drafts, analysis and planning can be automated.
-3. **Gated execution:** public publishing requires exact approval.
+2. **Autonomous preparation:** drafts, analysis and planning can be automated; research discovery and factual verification still require operator-supplied sources and review.
+3. **Gated execution:** public publishing requires a separate exact-scope approval and is not currently enabled.
 4. **Zero-cost first:** local/open-source tools and verified free allowances only; no paid APIs, subscriptions, credits or automatic upgrades.
-5. **Provider-neutral:** swap research, LLM, voice, image, video and hosting providers without making any paid provider mandatory.
+5. **Provider-neutral:** swap local LLM, voice, image and video providers without making any paid provider mandatory.
 6. **Evidence-led:** source provenance and claim-level checks are part of the editorial workflow.
 7. **Reliable:** persistent state, idempotency, retries, reconciliation and audit logs.
 8. **Open distribution:** local/self-hosted operation remains a first-class deployment path.
@@ -30,25 +30,27 @@ See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) for the binding project rules, [S
 | Capability | Status |
 |---|---|
 | Zero-cost project policy and paid-generation denial | Implemented |
-| MCP server and local SQLite work items | Implemented (local scaffold) |
-| Local Ollama script drafting | Implemented; Qwen 3.5 4B model detected and GPU inference smoke-tested on the Windows PC |
-| Offline narration | Implemented; Windows System.Speech and macOS Speech verified locally |
-| Faceless-video manifest validation and FFmpeg assembly | Implemented; end-to-end MP4 smoke test passed on Windows |
-| Local AI provider status MCP tool | Implemented |
-| Local claim candidate extraction and source-backed claim ledger | Implemented; candidates are unsaved/unverified, evidence can be checked against saved local snapshots, and review is human-recorded |
-| Automated research, source retrieval and independent claim truth verification | Not implemented |
-| Scene planning and local visual generation | Implemented; ComfyUI creates individual scene images locally; bounded sequential batch generation, technical image QA and local human-review contact sheets and a per-asset append-only visual/rights decision ledger are implemented |
-| Local captions, approximate scene alignment and basic audiovisual QA | Implemented; human-led subjective visual review is recorded per asset; comprehensive audio QA and forced alignment remain future work |
-| Google desktop OAuth, verified channel connection and OS-vault credentials | Implemented; PKCE, state-validated loopback callback, verified Google identity and explicit channel selection |
-| YouTube channel/video reads and Analytics | Implemented; read-only Data API plus opt-in Analytics scope and bounded reports |
-| Upload permission and private/unlisted resumable upload | Implemented; opt-in upload scope, single-use exact approval, bearer-authenticated status/chunk requests, immutable source snapshot, OS-vault session recovery and explicit stale-session cleanup; synthetic CI coverage and one live owner-visible private-upload smoke test have passed; full non-production failure/recovery validation remains |
-| Private/unlisted upload MCP tool | Implemented; requires separate upload scope and interactive single-use exact-hash approval; refreshes bearer credentials for status/chunk requests, stores resumable session URLs in the OS vault, reconciles accepted byte ranges and supports explicit stale-session cleanup; no scheduling or public publishing |
-| Authenticated multi-user approval | Not implemented; non-production end-to-end validation remains required |
-| Durable production workers and approval UI | Not implemented |
-| Local worker execution and outcome auditing | Implemented; each handled attempt appends a payload-free audit event with outcome, job kind, worker ID and safe error code; audit-write success is surfaced in the worker result |
-| Local worker session supervision | Implemented; Windows Task Scheduler and Linux systemd user-service installers with restart backoff, limited user context and bounded Windows logs; host-level service operation remains operator-managed |
-| Tenant scoping across local stores | Implemented in jobs, claims, experiments and audit/approval using the configured deployment tenant; claims, experiments and audit/approval remain SQLite-backed |
-| Production multi-tenant security | Not implemented; tenant is static per-deployment configuration, not authenticated caller identity; shared multi-tenant serving and independent security review remain outstanding |
+| MCP server, local SQLite work items and optional PostgreSQL jobs backend | Implemented; PostgreSQL is not a distributed worker queue |
+| Local Ollama script drafting | Implemented; local model required and no automatic model download |
+| Offline narration | Implemented; Windows System.Speech, macOS Speech and eSpeak NG fallback |
+| Faceless-video manifest validation and FFmpeg assembly | Implemented; local end-to-end MP4 smoke test passed on Windows |
+| Script-to-scene planning and local visual generation | Implemented; ComfyUI adapter, bounded batch generation, technical image QA and provenance sidecars |
+| Human visual and rights review | Implemented; local contact sheet and append-only per-asset ledger bound to asset hashes |
+| Narration transcription, subtitles and approximate scene alignment | Implemented; local whisper.cpp, SRT sidecars/burn-in and proportional alignment (not forced alignment) |
+| Audio/video technical QA | Implemented; stream/duration, black-frame/silence, clipping/loudness and subtitle timing checks; lexical narration-caption comparison is optional and not semantic verification |
+| Designed thumbnail drafts | Implemented; local FFmpeg templates, title/kicker, local fonts and approximate text placement scoring; semantic object collision avoidance remains limited |
+| Claim ledger | Implemented; candidate suggestions are incomplete, evidence is operator-supplied and assessments are human-recorded |
+| Automated web research and independent claim truth verification | Not implemented |
+| Google desktop OAuth and OS-vault credentials | Implemented; PKCE, state-validated loopback callback, verified Google identity and explicit channel selection |
+| YouTube channel/video reads and Analytics | Implemented; read-only Data API and opt-in Analytics scope |
+| Private/unlisted resumable upload | Implemented; separate upload scope, single-use exact-hash approval, authenticated transfer, OS-vault session recovery and reconciliation |
+| Live private upload smoke test | Passed once on an owner-controlled channel; the test video remains private pending operator cleanup |
+| Full non-production upload failure/recovery validation | Outstanding; interruption, retry, ambiguous-result and duplicate-prevention scenarios still need live validation |
+| Public publishing and scheduling | Not implemented; a separate exact-scope approval design exists, but no public side-effect tool is enabled |
+| Local worker execution, leases, retries and audit events | Implemented for a single host; not a distributed durable queue |
+| Local worker session supervision | Implemented with Windows Task Scheduler and Linux systemd user-service installers; host operation remains operator-managed |
+| Multi-user authentication and production tenant isolation | Not implemented; supported deployment boundary is local single-operator stdio, not shared hosted access |
+| Stable production release | Not yet; full non-production validation and independent security/release assurance remain outstanding |
 
 ## Worker queue recovery
 
@@ -64,7 +66,7 @@ Preview eligible orphaned jobs before recovery (the preview opens SQLite read-on
 youtube-agent3 --db ./data/agent3.sqlite3 --json --min-age-seconds 300 recover --dry-run
 ```
 
-Apply the recovery explicitly by omitting `--dry-run`. Recovery only requeues old jobs marked running that have no lease record; jobs with active or expired lease records are left to normal worker lease handling. The age threshold reduces startup races but cannot prove an old handler has stopped, so review the preview and local worker state before applying recovery. Worker leases also use per-claim attempt counts to fence a stale process even if a restarted worker reuses the same configured worker ID.
+Apply the recovery explicitly by omitting `--dry-run`. Recovery only requeues old jobs marked running that have no lease record; jobs with active or expired lease records are left to normal worker lease handling. The age threshold reduces startup races but cannot prove an old handler has stopped, so review the preview and local worker state before applying it. Worker leases also use per-claim attempt counts to fence a stale process even if a restarted worker reuses the same configured worker ID.
 
 ## Local development
 
@@ -92,14 +94,14 @@ pytest -q
 python server.py
 ```
 
-The local production tools use Ollama for script drafting and verbatim factual-claim candidate suggestions, ComfyUI plus a locally installed Stable Diffusion 1.5 checkpoint for individual still-image generation, Windows System.Speech or macOS Speech for offline narration (with eSpeak NG fallback), and FFmpeg for MP4 assembly. Claim suggestions are not saved or verified; the SQLite claim ledger stores operator-supplied evidence and explicit editorial review records. Ollama and ComfyUI must be running locally, and their models must already be installed; Agent 3.0 never downloads models automatically.
+The local production tools use Ollama for script drafting and verbatim factual-claim candidate suggestions, ComfyUI plus an already-installed, licence-tracked Stable Diffusion checkpoint for still-image generation, Windows System.Speech or macOS Speech for offline narration (with eSpeak NG fallback), whisper.cpp for transcription, and FFmpeg/FFprobe for assembly and technical QA. Ollama, ComfyUI and model files must already be installed; Agent 3.0 never downloads models automatically.
 
 ## Integration strategy
 
-Build adapters behind stable interfaces, subject to the zero-cost policy:
+Adapters remain subject to the zero-cost policy:
 - YouTube Data API v3 and YouTube Analytics API (OAuth 2.0), subject to free quota and platform terms.
-- Free research/search sources and public datasets.
-- Local or genuinely free script, image, voice and video generation tools.
+- Operator-selected research sources and public datasets; automatic general web discovery is not implemented.
+- Local LLM, image, voice and video generation tools.
 - Local durable workflow engine, database and object storage where practical.
 - Free notifications and approval interface options.
 
