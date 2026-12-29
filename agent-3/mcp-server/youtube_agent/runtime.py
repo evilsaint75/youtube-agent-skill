@@ -204,12 +204,6 @@ class LocalJobRuntime:
             if not isinstance(result, dict):
                 raise TypeError("job handler must return a JSON object")
             encoded = json.dumps(result, sort_keys=True, ensure_ascii=False, allow_nan=False)
-            finished = self.leases.finish(
-                job.id, self.worker_id, succeeded=True, max_attempts=self.max_attempts,
-                result_json=encoded,
-            )
-            return {"job_id": job.id, "status": finished.status.value,
-                    "result": json.loads(encoded)}
         except Exception as exc:  # noqa: BLE001 - worker boundary sanitizes provider and filesystem failures
             # Do not persist provider exception text, which may contain prompts,
             # local paths or other sensitive operator data.
@@ -221,3 +215,9 @@ class LocalJobRuntime:
             )
             return {"job_id": job.id, "status": finished.status.value,
                     "error": error_code}
+        finished = self.leases.finish(
+            job.id, self.worker_id, succeeded=True, max_attempts=self.max_attempts,
+            result_json=encoded,
+        )
+        return {"job_id": job.id, "status": finished.status.value,
+                "result": json.loads(encoded)}
