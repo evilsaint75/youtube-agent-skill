@@ -17,9 +17,9 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 
 from youtube_agent.analytics_insights import (
+    rank_topics_with_channel_analytics,
     summarize_content_type_report,
     summarize_daily_report,
-    rank_topics_with_channel_analytics,
     summarize_video_cohorts,
     summarize_weekly_report,
 )
@@ -1320,7 +1320,7 @@ def rank_editorial_topics_with_channel_analytics(
     if isinstance(topics, dict) and isinstance(topics.get("topics"), list):
         topics = topics["topics"]
     if not isinstance(topics, list):
-        raise ValueError("topics_json must decode to an array of scored topics")
+        raise ValueError("topics_json must decode to an array of scored topics")  # noqa: TRY004 - public JSON validation contract
     performance = get_youtube_video_performance(
         account_subject, channel_id, start_date, end_date, limit
     )
