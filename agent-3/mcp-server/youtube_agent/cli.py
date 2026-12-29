@@ -10,6 +10,8 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 
+from .domain import utc_now
+
 DEFAULT_DB = Path(os.environ.get("YOUTUBE_AGENT_DB", "./data/agent3.sqlite3"))
 REQUIRED_TABLES = {"jobs", "audit_events", "approval_requests", "approval_decisions"}
 
@@ -93,6 +95,42 @@ def list_workflows(database: str | Path) -> list[dict[str, object]]:
         })
     return workflows
 
+def inspect_queue(database: str | Path) -> dict[str, object]:
+    """Summarise job states and worker leases using a read-only connection."""
+    path = Path(database).expanduser()
+    report: dict[str, object] = {
+        "database_exists": path.is_file(), "job_counts": {},
+        "active_leases": [], "expired_leases": 0, "ok": False,
+    }
+    if not path.is_file():
+        report["error"] = "Database file does not exist."
+        return report
+    uri = path.resolve().as_uri() + "?mode=ro"
+    with sqlite3.connect(uri, uri=True, timeout=5) as db:
+        tables = {row[0] for row in db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )}
+        if "jobs" not in tables:
+            report["error"] = "Job table is missing."
+            return report
+        report["job_counts"] = {status: count for status, count in db.execute(
+            "SELECT status, COUNT(*) FROM jobs GROUP BY status ORDER BY status"
+        )}
+        if "worker_leases" in tables:
+            now = utc_now()
+            leases = db.execute(
+                "SELECT job_id, worker_id, expires_at, heartbeat_at, attempt_count "
+                "FROM worker_leases ORDER BY expires_at, job_id"
+            ).fetchall()
+            report["active_leases"] = [
+                {"job_id": job, "worker_id": worker, "expires_at": expires,
+                 "heartbeat_at": heartbeat, "attempt_count": attempts}
+                for job, worker, expires, heartbeat, attempts in leases if expires > now
+            ]
+            report["expired_leases"] = sum(1 for lease in leases if lease[2] <= now)
+        report["ok"] = True
+    return report
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="youtube-agent3",
@@ -107,7 +145,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="Print machine-readable JSON.",
     )
     parser.add_argument(
-        "command", choices=("status", "doctor", "worker", "workflows"),
+        "command", choices=("status", "doctor", "worker", "workflows", "queue"),
         help="status summarizes the database; doctor checks health; worker runs queued local jobs.",
     )
     parser.add_argument(
@@ -127,6 +165,22 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    if args.command == "queue":
+        try:
+            report = inspect_queue(args.db)
+        except (sqlite3.Error, OSError, ValueError) as exc:
+            print(f"Unable to inspect queue: {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 1
+        if args.as_json:
+            print(json.dumps(report, indent=2, sort_keys=True))
+        else:
+            print(f"Queue database exists: {report['database_exists']}")
+            for status, count in report["job_counts"].items():
+                print(f"{status}: {count}")
+            print(f"Active leases: {len(report['active_leases'])}")
+            print(f"Expired leases awaiting recovery: {report['expired_leases']}")
+        return 0 if report["ok"] else 1
+
     if args.command == "workflows":
         try:
             workflows = list_workflows(args.db)
