@@ -3,7 +3,7 @@
 import subprocess
 
 
-SCRIPTS = __file__.rsplit("/mcp-server/tests/", 1)[0] + "/scripts"
+SCRIPTS = __file__.replace("\\", "/").rsplit("/mcp-server/tests/", 1)[0] + "/scripts"
 
 
 def run_bash(arguments: list[str]) -> subprocess.CompletedProcess[str] | None:
