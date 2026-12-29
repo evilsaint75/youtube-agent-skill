@@ -234,3 +234,62 @@ def test_analysis_image_uses_same_centered_tall_crop_as_renderer(tmp_path):
     assert seen["crop"] == (56, 100, 72, 0)
     assert seen["resize_input"] == (56, 100)
     assert seen["resize_output"] == (64, 36)
+
+
+def test_face_detection_includes_profile_faces_and_mirrored_profiles(monkeypatch, tmp_path):
+    source = tmp_path / "source.png"
+    source.write_bytes(b"source")
+    cascade_dir = tmp_path / "cascades"
+    cascade_dir.mkdir()
+    (cascade_dir / "haarcascade_frontalface_default.xml").write_text("frontal")
+    (cascade_dir / "haarcascade_profileface.xml").write_text("profile")
+
+    class FakeGray:
+        shape = (36, 64)
+
+        def __init__(self, mirrored=False):
+            self.mirrored = mirrored
+
+    class FakeCascade:
+        def __init__(self, path):
+            self.profile = "profile" in path
+
+        def empty(self):
+            return False
+
+        def detectMultiScale(self, gray, **kwargs):
+            if not self.profile:
+                return [(5, 4, 10, 10)]
+            if gray.mirrored:
+                return [(40, 4, 10, 10)]
+            return [(5, 4, 10, 10)]
+
+    class FakeCV2:
+        COLOR_BGR2GRAY = 1
+        data = type("Data", (), {"haarcascades": str(cascade_dir)})
+
+        @staticmethod
+        def imread(_path):
+            return object()
+
+        @staticmethod
+        def resize(_image, _size, interpolation):
+            return object()
+
+        @staticmethod
+        def cvtColor(_image, _code):
+            return FakeGray()
+
+        @staticmethod
+        def CascadeClassifier(path):
+            return FakeCascade(path)
+
+        @staticmethod
+        def flip(_gray, _axis):
+            return FakeGray(mirrored=True)
+
+    monkeypatch.setattr(design, "_read_thumbnail_analysis_image", lambda _path, _cv2: object())
+    monkeypatch.setitem(__import__("sys").modules, "cv2", FakeCV2)
+    faces = design.detect_local_faces(source)
+
+    assert faces == [(5.0, 4.0, 10.0, 10.0), (14.0, 4.0, 10.0, 10.0)]
