@@ -1339,19 +1339,9 @@ def upload_youtube_video_private_unlisted(
         raise PermissionError("Refreshed Google credentials do not include YouTube upload permission")
     scopes = refreshed_scopes
     if session is None:
-        # Do not consume a one-shot approval until OAuth refresh has succeeded.
-        # A transient credential/provider failure must leave the approved upload retryable.
-        if not audit_store.claim_exact_approval(
-            tenant_id=JOB_TENANT_ID,
-            channel_id=channel_id,
-            job_id=job_id,
-            action="upload_private",
-            scope=approval_scope,
-            consumed_by="local-operator-unverified",
-        ):
-            raise PermissionError(
-                "This exact upload approval has already been used; create a new approval for a new upload"
-            )
+        # Creating a resumable session does not transfer video bytes. Defer the
+        # one-shot claim until Google returns a valid session URL, so a rejected
+        # or failed session-initiation request leaves the exact approval retryable.
         session = initiate_resumable_upload(
             access_token=access_token,
             granted_scopes=refreshed_scopes,
@@ -1362,6 +1352,17 @@ def upload_youtube_video_private_unlisted(
             job_id=job_id,
             tenant_id=JOB_TENANT_ID,
         )
+        if not audit_store.claim_exact_approval(
+            tenant_id=JOB_TENANT_ID,
+            channel_id=channel_id,
+            job_id=job_id,
+            action="upload_private",
+            scope=approval_scope,
+            consumed_by="local-operator-unverified",
+        ):
+            raise PermissionError(
+                "This exact upload approval has already been used; the unused session was not transferred"
+            )
         store_resumable_upload_session(
             vault,
             account_subject=account_subject,
