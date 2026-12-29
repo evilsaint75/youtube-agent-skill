@@ -303,3 +303,35 @@ def test_face_detection_falls_back_when_opencv_is_unavailable(monkeypatch, tmp_p
     monkeypatch.setitem(sys.modules, "cv2", None)
 
     assert design.detect_local_faces(source) == []
+
+
+def test_real_opencv_thumbnail_analysis_pipeline(tmp_path):
+    cv2 = pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+
+    source = tmp_path / "synthetic.png"
+    image = np.zeros((720, 1280, 3), dtype=np.uint8)
+    cv2.rectangle(image, (760, 180), (1180, 520), (30, 190, 240), thickness=-1)
+    assert cv2.imwrite(str(source), image)
+
+    analysed = design._read_thumbnail_analysis_image(source, cv2)
+    assert analysed.shape == (36, 64, 3)
+
+    regions = {
+        "top": (0, 12, 0, 52),
+        "bottom": (24, 36, 0, 52),
+        "left": (7, 29, 0, 25),
+        "right": (7, 29, 39, 64),
+    }
+    scores = design.score_local_visual_saliency(source, regions)
+    assert set(scores) == set(regions)
+    assert all(np.isfinite(score) and 0.0 <= score <= 1.0 for score in scores.values())
+
+    faces = design.detect_local_faces(source)
+    assert isinstance(faces, list)
+    assert all(
+        0.0 <= x < 64.0 and 0.0 <= y < 36.0
+        and width > 0.0 and height > 0.0
+        and x + width <= 64.0 and y + height <= 36.0
+        for x, y, width, height in faces
+    )
