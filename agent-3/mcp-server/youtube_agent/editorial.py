@@ -74,7 +74,7 @@ def score_research_candidates(
         signals = signal_by_source_id.get(source_id)
         if not isinstance(signals, dict):
             raise ValueError(f"operator ratings are missing for source {source_id}")
-        result = score_topic({"title": title, **signals})
+        result = score_topic({**signals, "title": title})
         scored.append({
             **result,
             "source": {
