@@ -172,8 +172,12 @@ class AuditApprovalStore:
         job_id: str | None = None, details: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         tenant_id = validate_tenant_id(tenant_id)
-        if not actor.strip() or not channel_id.strip() or not action.strip():
-            raise ValueError("actor, channel_id and action are required")
+        if any(not isinstance(value, str) or not value.strip() for value in (actor, channel_id, action, outcome)):
+            raise ValueError("actor, channel_id, action and outcome are required strings")
+        if job_id is not None and (not isinstance(job_id, str) or not job_id.strip()):
+            raise ValueError("job_id must be a non-empty string when provided")
+        if details is not None and not isinstance(details, dict):
+            raise ValueError("details must be a JSON object")
         event = {
             "id": str(uuid4()), "occurred_at": utc_now(), "actor": actor,
             "tenant_id": tenant_id, "channel_id": channel_id, "job_id": job_id, "action": action,
@@ -252,10 +256,12 @@ class AuditApprovalStore:
         self, request_id: str, *, tenant_id: str, decision: str, decided_by: str, note: str = "",
     ) -> dict[str, Any]:
         tenant_id = validate_tenant_id(tenant_id)
-        if decision not in {"approved", "rejected"}:
+        if not isinstance(decision, str) or decision not in {"approved", "rejected"}:
             raise ValueError("decision must be approved or rejected")
-        if not decided_by.strip():
+        if not isinstance(decided_by, str) or not decided_by.strip():
             raise ValueError("decided_by is required")
+        if not isinstance(note, str):
+            raise ValueError("note must be a string")
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             request = db.execute(
@@ -298,7 +304,7 @@ class AuditApprovalStore:
         of claiming approval again. A fresh upload needs a fresh approval.
         """
         tenant_id = validate_tenant_id(tenant_id)
-        if not consumed_by or not consumed_by.strip():
+        if not isinstance(consumed_by, str) or not consumed_by.strip():
             raise ValueError("consumed_by is required")
         digest = canonical_scope_hash(scope)
         now = utc_now()
@@ -385,8 +391,11 @@ class AuditApprovalStore:
 
     def finalize_approval_reservation(self, reservation_id: str, *, consumed_by: str) -> bool:
         """Atomically turn a live reservation into an immutable consumption."""
-        if not isinstance(reservation_id, str) or not reservation_id or not consumed_by.strip():
-            raise ValueError("reservation_id and consumed_by are required")
+        if (
+            not isinstance(reservation_id, str) or not reservation_id.strip()
+            or not isinstance(consumed_by, str) or not consumed_by.strip()
+        ):
+            raise ValueError("reservation_id and consumed_by are required strings")
         now = utc_now()
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -412,7 +421,7 @@ class AuditApprovalStore:
 
     def release_approval_reservation(self, reservation_id: str) -> bool:
         """Release a failed persistence attempt so the approval remains retryable."""
-        if not isinstance(reservation_id, str) or not reservation_id:
+        if not isinstance(reservation_id, str) or not reservation_id.strip():
             raise ValueError("reservation_id is required")
         with self._connect() as db:
             cursor = db.execute(
