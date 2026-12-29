@@ -114,7 +114,11 @@ def compose_designed_thumbnail(
     if not ffmpeg:
         raise RuntimeError("FFmpeg was not found. Install FFmpeg and retry.")
 
-    # The four placements intentionally leave a large clear region for copy.
+    position_scores = {}
+    if position == "auto":
+        position, position_scores = choose_low_complexity_position(source, ffmpeg)
+
+    # The placements intentionally leave a large clear region for copy.
     # Templates differ in typography, colour and backing treatment.
     if position == "bottom":
         x, y = "72", "h-text_h-76"
@@ -179,7 +183,7 @@ def compose_designed_thumbnail(
         )
         if result.returncode or not output.is_file() or output.stat().st_size == 0:
             output.unlink(missing_ok=True)
-            detail = result.stderr[-1000:] if result.stderr else "no FFmpeg diagnostic"
+            detail = result.stderr[-1000:] if isinstance(result.stderr, str) else result.stderr.decode("utf-8", errors="replace")[-1000:] if result.stderr else "no FFmpeg diagnostic"
             raise RuntimeError(f"Designed thumbnail rendering failed: {detail}")
     finally:
         title_file.unlink(missing_ok=True)
