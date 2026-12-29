@@ -597,15 +597,18 @@ def create_video_workflow_local(
     channel_id: str, topic: str, audience: str, output_path: str,
     idempotency_key: str, title: str = "", style: str = "documentary",
     target_minutes: int = 5, aspect_ratio: str = "16:9",
+    narration_output_path: str = "", subtitle_output_path: str = "",
+    video_output_path: str = "",
 ) -> dict[str, Any]:
-    """Start a local script-to-scene workflow; script review is a mandatory human gate."""
+    """Start local production; script and scene/asset review are mandatory gates."""
     if JOB_STORE_BACKEND != "sqlite":
         raise ValueError("Production workflow controller currently requires the local SQLite backend")
     return workflow_controller.create(
         channel_id=channel_id, topic=topic, audience=audience,
         output_path=output_path, idempotency_key=idempotency_key,
         title=title, style=style, target_minutes=target_minutes,
-        aspect_ratio=aspect_ratio,
+        aspect_ratio=aspect_ratio, narration_output_path=narration_output_path,
+        subtitle_output_path=subtitle_output_path, video_output_path=video_output_path,
     )
 
 
@@ -626,6 +629,19 @@ def approve_video_workflow_script_local(
         raise ValueError("Production workflow controller currently requires the local SQLite backend")
     return workflow_controller.approve_script(
         workflow_id, reviewer=reviewer, rationale=rationale,
+    )
+
+
+@mcp.tool()
+def approve_video_workflow_assets_local(
+    workflow_id: str, reviewer: str, rationale: str, rights_attestation: str,
+) -> dict[str, Any]:
+    """Approve operator-reviewed scene assets and rights, then queue local narration."""
+    if JOB_STORE_BACKEND != "sqlite":
+        raise ValueError("Production workflow controller currently requires the local SQLite backend")
+    return workflow_controller.approve_scene_assets(
+        workflow_id, reviewer=reviewer, rationale=rationale,
+        rights_attestation=rights_attestation,
     )
 
 
