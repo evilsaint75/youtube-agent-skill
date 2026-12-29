@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Any
 
 from .audit import AuditApprovalStore
-from .domain import JobStatus
+from .domain import JobStatus, validate_tenant_id
 from .store import JobStore
 
 
@@ -23,6 +23,7 @@ def transition_work_item(
     The job commit is preserved if the separate audit append fails, and the
     returned warning makes that partial outcome explicit.
     """
+    tenant_id = validate_tenant_id(tenant_id)
     if not channel_id.strip():
         raise ValueError("channel_id is required")
     job = store.get_job(job_id, tenant_id=tenant_id)
