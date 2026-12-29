@@ -133,8 +133,13 @@ class JobStore:
         tenant_id: str,
     ) -> Job:
         tenant_id = validate_tenant_id(tenant_id)
-        if not channel_id.strip() or not kind.strip() or not idempotency_key.strip():
-            raise ValueError("tenant_id, channel_id, kind and idempotency_key are required")
+        if any(
+            not isinstance(value, str) or not value.strip()
+            for value in (channel_id, kind, idempotency_key)
+        ):
+            raise ValueError("channel_id, kind and idempotency_key are required strings")
+        if not isinstance(blocked, bool):
+            raise TypeError("blocked must be a boolean")
         if not isinstance(payload, dict):
             raise TypeError("payload must be a JSON object")
         try:
