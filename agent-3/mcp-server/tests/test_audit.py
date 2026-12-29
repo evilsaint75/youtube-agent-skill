@@ -148,3 +148,13 @@ def test_legacy_audit_records_migrate_to_default_tenant(tmp_path):
     )
     assert store.list_events(tenant_id="default", channel_id="channel-a")[0]["id"] == event["id"]
     assert store.list_events(tenant_id="tenant-a", channel_id="channel-a") == []
+
+
+@pytest.mark.parametrize("tenant_id", ["", "   ", "x" * 129, None, 42, "tenant\nother"])
+def test_audit_rejects_invalid_tenant_scope(tmp_path, tenant_id):
+    store = AuditApprovalStore(tmp_path / "invalid-tenant.sqlite3")
+    with pytest.raises(ValueError, match="tenant_id"):
+        store.append_event(
+            tenant_id=tenant_id, actor="operator", channel_id="channel-a",
+            action="test", outcome="recorded",
+        )
