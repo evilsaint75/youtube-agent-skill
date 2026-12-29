@@ -15,8 +15,10 @@ def test_designed_thumbnail_renders_each_template_and_position(monkeypatch, tmp_
 
     def run(args, **kwargs):
         captured["args"] = args
+        if "pipe:1" in args:
+            return subprocess.CompletedProcess(args, 0, bytes(64 * 36), b"")
         output.write_bytes(b"jpeg")
-        return subprocess.CompletedProcess(args, 0, "", "")
+        return subprocess.CompletedProcess(args, 0, b"", b"")
 
     monkeypatch.setattr(design, "find_media_binary", lambda _: "/usr/bin/ffmpeg")
     monkeypatch.setattr(design.subprocess, "run", run)
@@ -75,3 +77,42 @@ def test_designed_thumbnail_fails_when_ffmpeg_is_missing(monkeypatch, tmp_path):
     monkeypatch.setattr(design, "find_media_binary", lambda _: None)
     with pytest.raises(RuntimeError, match="FFmpeg was not found"):
         design.compose_designed_thumbnail(source, tmp_path / "thumb.jpg", "Title")
+
+
+def test_auto_position_chooses_region_with_lowest_edge_density(monkeypatch, tmp_path):
+    source = tmp_path / "source.png"
+    source.write_bytes(b"source")
+    output = tmp_path / "auto.jpg"
+    pixels = bytearray(64 * 36)
+    # Make the top candidate busy; the other regions remain low complexity.
+    for y in range(0, 12):
+        for x in range(0, 52):
+            pixels[y * 64 + x] = 255
+    calls = []
+
+    def run(args, **kwargs):
+        calls.append(args)
+        if "pipe:1" in args:
+            return subprocess.CompletedProcess(args, 0, bytes(pixels), b"")
+        output.write_bytes(b"jpeg")
+        return subprocess.CompletedProcess(args, 0, b"", b"")
+
+    monkeypatch.setattr(design, "find_media_binary", lambda _: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(design.subprocess, "run", run)
+    result = design.compose_designed_thumbnail(source, output, "A title", position="auto")
+    assert result["position"] == "bottom"
+    assert result["automatic_position_selection"] is True
+    assert result["position_complexity_scores"]["top"] > result["position_complexity_scores"]["bottom"]
+    assert len(calls) == 2
+
+
+def test_auto_position_rejects_unusable_edge_map(monkeypatch, tmp_path):
+    source = tmp_path / "source.png"
+    source.write_bytes(b"source")
+    monkeypatch.setattr(design, "find_media_binary", lambda _: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(
+        design.subprocess, "run",
+        lambda args, **kwargs: subprocess.CompletedProcess(args, 1, b"", b"decode failed"),
+    )
+    with pytest.raises(RuntimeError, match="Could not analyse thumbnail composition"):
+        design.compose_designed_thumbnail(source, tmp_path / "auto.jpg", "A title", position="auto")
