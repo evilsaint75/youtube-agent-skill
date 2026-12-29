@@ -350,3 +350,16 @@ def test_audit_event_rejects_non_object_details(tmp_path, details):
             tenant_id="tenant-a", actor="operator", channel_id="channel-a",
             action="test", outcome="recorded", details=details,
         )
+
+@pytest.mark.parametrize("note", [None, 1, [], {}])
+def test_approval_decision_rejects_non_string_note(tmp_path, note):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    request = store.request_approval(
+        tenant_id="tenant-a", channel_id="channel-a", job_id="job-1",
+        action="upload_private", scope={}, requested_by="operator",
+    )
+    with pytest.raises(TypeError, match="note"):
+        store.decide_approval(
+            request["id"], tenant_id="tenant-a", decision="approved",
+            decided_by="operator", note=note,
+        )
