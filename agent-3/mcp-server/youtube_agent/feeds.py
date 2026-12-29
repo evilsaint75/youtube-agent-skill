@@ -11,7 +11,7 @@ from email.utils import parsedate_to_datetime
 from urllib.parse import urljoin
 from xml.etree import ElementTree
 
-from .research import ResearchSource, ResearchSourceError, SafeHttpSourceFetcher
+from .research import OperatorSuppliedSourceProvider, ResearchSource, ResearchSourceError, SafeHttpSourceFetcher
 
 
 def _local_name(tag: str) -> str:
@@ -101,8 +101,6 @@ def parse_feed(xml_text: str, *, feed_url: str, limit: int = 20) -> list[Researc
             provenance="provider_retrieved",
         )
         # Validate feed-provided links before exposing them as candidate sources.
-        from .research import OperatorSuppliedSourceProvider
-
         results.extend(OperatorSuppliedSourceProvider([candidate]).search(title, limit=1))
     return results
 
