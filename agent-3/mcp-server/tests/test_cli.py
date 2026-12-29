@@ -218,3 +218,37 @@ def test_recover_command_dry_run_reports_without_mutating(tmp_path, capsys):
     assert output["dry_run"] is True
     assert output["eligible_job_ids"] == [job.id]
     assert JobStore(database).get_job(job.id).status.value == "running"
+
+
+def test_recover_dry_run_does_not_create_lease_tables(tmp_path, capsys):
+    from datetime import datetime, timedelta
+
+    database = tmp_path / "legacy.sqlite3"
+    store = JobStore(database)
+    job = store.create_job(
+        channel_id="channel-1", kind="draft_script", payload={},
+        idempotency_key="legacy-orphan-preview", tenant_id="default",
+    )
+    old_updated_at = (datetime.now().astimezone() - timedelta(seconds=600)).isoformat()
+    with sqlite3.connect(database) as db:
+        db.execute(
+            "UPDATE jobs SET status='running', updated_at=? WHERE id=?",
+            (old_updated_at, job.id),
+        )
+
+    exit_code = main([
+        "--db", str(database), "--json", "--min-age-seconds", "300",
+        "recover", "--dry-run",
+    ])
+    output = json.loads(capsys.readouterr().out)
+
+    assert exit_code == 0
+    assert output["eligible_job_ids"] == [job.id]
+    with sqlite3.connect(database) as db:
+        tables = {
+            row[0] for row in db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            )
+        }
+    assert "worker_leases" not in tables
+    assert JobStore(database).get_job(job.id).status.value == "running"
