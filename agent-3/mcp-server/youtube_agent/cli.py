@@ -86,11 +86,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("poll-seconds must be between 0.1 and 60", file=sys.stderr)
             return 2
         from youtube_agent.runtime import LocalJobRuntime
+        from youtube_agent.workflow import LocalWorkflowController
 
         runtime = LocalJobRuntime(args.db, args.worker_id)
+        workflows = LocalWorkflowController(args.db)
         try:
             while True:
                 result = runtime.run_once()
+                workflows.sync_active()
                 if result is not None:
                     print(json.dumps(result, sort_keys=True))
                 elif args.once:
