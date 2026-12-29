@@ -7,7 +7,10 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-from .local_providers import DEFAULT_LOCAL_MODEL, OllamaLocalTextProvider
+from .local_media import DEFAULT_WHISPER_MODEL, inspect_video, transcribe_audio
+from .local_providers import DEFAULT_LOCAL_MODEL, LocalNarrator, OllamaLocalTextProvider
+from .scene_planner import write_scene_plan
+from .video_pipeline import render_project
 from .worker import WorkerLeaseStore
 
 JobHandler = Callable[[dict[str, Any]], dict[str, Any]]
@@ -39,6 +42,73 @@ def draft_script_job(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+
+def plan_scenes_job(payload: dict[str, Any]) -> dict[str, Any]:
+    """Write a deterministic scene-plan manifest from a supplied script."""
+    script, output_path = payload.get("script"), payload.get("output_path")
+    if not isinstance(script, str) or not script.strip():
+        raise ValueError("plan_scenes jobs require a non-empty script")
+    if not isinstance(output_path, str) or not output_path.strip():
+        raise ValueError("plan_scenes jobs require output_path")
+    options = {
+        key: payload[key] for key in (
+            "title", "aspect_ratio", "target_scene_seconds", "words_per_minute",
+            "format_preset", "channel_style",
+        ) if key in payload
+    }
+    return write_scene_plan(script, output_path, **options)
+
+
+def synthesize_narration_job(payload: dict[str, Any]) -> dict[str, Any]:
+    """Create offline narration using the operating system speech engine."""
+    text, output_path = payload.get("text"), payload.get("output_path")
+    if not isinstance(text, str) or not isinstance(output_path, str):
+        raise ValueError("synthesize_narration jobs require text and output_path")
+    voice, speed = payload.get("voice", "auto"), payload.get("speed", 175)
+    if not isinstance(voice, str) or isinstance(speed, bool) or not isinstance(speed, int):
+        raise ValueError("voice must be a string and speed must be an integer")
+    return LocalNarrator().synthesize(text, output_path, voice=voice, speed=speed)
+
+
+def transcribe_audio_job(payload: dict[str, Any]) -> dict[str, Any]:
+    """Create local SRT subtitles with an already-installed Whisper model."""
+    audio_path, output_path = payload.get("audio_path"), payload.get("output_srt_path")
+    if not isinstance(audio_path, str) or not isinstance(output_path, str):
+        raise ValueError("transcribe_audio jobs require audio_path and output_srt_path")
+    model_path, language = payload.get("model_path", str(DEFAULT_WHISPER_MODEL)), payload.get("language", "en")
+    if not isinstance(model_path, str) or not isinstance(language, str):
+        raise ValueError("model_path and language must be strings")
+    return transcribe_audio(audio_path, output_path, model_path, language)
+
+
+def render_video_job(payload: dict[str, Any]) -> dict[str, Any]:
+    """Render and technically inspect a local manifest; no upload or publication."""
+    project_path, output_path = payload.get("project_path"), payload.get("output_path")
+    if not isinstance(project_path, str) or not isinstance(output_path, str):
+        raise ValueError("render_video jobs require project_path and output_path")
+    return render_project(project_path, output_path)
+
+
+def inspect_video_job(payload: dict[str, Any]) -> dict[str, Any]:
+    """Run local technical media QA on a supplied video."""
+    video_path = payload.get("video_path")
+    if not isinstance(video_path, str) or not video_path.strip():
+        raise ValueError("inspect_video jobs require video_path")
+    subtitle_path = payload.get("subtitle_path")
+    if subtitle_path is not None and not isinstance(subtitle_path, str):
+        raise ValueError("subtitle_path must be a string")
+    return inspect_video(video_path, subtitle_path=subtitle_path or None)
+
+
+DEFAULT_HANDLERS: dict[str, JobHandler] = {
+    "draft_script": draft_script_job,
+    "plan_scenes": plan_scenes_job,
+    "generate_local_narration": synthesize_narration_job,
+    "transcribe_local_audio": transcribe_audio_job,
+    "render_local_video": render_video_job,
+    "inspect_local_video": inspect_video_job,
+}
+
 class LocalJobRuntime:
     """Claim, execute and persist one allow-listed local job at a time.
 
@@ -68,7 +138,7 @@ class LocalJobRuntime:
         self.database = str(database)
         self.worker_id = worker_id
         self.leases = WorkerLeaseStore(database)
-        self.handlers = dict(handlers or {"draft_script": draft_script_job})
+        self.handlers = dict(DEFAULT_HANDLERS if handlers is None else handlers)
         self.lease_seconds = lease_seconds
         self.max_attempts = max_attempts
         self.retry_delay_seconds = retry_delay_seconds
