@@ -67,6 +67,7 @@ from youtube_agent.production_profiles import (
     save_channel_style_profile,
 )
 from youtube_agent.publishing_assets import compose_thumbnail
+from youtube_agent.thumbnail_design import compose_designed_thumbnail
 from youtube_agent.research import OperatorSuppliedSourceProvider, ResearchSource
 from youtube_agent.scene_alignment import write_aligned_scene_plan
 from youtube_agent.scene_asset_qa import inspect_scene_assets
@@ -191,6 +192,32 @@ def compose_thumbnail_local(
         output_path=output_path,
         title=title,
         kicker=kicker,
+        font_path=font_path or None,
+    )
+
+
+@mcp.tool()
+def compose_designed_thumbnail_local(
+    image_path: str,
+    output_path: str,
+    title: str,
+    kicker: str = "",
+    style: str = "bold",
+    position: str = "bottom",
+    font_path: str = "",
+) -> dict[str, Any]:
+    """Create a designed local JPEG using bold/editorial/cinematic/minimal templates.
+
+    Choose top, bottom, left or right for the text region to keep it clear of
+    the main subject. Uses local FFmpeg only; it does not call paid APIs.
+    """
+    return compose_designed_thumbnail(
+        image_path=image_path,
+        output_path=output_path,
+        title=title,
+        kicker=kicker,
+        style=style,
+        position=position,
         font_path=font_path or None,
     )
 
