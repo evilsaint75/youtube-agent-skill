@@ -81,7 +81,7 @@ class PostgresJobStore:
 
     def create_job(
         self, *, channel_id: str, kind: str, payload: dict[str, Any],
-        idempotency_key: str, blocked: bool = False, tenant_id: str = "default",
+        idempotency_key: str, blocked: bool = False, tenant_id: str,
     ) -> Job:
         if not all(
             isinstance(value, str) and value.strip()
@@ -109,7 +109,7 @@ class PostgresJobStore:
                 ).fetchone()
             return self._decode(row)
 
-    def get_job(self, job_id: str, *, tenant_id: str = "default") -> Job | None:
+    def get_job(self, job_id: str, *, tenant_id: str) -> Job | None:
         with self._connect(tenant_id) as connection:
             row = connection.execute(
                 "SELECT * FROM jobs WHERE id=%s AND tenant_id=%s",
@@ -119,7 +119,7 @@ class PostgresJobStore:
 
     def transition(
         self, job_id: str, new_status: JobStatus, *,
-        tenant_id: str = "default", error: str | None = None,
+        tenant_id: str, error: str | None = None,
     ) -> Job:
         with self._connect(tenant_id) as connection:
             row = connection.execute(
