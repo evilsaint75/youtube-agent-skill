@@ -416,7 +416,7 @@ def test_worker_finish_rejects_invalid_result_flags(tmp_path, succeeded, error_c
 
 @pytest.mark.parametrize(
     "result_json",
-    [1, "[]", '"text"', '{"value": NaN}', '{"value": Infinity}', '{"value": 1e9999}', 'not-json'],
+    [1, "[]", '"text"', '{"value": NaN}', '{"value": Infinity}', '{"value": 1e9999}', r'{"value":"\\ud800"}', 'not-json'],
 )
 def test_finish_rejects_invalid_worker_result_json(tmp_path, result_json):
     db = tmp_path / "jobs.sqlite3"
