@@ -64,6 +64,7 @@ from youtube_agent.production_profiles import (
     load_channel_style_profile,
     save_channel_style_profile,
 )
+from youtube_agent.feeds import PublicFeedDiscovery
 from youtube_agent.research import OperatorSuppliedSourceProvider, ResearchSource
 from youtube_agent.scene_alignment import write_aligned_scene_plan
 from youtube_agent.scene_asset_qa import inspect_scene_assets
@@ -392,6 +393,47 @@ def search_operator_sources_local(
         "match_count": len(matches),
         "network_requests_performed": False,
         "claim_truth_assessed": False,
+    }
+
+
+@mcp.tool()
+def discover_research_feed_candidates_local(
+    feed_urls_json: str,
+    limit_per_feed: int = 20,
+) -> dict[str, Any]:
+    """Discover candidate sources from explicitly operator-selected public RSS/Atom feeds.
+
+    This makes bounded public HTTP requests only to the supplied feed URLs.
+    Returned entries are unverified research leads, never proof that a claim
+    is true. No general web search or site crawling is performed.
+    """
+    if not isinstance(feed_urls_json, str) or len(feed_urls_json) > 32 * 1024:
+        raise ValueError("feed_urls_json must be a bounded JSON array")
+    try:
+        feed_urls = json.loads(feed_urls_json)
+    except json.JSONDecodeError as exc:
+        raise ValueError("feed_urls_json must be valid JSON") from exc
+    if not isinstance(feed_urls, list) or any(not isinstance(url, str) for url in feed_urls):
+        raise ValueError("feed_urls_json must decode to an array of URL strings")
+    candidates = PublicFeedDiscovery().discover(feed_urls, limit_per_feed=limit_per_feed)
+    return {
+        "provider": "operator-selected-rss-atom",
+        "candidate_count": len(candidates),
+        "candidates": [
+            {
+                "source_id": item.source_id,
+                "url": item.url,
+                "title": item.title,
+                "publisher": item.publisher,
+                "published_at": item.published_at,
+                "accessed_at": item.accessed_at,
+                "provenance": item.provenance,
+            }
+            for item in candidates
+        ],
+        "claim_truth_assessed": False,
+        "general_web_search_performed": False,
+        "site_crawling_performed": False,
     }
 
 
