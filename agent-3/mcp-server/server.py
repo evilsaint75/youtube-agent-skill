@@ -155,7 +155,7 @@ def agent3_status() -> dict[str, Any]:
             "designed thumbnail composition, text/layout generation and metadata packaging",
             "automated research, source retrieval and automatic claim truth assessment",
             "scheduling and public publishing",
-            "durable production workers, authenticated operator identity and approval UI",
+            "complete topic-to-video orchestration and production worker supervision; current local runtime dispatches allow-listed script-drafting jobs only",
             "production PostgreSQL stores beyond the jobs table, trusted tenant identity, complete multi-tenant row-level security and operational controls",
             "automated legal/licence interpretation or rights verification",
         ],
