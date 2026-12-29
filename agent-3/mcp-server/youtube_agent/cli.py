@@ -187,9 +187,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--min-age-seconds", type=int, default=300,
         help="Minimum age before recovering a running job with no lease (recover command only).",
     )
-    parser.add_argument(
+    recovery_mode = parser.add_mutually_exclusive_group()
+    recovery_mode.add_argument(
         "--dry-run", action="store_true",
-        help="List eligible orphan jobs without changing their state (recover command only).",
+        help="List eligible orphan jobs without changing their state (recover command only; default).",
+    )
+    recovery_mode.add_argument(
+        "--apply", action="store_true",
+        help="Actually requeue eligible orphan jobs (recover command only; explicit opt-in).",
     )
     return parser
 
@@ -203,7 +208,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("Database file does not exist; no recovery was performed.", file=sys.stderr)
             return 1
         try:
-            if args.dry_run:
+            dry_run = not args.apply
+            if dry_run:
                 recovered = find_orphaned_jobs_readonly(
                     args.db, min_age_seconds=args.min_age_seconds
                 )
@@ -215,14 +221,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"Unable to recover orphaned jobs: {type(exc).__name__}: {exc}", file=sys.stderr)
             return 1
         report = {
-            "dry_run": args.dry_run,
-            "eligible_job_ids" if args.dry_run else "recovered_job_ids": recovered,
-            "eligible_count" if args.dry_run else "recovered_count": len(recovered),
+            "dry_run": dry_run,
+            "eligible_job_ids" if dry_run else "recovered_job_ids": recovered,
+            "eligible_count" if dry_run else "recovered_count": len(recovered),
         }
         if args.as_json:
             print(json.dumps(report, indent=2, sort_keys=True))
         else:
-            action = "Would recover" if args.dry_run else "Recovered"
+            action = "Would recover" if dry_run else "Recovered"
             print(f"{action} {len(recovered)} orphaned running job(s).")
             for job_id in recovered:
                 print(job_id)
