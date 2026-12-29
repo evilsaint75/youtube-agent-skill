@@ -16,10 +16,10 @@
 - [x] Read-only CLI status/doctor diagnostics and documented local database selection; deployment configuration remains future work.
 
 ## Phase 2 — Research and editorial
-- [x] Provider-neutral research source contract and operator-supplied metadata adapter; no automated retrieval or truth assessment.
-- [x] Bounded operator-selected HTTP(S) text retrieval with public-IP DNS validation, pinned connections, redirect revalidation, TLS hostname checks, byte/time limits and strict content-type/UTF-8 handling; library only, not automated search or claim verification.
-- [ ] Automated source discovery and source-quality scoring; production network sandboxing and operational security review remain outstanding.
-- [x] Topic scoring and series planning (local operator-supplied scoring implemented; automated research and competitor monitoring remain future work).
+- [x] Provider-neutral research source contract and operator-supplied metadata adapter; feed candidates remain unverified.
+- [x] Bounded operator-selected HTTP(S) text and RSS/Atom retrieval with public-IP DNS validation, pinned connections, redirect revalidation, TLS hostname checks, byte/time limits and strict content-type/UTF-8 handling; selected-feed discovery is exposed as an MCP tool, not general web search or claim verification.
+- [x] Constrained RSS/Atom candidate discovery from explicitly operator-selected feeds, with source metadata, publication dates, provenance and safe URL validation. General web/topic discovery, competitor monitoring, source-quality scoring, production network sandboxing and operational security review remain outstanding.
+- [x] Topic scoring and series planning (local operator-supplied scoring implemented; automated topic discovery, trend signals and competitor monitoring remain future work).
 - [x] Local script drafting, channel style profiles, deterministic structured scene plans and an MCP export tool for explicit evidence-linked claim references. Script drafting remains model-generated and requires operator fact review; claim links are never inferred and truth assessment is not automated.
 - [x] Claim ledger MVP: local-model verbatim candidate suggestions, operator-supplied source evidence, provenance hashes, explicit review history and fail-closed contradictory-evidence checks. Automated source retrieval, source-quality scoring and truth assessment remain future work.
 
