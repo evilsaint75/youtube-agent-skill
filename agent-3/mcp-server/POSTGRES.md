@@ -42,3 +42,28 @@ transition operations as the local SQLite store.
 Do not use this experimental backend for production or claim production tenant
 isolation until trusted identity propagation, database permissions/RLS and
 end-to-end multi-tenant tests are implemented and independently reviewed.
+
+
+## Select PostgreSQL at runtime
+
+The MCP server now supports an explicit backend setting. SQLite remains the
+ default and is selected when `YOUTUBE_AGENT_JOB_STORE` is unset:
+
+```bash
+YOUTUBE_AGENT_JOB_STORE=postgres
+YOUTUBE_AGENT_DATABASE_URL=postgresql://agent_app:...@db-host/agent
+```
+
+Install the optional driver with `pip install -e ".[postgres]"`. Provision the
+database and apply the SQL migration separately before starting the server.
+The server deliberately does not run schema migrations at startup, because its
+runtime database role should not need DDL privileges.
+
+Set `YOUTUBE_AGENT_JOB_STORE=sqlite` to explicitly retain the local backend.
+Unknown backend names fail startup rather than silently falling back.
+
+This wiring does not establish authenticated tenant identity: current MCP job
+operations use the repository's default tenant unless a trusted caller path is
+implemented. Do not expose this mode as a multi-tenant service or treat it as
+production-ready. The PostgreSQL backend is opt-in and requires operational
+hardening, live integration tests, RLS and independent security review.

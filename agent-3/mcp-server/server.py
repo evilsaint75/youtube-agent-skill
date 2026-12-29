@@ -66,7 +66,7 @@ from youtube_agent.scene_alignment import write_aligned_scene_plan
 from youtube_agent.scene_asset_qa import inspect_scene_assets
 from youtube_agent.scene_planner import write_scene_plan
 from youtube_agent.scene_review import create_scene_review_sheet
-from youtube_agent.store import JobStore
+from youtube_agent.storage import create_job_store
 from youtube_agent.video_pipeline import load_project, render_project, validate_project
 from youtube_agent.youtube_analytics import get_channel_analytics
 from youtube_agent.youtube_api import (
@@ -89,7 +89,8 @@ from youtube_agent.youtube_upload import (
 
 mcp = FastMCP("YouTube Agent 3.0")
 DEFAULT_DB = Path(os.environ.get("YOUTUBE_AGENT_DB", "./data/agent3.sqlite3"))
-store = JobStore(DEFAULT_DB)
+JOB_STORE_BACKEND = os.environ.get("YOUTUBE_AGENT_JOB_STORE", "sqlite").strip().lower()
+store = create_job_store(DEFAULT_DB, backend=JOB_STORE_BACKEND)
 claim_store = ClaimLedgerStore(DEFAULT_DB)
 experiment_registry = ExperimentRegistry(DEFAULT_DB)
 audit_store = AuditApprovalStore(DEFAULT_DB)
@@ -102,7 +103,7 @@ def agent3_status() -> dict[str, Any]:
         "name": "YouTube Agent 3.0", "version": "1.0.0",
         "status": "local_ai_production_slice",
         "implemented": [
-            "MCP server and local SQLite work-item persistence",
+            "MCP server and configurable SQLite/PostgreSQL work-item persistence",
             "idempotent work-item creation and guarded state transitions",
             "fail-closed zero-cost action policy",
             "local Ollama script drafting over loopback only",
@@ -148,11 +149,12 @@ def agent3_status() -> dict[str, Any]:
             "automated research, source retrieval and automatic claim truth assessment",
             "scheduling and public publishing",
             "durable production workers, authenticated operator identity and approval UI",
-            "production PostgreSQL storage and analytics",
+            "production PostgreSQL analytics, trusted tenant identity, row-level security and operational controls",
             "automated legal/licence interpretation or rights verification",
         ],
         "local_stack": local_stack_status().to_dict(),
         "side_effects_enabled": False, "database": str(DEFAULT_DB),
+        "job_store_backend": JOB_STORE_BACKEND,
     }
 
 
