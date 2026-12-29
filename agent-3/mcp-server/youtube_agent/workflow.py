@@ -104,6 +104,11 @@ class LocalWorkflowController:
             "narration_output_path": narration_output_path or str(manifest.with_name(manifest.stem + "_narration.wav")),
             "subtitle_output_path": subtitle_output_path or str(manifest.with_suffix(".srt")),
             "video_output_path": video_output_path or str(manifest.with_suffix(".mp4")),
+        for key in ("narration_output_path", "subtitle_output_path"):
+            media_path = Path(config[key]).expanduser().resolve()
+            if not media_path.is_relative_to(manifest.parent):
+                raise ValueError(f"{key} must be inside the project directory")
+            config[key] = str(media_path)
         }
         with sqlite3.connect(self.database, timeout=10) as db:
             row = db.execute(
