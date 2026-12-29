@@ -168,3 +168,31 @@ def test_job_creation_requires_boolean_blocked_flag(tmp_path, blocked):
             tenant_id="default", channel_id="channel-a", kind="draft",
             payload={}, idempotency_key="job-1", blocked=blocked,
         )
+
+@pytest.mark.parametrize("job_id", [None, 1, [], " "])
+def test_job_transition_rejects_invalid_job_identity(tmp_path, job_id):
+    store = JobStore(tmp_path / "invalid-transition-id.sqlite3")
+    with pytest.raises(ValueError, match="job_id"):
+        store.transition(job_id, JobStatus.RUNNING)
+
+
+@pytest.mark.parametrize("new_status", ["running", None, 1, []])
+def test_job_transition_requires_status_enum(tmp_path, new_status):
+    store = JobStore(tmp_path / "invalid-transition-status.sqlite3")
+    job = store.create_job(
+        tenant_id="default", channel_id="channel-a", kind="draft",
+        payload={}, idempotency_key="transition-status",
+    )
+    with pytest.raises(TypeError, match="JobStatus"):
+        store.transition(job.id, new_status)
+
+
+@pytest.mark.parametrize("error", [1, [], {}])
+def test_job_transition_requires_string_error(tmp_path, error):
+    store = JobStore(tmp_path / "invalid-transition-error.sqlite3")
+    job = store.create_job(
+        tenant_id="default", channel_id="channel-a", kind="draft",
+        payload={}, idempotency_key="transition-error",
+    )
+    with pytest.raises(TypeError, match="error"):
+        store.transition(job.id, JobStatus.RUNNING, error=error)
