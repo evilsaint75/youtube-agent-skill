@@ -189,6 +189,10 @@ The shared-service deployment boundary remains disabled.
 pytest -q
 ```
 
+GitHub Actions runs the full suite on Ubuntu and Windows, installs the optional
+local vision extra, verifies the pinned MCP runtime, runs Ruff and bytecode
+compilation, checks dependency consistency, and builds a wheel on both systems.
+
 ## Growth reporting boundaries
 
 All reporting tools require the separately consented YouTube Analytics read-only scope. Date ranges are explicit and bounded. Weekly reports use ISO Monday-to-Sunday weeks and flag weeks with fewer than seven returned daily observations; missing days are not imputed. The official `creatorContentType` dimension is aggregated at channel level for the selected period and does not expose a reliable per-video classification in the implemented report. Runtime bands are only duration buckets. Audience-retention requests may legitimately return no points for a video; an empty response is not replaced with an estimate. Thumbnail impressions CTR is not currently available through the supported reporting surface, and advertising CTR must not be substituted.
