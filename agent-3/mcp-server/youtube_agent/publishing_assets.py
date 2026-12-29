@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 import re
 import subprocess
+import textwrap
 from pathlib import Path
 from typing import Any
 
@@ -170,7 +171,8 @@ def compose_thumbnail(
         f"{kicker_filter},{title_filter}"
     )
     try:
-        title_file.write_text(title.strip(), encoding="utf-8")
+        wrapped_title = "\\n".join(textwrap.wrap(title.strip(), width=24, break_long_words=True, break_on_hyphens=False))
+        title_file.write_text(wrapped_title, encoding="utf-8")
         kicker_file.write_text(kicker.strip(), encoding="utf-8")
         result = subprocess.run(
             [ffmpeg, "-y", "-i", str(source), "-frames:v", "1", "-vf", filters,
