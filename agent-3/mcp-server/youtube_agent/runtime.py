@@ -101,7 +101,7 @@ class LocalJobRuntime:
         if handler is None:
             finished = self.leases.finish(
                 job.id, self.worker_id, succeeded=False,
-                error_code="unsupported_job_kind", max_attempts=self.max_attempts,
+                error_code="unsupported_job_kind", max_attempts=1,
             )
             return {"job_id": job.id, "status": finished.status.value,
                     "error": "unsupported_job_kind"}
