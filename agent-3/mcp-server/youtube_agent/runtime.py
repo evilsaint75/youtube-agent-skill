@@ -204,16 +204,9 @@ class LocalJobRuntime:
             if not isinstance(result, dict):
                 raise TypeError("job handler must return a JSON object")
             encoded = json.dumps(result, sort_keys=True, ensure_ascii=False, allow_nan=False)
-            with sqlite3.connect(self.database, timeout=10) as db:
-                db.execute(
-                    """INSERT INTO job_results(job_id,result_json,completed_at)
-                       VALUES(?,?,datetime('now'))
-                       ON CONFLICT(job_id) DO UPDATE SET
-                       result_json=excluded.result_json, completed_at=excluded.completed_at""",
-                    (job.id, encoded),
-                )
             finished = self.leases.finish(
                 job.id, self.worker_id, succeeded=True, max_attempts=self.max_attempts,
+                result_json=encoded,
             )
             return {"job_id": job.id, "status": finished.status.value,
                     "result": json.loads(encoded)}
