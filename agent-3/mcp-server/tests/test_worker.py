@@ -203,3 +203,29 @@ def test_expired_worker_cannot_renew_lease(tmp_path):
     after_expiry = (datetime.fromisoformat(job.created_at) + timedelta(seconds=6)).isoformat()
 
     assert not workers.heartbeat(job.id, "worker-a", now=after_expiry)
+
+
+def test_expired_lease_reclaim_fences_previous_worker(tmp_path):
+    """A reclaimed lease belongs only to the new worker, including heartbeats."""
+    db = tmp_path / "jobs.sqlite3"
+    job = JobStore(db).create_job(
+        channel_id="c1", kind="draft", payload={}, idempotency_key="lease-fencing"
+    )
+    first = WorkerLeaseStore(db)
+    second = WorkerLeaseStore(db)
+    first_claim = first.claim_next("worker-a", lease_seconds=5, now=job.created_at)
+    assert first_claim is not None
+
+    after_expiry = (
+        datetime.fromisoformat(job.created_at) + timedelta(seconds=6)
+    ).isoformat()
+    second_claim = second.claim_next("worker-b", now=after_expiry)
+    assert second_claim is not None and second_claim.id == job.id
+
+    later = (
+        datetime.fromisoformat(after_expiry) + timedelta(seconds=1)
+    ).isoformat()
+    assert not first.heartbeat(job.id, "worker-a", now=later)
+    with pytest.raises(JobConflictError):
+        first.finish(job.id, "worker-a", succeeded=True, now=later)
+    assert second.heartbeat(job.id, "worker-b", now=later)
