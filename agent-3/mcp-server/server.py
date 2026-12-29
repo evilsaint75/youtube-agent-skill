@@ -1490,5 +1490,25 @@ def upload_youtube_video_private_unlisted(
     return result
 
 
+def _configured_transport() -> str:
+    return os.environ.get("YOUTUBE_AGENT_MCP_TRANSPORT", "stdio").strip().lower()
+
+
+def _enforce_local_deployment_boundary() -> None:
+    """Keep the unauthenticated prototype bound to local stdio."""
+    from youtube_agent.security import DeploymentMode, require_local_single_operator
+
+    requested_mode = os.environ.get("YOUTUBE_AGENT_DEPLOYMENT_MODE", "local_single_operator")
+    try:
+        mode = DeploymentMode(requested_mode)
+    except ValueError as exc:
+        raise RuntimeError("Unknown deployment mode; refusing to start") from exc
+    try:
+        require_local_single_operator(mode, transport=_configured_transport())
+    except PermissionError as exc:
+        raise RuntimeError(str(exc)) from exc
+
+
 if __name__ == "__main__":
-    mcp.run()
+    _enforce_local_deployment_boundary()
+    mcp.run(transport=_configured_transport())
