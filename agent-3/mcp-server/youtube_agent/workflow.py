@@ -96,9 +96,9 @@ class LocalWorkflowController:
             raise ValueError("channel, topic, audience, output_path, idempotency_key, style and aspect_ratio are required")
         if isinstance(target_minutes, bool) or not isinstance(target_minutes, int) or not 1 <= target_minutes <= 60:
             raise ValueError("target_minutes must be an integer from 1 to 60")
-        manifest = Path(output_path).expanduser()
+        manifest = Path(output_path).expanduser().resolve()
         config = {
-            "topic": topic, "audience": audience, "output_path": str(manifest),
+            "topic": topic, "audience": audience, "output_path": str(manifest), "intended_use": intended_use,
             "title": title or topic, "style": style, "target_minutes": target_minutes,
             "aspect_ratio": aspect_ratio,
             "narration_output_path": narration_output_path or str(manifest.with_name(manifest.stem + "_narration.wav")),
