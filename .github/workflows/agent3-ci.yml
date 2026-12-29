@@ -41,4 +41,22 @@ jobs:
         run: python -m pip check
       - name: Build wheel
         run: python -m pip wheel --no-deps . --wheel-dir dist
+      - name: Install wheel in clean environment and smoke-test CLIs
+        run: |
+          python - <<'PY'
+          import os
+          import subprocess
+          import venv
+          from pathlib import Path
+
+          environment = Path(".wheel-smoke")
+          venv.EnvBuilder(with_pip=True).create(environment)
+          scripts = environment / ("Scripts" if os.name == "nt" else "bin")
+          python = scripts / ("python.exe" if os.name == "nt" else "python")
+          wheel = next(Path("dist").glob("*.whl"))
+          subprocess.run([str(python), "-m", "pip", "install", str(wheel)], check=True)
+          for command in ("youtube-agent3", "youtube-agent3-approve-upload"):
+              executable = scripts / (f"{command}.exe" if os.name == "nt" else command)
+              subprocess.run([str(executable), "--help"], check=True, capture_output=True, text=True)
+          PY
 
