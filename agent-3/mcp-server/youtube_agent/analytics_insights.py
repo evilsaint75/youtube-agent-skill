@@ -325,4 +325,3 @@ def rank_topics_with_channel_analytics(
             "No candidate is treated as fact-checked or guaranteed to perform.",
         ],
     }
-}
