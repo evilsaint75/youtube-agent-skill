@@ -169,6 +169,6 @@ Remove the service with \`bash scripts/uninstall-worker-user-service.sh\`; datab
 
 These are local session supervisors, not production process orchestration. They do not validate model/provider readiness, repair SQLite corruption, perform backups, or prove that a previous handler stopped before an operator performs orphan recovery. Keep the database and project directories backed up, review \`audit_recorded\` in worker output, and inspect queue diagnostics after an unexpected restart. Public upload, scheduling and publication remain outside the worker's handler allow-list.
 
-## 9. Not production deployment
+## 10. Not production deployment
 
 This guide does not supply network ingress, TLS termination, authenticated user identity or tenant authorisation, production secret management, PostgreSQL provisioning/operations, distributed queues, monitoring, high availability or disaster recovery. Limited tenant scoping exists in local stores, and PostgreSQL row-level security exists for jobs only; neither is a substitute for trusted caller identity or a complete multi-tenant security boundary. Do not expose this prototype as a shared hosted service. See the [security threat model](SECURITY_THREAT_MODEL.md), [data retention and deletion policy](DATA_RETENTION_AND_DELETION.md), and [roadmap](ROADMAP.md) for outstanding work.
