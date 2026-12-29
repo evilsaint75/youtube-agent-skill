@@ -78,7 +78,7 @@ def test_server_uses_deployment_tenant_for_job_operations(monkeypatch, tmp_path)
 
     assert server.JOB_TENANT_ID == "deployment-tenant"
     result = server.create_work_item(
-        channel_id="channel", kind="draft", payload_json='{"topic":"test"}',
+        channel_id="channel", kind="draft_script", payload_json='{"topic":"test"}',
         idempotency_key="tenant-test",
     )
     assert result["tenant_id"] == "deployment-tenant"
