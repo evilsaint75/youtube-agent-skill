@@ -123,35 +123,41 @@ class AuditApprovalStore:
                     SELECT RAISE(ABORT, 'approval decisions are append-only');
                 END;
             """)
+            for table in ("audit_events", "approval_requests"):
+                columns = {row["name"] for row in db.execute(f"PRAGMA table_info({table})")}
+                if "tenant_id" not in columns:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'default'")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_audit_tenant_channel_time ON audit_events(tenant_id, channel_id, occurred_at)")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_approval_tenant_scope ON approval_requests(tenant_id, channel_id, job_id, action, scope_hash)")
 
     def append_event(
-        self, *, actor: str, channel_id: str, action: str, outcome: str,
+        self, *, tenant_id: str, actor: str, channel_id: str, action: str, outcome: str,
         job_id: str | None = None, details: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         if not actor.strip() or not channel_id.strip() or not action.strip():
             raise ValueError("actor, channel_id and action are required")
         event = {
             "id": str(uuid4()), "occurred_at": utc_now(), "actor": actor,
-            "channel_id": channel_id, "job_id": job_id, "action": action,
+            "tenant_id": tenant_id, "channel_id": channel_id, "job_id": job_id, "action": action,
             "outcome": outcome, "details": details or {},
         }
         with self._connect() as db:
             db.execute(
                 """INSERT INTO audit_events
-                   (id, occurred_at, actor, channel_id, job_id, action, outcome, details_json)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                   (id, occurred_at, actor, channel_id, job_id, action, outcome, details_json, tenant_id)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (event["id"], event["occurred_at"], actor, channel_id, job_id,
-                 action, outcome, json.dumps(event["details"], sort_keys=True)),
+                 action, outcome, json.dumps(event["details"], sort_keys=True), tenant_id),
             )
         return event
 
     def list_events(
-        self, *, channel_id: str, job_id: str | None = None, limit: int = 100,
+        self, *, tenant_id: str, channel_id: str, job_id: str | None = None, limit: int = 100,
     ) -> list[dict[str, Any]]:
         if not 1 <= limit <= 1000:
             raise ValueError("limit must be between 1 and 1000")
-        query = "SELECT * FROM audit_events WHERE channel_id = ?"
-        args: list[Any] = [channel_id]
+        query = "SELECT * FROM audit_events WHERE tenant_id = ? AND channel_id = ?"
+        args: list[Any] = [tenant_id, channel_id]
         if job_id is not None:
             query += " AND job_id = ?"
             args.append(job_id)
@@ -167,7 +173,7 @@ class AuditApprovalStore:
         } for row in rows]
 
     def request_approval(
-        self, *, channel_id: str, job_id: str, action: str, scope: dict[str, Any],
+        self, *, tenant_id: str, channel_id: str, job_id: str, action: str, scope: dict[str, Any],
         requested_by: str, ttl_seconds: int = 900,
     ) -> dict[str, Any]:
         if not all(value.strip() for value in (channel_id, job_id, action, requested_by)):
@@ -176,7 +182,7 @@ class AuditApprovalStore:
             raise ValueError("ttl_seconds must be between 1 and 86400")
         now = datetime.now(UTC)
         request = {
-            "id": str(uuid4()), "channel_id": channel_id, "job_id": job_id,
+            "id": str(uuid4()), "tenant_id": tenant_id, "channel_id": channel_id, "job_id": job_id,
             "action": action, "scope": scope, "scope_hash": canonical_scope_hash(scope),
             "requested_by": requested_by, "requested_at": now.isoformat(),
             "expires_at": (now + timedelta(seconds=ttl_seconds)).isoformat(),
@@ -185,14 +191,14 @@ class AuditApprovalStore:
             db.execute(
                 """INSERT INTO approval_requests
                    (id, channel_id, job_id, action, scope_json, scope_hash,
-                    requested_by, requested_at, expires_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    requested_by, requested_at, expires_at, tenant_id)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (request["id"], channel_id, job_id, action,
                  json.dumps(scope, sort_keys=True), request["scope_hash"],
-                 requested_by, request["requested_at"], request["expires_at"]),
+                 requested_by, request["requested_at"], request["expires_at"], tenant_id),
             )
         self.append_event(
-            actor=requested_by, channel_id=channel_id, job_id=job_id,
+            tenant_id=tenant_id, actor=requested_by, channel_id=channel_id, job_id=job_id,
             action="approval.request", outcome="pending",
             details={"request_id": request["id"], "scope_hash": request["scope_hash"]},
         )
@@ -208,7 +214,7 @@ class AuditApprovalStore:
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             request = db.execute(
-                "SELECT * FROM approval_requests WHERE id = ?", (request_id,)
+                "SELECT * FROM approval_requests WHERE id = ? AND tenant_id = ?", (request_id, tenant_id)
             ).fetchone()
             if request is None:
                 raise KeyError(request_id)
@@ -231,14 +237,14 @@ class AuditApprovalStore:
                 (result["id"], request_id, decision, decided_by, result["decided_at"], note),
             )
         self.append_event(
-            actor=decided_by, channel_id=request["channel_id"], job_id=request["job_id"],
+            tenant_id=tenant_id, actor=decided_by, channel_id=request["channel_id"], job_id=request["job_id"],
             action="approval.decision", outcome=decision,
             details={"request_id": request_id, "scope_hash": request["scope_hash"], "note": note},
         )
         return result
 
     def claim_exact_approval(
-        self, *, channel_id: str, job_id: str, action: str, scope: dict[str, Any],
+        self, *, tenant_id: str, channel_id: str, job_id: str, action: str, scope: dict[str, Any],
         consumed_by: str,
     ) -> bool:
         """Atomically consume the newest approved exact-scope request once.
@@ -255,7 +261,7 @@ class AuditApprovalStore:
             row = db.execute(
                 """SELECT r.id FROM approval_requests r
                    JOIN approval_decisions d ON d.request_id = r.id
-                   WHERE r.channel_id = ? AND r.job_id = ? AND r.action = ?
+                   WHERE r.tenant_id = ? AND r.channel_id = ? AND r.job_id = ? AND r.action = ?
                      AND r.scope_hash = ? AND r.expires_at > ?
                      AND d.decision = 'approved'
                      AND d.id = (
@@ -264,7 +270,7 @@ class AuditApprovalStore:
                        ORDER BY d2.decided_at DESC, d2.rowid DESC LIMIT 1
                      )
                    ORDER BY r.requested_at DESC, r.rowid DESC LIMIT 1""",
-                (channel_id, job_id, action, digest, now),
+                (tenant_id, channel_id, job_id, action, digest, now),
             ).fetchone()
             if row is None:
                 return False
@@ -276,14 +282,14 @@ class AuditApprovalStore:
             except sqlite3.IntegrityError:
                 return False
         self.append_event(
-            actor=consumed_by, channel_id=channel_id, job_id=job_id,
+            tenant_id=tenant_id, actor=consumed_by, channel_id=channel_id, job_id=job_id,
             action="approval.consumed", outcome="consumed",
             details={"request_id": row["id"], "scope_hash": digest},
         )
         return True
 
     def has_exact_approval(
-        self, *, channel_id: str, job_id: str, action: str, scope: dict[str, Any],
+        self, *, tenant_id: str, channel_id: str, job_id: str, action: str, scope: dict[str, Any],
     ) -> bool:
         digest = canonical_scope_hash(scope)
         with self._connect() as db:
@@ -299,6 +305,6 @@ class AuditApprovalStore:
                        ORDER BY d2.decided_at DESC, d2.rowid DESC LIMIT 1
                      )
                    LIMIT 1""",
-                (channel_id, job_id, action, digest, utc_now()),
+                (tenant_id, channel_id, job_id, action, digest, utc_now()),
             ).fetchone()
         return row is not None
