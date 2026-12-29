@@ -169,7 +169,7 @@ class WorkerLeaseStore:
     def finish(self, job_id: str, worker_id: str, *, succeeded: bool,
                error_code: str | None = None, max_attempts: int = 3,
                retry_delay_seconds: int = 0, now: str | None = None,
-               result_json: str | None = None, attempt_count: int | None = None) -> Job:
+               result_json: str | None = None) -> Job:
         if (
             not isinstance(max_attempts, int) or isinstance(max_attempts, bool) or max_attempts < 1
             or not isinstance(retry_delay_seconds, int) or isinstance(retry_delay_seconds, bool)
@@ -181,10 +181,7 @@ class WorkerLeaseStore:
             db.row_factory = sqlite3.Row
             db.execute("BEGIN IMMEDIATE")
             lease = db.execute("SELECT * FROM worker_leases WHERE job_id=?", (job_id,)).fetchone()
-            expected_attempt = (
-                attempt_count if attempt_count is not None
-                else self._lease_attempts.get(job_id)
-            )
+            expected_attempt = self._lease_attempts.get(job_id)
             if (
                 lease is None or lease["worker_id"] != worker_id
                 or lease["expires_at"] <= current
