@@ -98,9 +98,11 @@ After installing the package in the Python environment, run the read-only diagno
 youtube-agent3 status
 youtube-agent3 doctor
 youtube-agent3 --db ./data/agent3.sqlite3 --json doctor
+youtube-agent3 workflows
+youtube-agent3 --db ./data/agent3.sqlite3 --json workflows
 ```
 
-`status` prints an informational summary. `doctor` exits non-zero if the database is missing, unreadable, fails SQLite integrity checking, or lacks the expected jobs/audit/approval tables. Diagnostics open an existing database in read-only mode and never create, migrate, repair, or delete data. Set `YOUTUBE_AGENT_DB` or pass `--db` to select the database.
+`workflows` lists persisted production workflows (newest updated first), including their current review/production state, title/topic and channel; JSON output is available for scripting. It is read-only and does not create a missing database. `status` prints an informational summary. `doctor` exits non-zero if the database is missing, unreadable, fails SQLite integrity checking, or lacks the expected jobs/audit/approval tables. Diagnostics open an existing database in read-only mode and never create, migrate, repair, or delete data. Set `YOUTUBE_AGENT_DB` or pass `--db` to select the database.
 
 To create a one-time private/unlisted upload approval, run the separate interactive command after preparing a local video file:
 
