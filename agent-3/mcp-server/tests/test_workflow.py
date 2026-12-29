@@ -197,3 +197,29 @@ def test_workflow_asset_gate_rejects_missing_scene_files(tmp_path):
         assert "missing or empty" in str(exc).lower()
     else:
         raise AssertionError("asset approval must fail when scene files are absent")
+
+
+
+def test_workflow_can_generate_scene_assets_locally_before_human_review(tmp_path):
+    db = tmp_path / "agent.sqlite3"
+    controller = LocalWorkflowController(db)
+    workflow = controller.create(
+        channel_id="channel-1", topic="Ancient maps", audience="curious adults",
+        output_path=str(tmp_path / "project.json"), idempotency_key="local-generation",
+        intended_use="monetized_youtube", generate_images=True,
+    )
+    LocalJobRuntime(db, "draft-worker", handlers={"draft_script": lambda payload: {"script": "A short reviewed script."}}).run_once()
+    controller.sync(workflow["workflow_id"])
+    controller.approve_script(workflow["workflow_id"], reviewer="operator", rationale="Reviewed")
+    LocalJobRuntime(db, "scene-worker").run_once()
+    generating = controller.sync(workflow["workflow_id"])
+    assert generating["state"] == "generating_assets"
+    assert generating["asset_generation_job"]["kind"] == "generate_local_scene_images"
+    LocalJobRuntime(
+        db, "image-worker",
+        handlers={"generate_local_scene_images": lambda payload: {"completed": len(payload.get("scene_indices") or [1]), "failed": None}},
+    ).run_once()
+    waiting = controller.sync(workflow["workflow_id"])
+    assert waiting["state"] == "awaiting_scene_review"
+    assert waiting["asset_and_scene_review_required"] is True
+    assert waiting["public_actions_enabled"] is False
