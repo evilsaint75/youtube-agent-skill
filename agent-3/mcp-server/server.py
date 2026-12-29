@@ -936,9 +936,9 @@ def create_youtube_experiment(
     channel_id: str, title: str, hypothesis: str, change_description: str,
     success_metric: str, baseline: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Register a channel-scoped content experiment and its baseline."""
+    """Register a tenant- and channel-scoped content experiment and its baseline."""
     return experiment_registry.create(
-        channel_id=channel_id, title=title, hypothesis=hypothesis,
+        tenant_id=JOB_TENANT_ID, channel_id=channel_id, title=title, hypothesis=hypothesis,
         change_description=change_description, success_metric=success_metric,
         baseline=baseline,
     )
@@ -951,14 +951,14 @@ def add_youtube_experiment_note(
 ) -> dict[str, Any]:
     """Append an observation or outcome metrics to an experiment."""
     return experiment_registry.add_note(
-        experiment_id, note=note, metrics=metrics, status=status,
+        experiment_id, tenant_id=JOB_TENANT_ID, note=note, metrics=metrics, status=status,
     )
 
 
 @mcp.tool()
 def list_youtube_experiments(channel_id: str, limit: int = 50) -> dict[str, Any]:
-    """List experiments for one channel, newest first."""
-    return {"channel_id": channel_id, "experiments": experiment_registry.list(channel_id, limit)}
+    """List experiments for the configured tenant and channel, newest first."""
+    return {"channel_id": channel_id, "experiments": experiment_registry.list(JOB_TENANT_ID, channel_id, limit)}
 
 
 @mcp.tool()
