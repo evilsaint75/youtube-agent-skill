@@ -210,6 +210,10 @@ class LocalWorkflowController:
             if not isinstance(image_value, str) or not image_value.strip():
                 raise ValueError("Every scene must reference an image asset")
             image_path = (base / image_value).resolve()
+            if not image_path.is_relative_to(base):
+                raise ValueError("Scene asset path escapes the project directory")
+            if image_path.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}:
+                raise ValueError("Scene assets must be PNG, JPEG or WebP files")
             if not image_path.is_file() or image_path.stat().st_size == 0:
                 raise ValueError(f"Scene asset is missing or empty: {image_value}")
             text = scene.get("narration_text")
