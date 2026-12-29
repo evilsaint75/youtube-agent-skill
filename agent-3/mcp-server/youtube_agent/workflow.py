@@ -236,6 +236,8 @@ class LocalWorkflowController:
         asset_status = ledger.get_status(manifest_path)
         if not asset_status["ready"]:
             raise ValueError("Per-scene visual and rights ledger must be complete before narration: " + "; ".join(asset_status["blockers"]))
+        manifest["rights_confirmed"] = True
+        manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         with sqlite3.connect(self.database, timeout=10) as db:
             db.execute(
                 "INSERT OR IGNORE INTO workflow_reviews VALUES(?,?,?,?,?,?)",
