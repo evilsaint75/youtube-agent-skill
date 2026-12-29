@@ -45,7 +45,8 @@ See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) for the binding project rules, [S
 | Private/unlisted upload MCP tool | Implemented; requires separate upload scope and interactive single-use exact-hash approval; refreshes bearer credentials for status/chunk requests, stores resumable session URLs in the OS vault, reconciles accepted byte ranges and supports explicit stale-session cleanup; no scheduling or public publishing |
 | Authenticated multi-user approval | Not implemented; non-production end-to-end validation remains required |
 | Durable production workers and approval UI | Not implemented |
-| Production PostgreSQL and multi-tenant security | Not implemented |
+| PostgreSQL job store | Experimental; tenant RLS applies to jobs only. Claims, experiments and audit/approval remain SQLite-backed and channel-scoped |
+| Production multi-tenant security | Not implemented; trusted tenant identity and tenant isolation across every store/tool are outstanding |
 
 ## Local development
 

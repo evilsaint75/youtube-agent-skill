@@ -36,6 +36,23 @@ that same scope. The MCP server uses the configured tenant for its job operation
 `default` tenant unless `YOUTUBE_AGENT_TENANT_ID` is set). Do not expose this as a multi-tenant service until a trusted
 authenticated principal is propagated to every tenant-scoped operation.
 
+## Scope limitation: jobs only
+
+The tenant column and RLS policy in this experimental backend apply only to
+the `jobs` table. Selecting PostgreSQL for job persistence does not migrate
+the other SQLite-backed stores. The claim ledger (`claims.py`), experiment
+registry (`experiments.py`) and audit/approval store (`audit.py`) remain
+channel-scoped, without a tenant key. Their channel IDs are not authenticated
+tenant identities, and callers sharing a database must not assume that
+channel scoping provides tenant isolation.
+
+The current MCP process initializes these three stores against the configured
+SQLite database even when the job backend is PostgreSQL. Do not describe this
+configuration as fully tenant-isolated or multi-tenant. Before enabling shared
+multi-tenant use, add tenant identity from a trusted authentication boundary
+through every tool and repository API, migrate existing records safely, and
+test cross-tenant reads, writes, approval decisions and audit visibility.
+
 ## Validation
 
 The ordinary CI suite validates the migration policy and repository wiring.
