@@ -26,9 +26,9 @@ Public actions require exact approval. Metered generation requires an explicit b
 
 ## ADR-005 — SQLite for local development, PostgreSQL for production
 
-**Status:** Accepted
+**Status:** Accepted; partially implemented
 
-The initial SQLite repository is for local development and tests. A multi-user hosted service requires PostgreSQL, migrations, tenant isolation, encryption and a durable worker queue. SQLite must not be represented as production-scale storage.
+The local prototype uses SQLite for claims, experiments, audit/approval and local jobs. A PostgreSQL job store, migrations and jobs-table row-level security are implemented; RLS does not currently cover the other stores. Tenant scoping exists across the local stores but uses a static per-deployment tenant setting, not authenticated caller identity. A multi-user hosted service still requires trusted authentication and tenant authorisation, PostgreSQL-backed migration of the remaining stores, production secret management/encryption, and a durable worker queue. SQLite must not be represented as production-scale storage.
 
 ## ADR-006 — Open-source distribution with multi-audience product design
 
