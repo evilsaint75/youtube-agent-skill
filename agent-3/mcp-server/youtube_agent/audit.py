@@ -261,7 +261,7 @@ class AuditApprovalStore:
         if not isinstance(decided_by, str) or not decided_by.strip():
             raise ValueError("decided_by is required")
         if not isinstance(note, str):
-            raise ValueError("note must be a string")
+            raise TypeError("note must be a string")
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             request = db.execute(
