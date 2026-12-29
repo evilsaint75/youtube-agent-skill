@@ -75,3 +75,38 @@ def test_worker_cli_processes_at_most_one_job(tmp_path, capsys):
 
     assert code == 0
     assert capsys.readouterr().out == ""
+
+
+def test_runtime_dispatches_scene_plan_job_to_local_planner(tmp_path):
+    import json
+
+    db = tmp_path / "agent.sqlite3"
+    output = tmp_path / "project.json"
+    job = JobStore(db).create_job(
+        channel_id="channel-1", kind="plan_scenes",
+        payload={
+            "script": "A clear opening sentence. A second sentence explains the subject.",
+            "output_path": str(output), "title": "Local workflow test",
+        },
+        tenant_id="default", idempotency_key="plan-scenes-1",
+    )
+    runtime = LocalJobRuntime(db, "worker-test")
+
+    result = runtime.run_once()
+
+    assert result["status"] == "succeeded"
+    assert result["result"]["plan_path"] == str(output)
+    manifest = json.loads(output.read_text(encoding="utf-8"))
+    assert manifest["title"] == "Local workflow test"
+    assert manifest["scenes"]
+    assert runtime.get_result(job.id)["scene_count"] == len(manifest["scenes"])
+
+
+def test_default_runtime_exposes_only_local_pipeline_handlers():
+    from youtube_agent.runtime import DEFAULT_HANDLERS
+
+    assert set(DEFAULT_HANDLERS) == {
+        "draft_script", "plan_scenes", "generate_local_narration",
+        "transcribe_local_audio", "render_local_video", "inspect_local_video",
+    }
+    assert not {"upload_private", "publish_public", "schedule_publication"} & set(DEFAULT_HANDLERS)
