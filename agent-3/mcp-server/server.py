@@ -35,7 +35,7 @@ from youtube_agent.comfyui_local import (
 )
 from youtube_agent.credentials import KeyringCredentialVault
 from youtube_agent.domain import validate_tenant_id
-from youtube_agent.editorial import plan_series, score_topic
+from youtube_agent.editorial import plan_series, score_research_candidates, score_topic
 from youtube_agent.evidence_scene_plan import write_evidence_linked_scene_plan
 from youtube_agent.experiments import ExperimentRegistry
 from youtube_agent.feeds import PublicFeedDiscovery
@@ -540,6 +540,32 @@ def score_editorial_topic_local(topic_json: str) -> dict[str, Any]:
     except json.JSONDecodeError as exc:
         raise ValueError("topic_json must be valid JSON") from exc
     return score_topic(topic)
+
+
+@mcp.tool()
+def score_research_candidates_local(
+    candidates_json: str,
+    operator_ratings_json: str,
+) -> dict[str, Any]:
+    """Rank discovered feed candidates after the operator rates each topic.
+
+    operator_ratings_json maps each candidate source_id to the same four
+    transparent 0–10 editorial signals accepted by score_editorial_topic_local.
+    Candidate metadata is retained as provenance; it is not treated as evidence
+    that a topic claim is true.
+    """
+    if not isinstance(candidates_json, str) or len(candidates_json) > 512 * 1024:
+        raise ValueError("candidates_json must be a bounded JSON array")
+    if not isinstance(operator_ratings_json, str) or len(operator_ratings_json) > 512 * 1024:
+        raise ValueError("operator_ratings_json must be a bounded JSON object")
+    try:
+        candidates = json.loads(candidates_json)
+        ratings = json.loads(operator_ratings_json)
+    except json.JSONDecodeError as exc:
+        raise ValueError("candidate and rating inputs must be valid JSON") from exc
+    if isinstance(candidates, dict) and isinstance(candidates.get("candidates"), list):
+        candidates = candidates["candidates"]
+    return score_research_candidates(candidates, ratings)
 
 
 @mcp.tool()
