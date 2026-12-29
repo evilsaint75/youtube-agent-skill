@@ -43,3 +43,54 @@ def test_postgres_operations_require_explicit_tenant_scope():
     for method_name in ("create_job", "get_job", "transition"):
         parameter = signature(getattr(PostgresJobStore, method_name)).parameters["tenant_id"]
         assert parameter.default is parameter.empty
+
+@pytest.mark.parametrize(
+    "field,value",
+    [
+        ("channel_id", None), ("channel_id", " "), ("kind", 1),
+        ("kind", " "), ("idempotency_key", []), ("idempotency_key", " "),
+    ],
+)
+def test_postgres_create_job_rejects_invalid_identity_before_connect(field, value):
+    store = object.__new__(PostgresJobStore)
+    args = {
+        "tenant_id": "tenant-a", "channel_id": "channel-a", "kind": "draft",
+        "payload": {}, "idempotency_key": "job-1",
+    }
+    args[field] = value
+    with pytest.raises(ValueError, match="channel_id, kind and idempotency_key"):
+        store.create_job(**args)
+
+
+@pytest.mark.parametrize("blocked", [0, 1, None, "false"])
+def test_postgres_create_job_requires_boolean_blocked_before_connect(blocked):
+    store = object.__new__(PostgresJobStore)
+    with pytest.raises(TypeError, match="blocked"):
+        store.create_job(
+            tenant_id="tenant-a", channel_id="channel-a", kind="draft",
+            payload={}, idempotency_key="job-1", blocked=blocked,
+        )
+
+
+@pytest.mark.parametrize("payload", [[], {"bad": float("nan")}, {"bad": float("inf")}])
+def test_postgres_create_job_rejects_non_json_payload_before_connect(payload):
+    store = object.__new__(PostgresJobStore)
+    with pytest.raises((TypeError, ValueError), match="payload"):
+        store.create_job(
+            tenant_id="tenant-a", channel_id="channel-a", kind="draft",
+            payload=payload, idempotency_key="job-1",
+        )
+
+
+@pytest.mark.parametrize("job_id", [None, 1, [], " "])
+def test_postgres_get_job_rejects_invalid_id_before_connect(job_id):
+    store = object.__new__(PostgresJobStore)
+    with pytest.raises(ValueError, match="job_id"):
+        store.get_job(job_id, tenant_id="tenant-a")
+
+
+@pytest.mark.parametrize("status", ["running", None, 1, []])
+def test_postgres_transition_requires_job_status_before_connect(status):
+    store = object.__new__(PostgresJobStore)
+    with pytest.raises(TypeError, match="JobStatus"):
+        store.transition("job-1", status, tenant_id="tenant-a")
