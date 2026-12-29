@@ -9,6 +9,7 @@ import json
 import os
 from typing import Any
 
+from .audit import canonical_scope_hash
 from .domain import Job, JobStatus, utc_now, validate_tenant_id
 from .store import _ALLOWED_TRANSITIONS, JobConflictError
 
@@ -93,6 +94,7 @@ class PostgresJobStore:
         if not isinstance(payload, dict):
             raise TypeError("payload must be a JSON object")
         try:
+            canonical_scope_hash(payload)
             encoded_payload = json.dumps(payload, sort_keys=True, allow_nan=False)
         except (TypeError, ValueError) as exc:
             raise ValueError("payload must contain only finite JSON values") from exc
