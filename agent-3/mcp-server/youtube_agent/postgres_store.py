@@ -82,11 +82,22 @@ class PostgresJobStore:
         self, *, channel_id: str, kind: str, payload: dict[str, Any],
         idempotency_key: str, blocked: bool = False, tenant_id: str,
     ) -> Job:
-        if not all(
-            isinstance(value, str) and value.strip()
-            for value in (tenant_id, channel_id, kind, idempotency_key)
+        tenant_id = validate_tenant_id(tenant_id)
+        if any(
+            not isinstance(value, str) or not value.strip()
+            for value in (channel_id, kind, idempotency_key)
         ):
-            raise ValueError("tenant_id, channel_id, kind and idempotency_key are required")
+            raise ValueError("channel_id, kind and idempotency_key are required strings")
+        if not isinstance(blocked, bool):
+            raise TypeError("blocked must be a boolean")
+        if not isinstance(payload, dict):
+            raise TypeError("payload must be a JSON object")
+        try:
+            encoded_payload = json.dumps(payload, sort_keys=True, allow_nan=False)
+            if len(encoded_payload.encode("utf-8")) > 1024 * 1024:
+                raise ValueError("job payload exceeds configured size limit")
+        except (TypeError, ValueError) as exc:
+            raise ValueError("payload must contain only finite JSON values within 1 MiB") from exc
         status = JobStatus.BLOCKED if blocked else JobStatus.QUEUED
         now = utc_now()
         with self._connect(tenant_id) as connection:
@@ -109,6 +120,9 @@ class PostgresJobStore:
             return self._decode(row)
 
     def get_job(self, job_id: str, *, tenant_id: str) -> Job | None:
+        tenant_id = validate_tenant_id(tenant_id)
+        if not isinstance(job_id, str) or not job_id.strip():
+            raise ValueError("job_id is required")
         with self._connect(tenant_id) as connection:
             row = connection.execute(
                 "SELECT * FROM jobs WHERE id=%s AND tenant_id=%s",
@@ -120,6 +134,13 @@ class PostgresJobStore:
         self, job_id: str, new_status: JobStatus, *,
         tenant_id: str, error: str | None = None,
     ) -> Job:
+        tenant_id = validate_tenant_id(tenant_id)
+        if not isinstance(job_id, str) or not job_id.strip():
+            raise ValueError("job_id is required")
+        if not isinstance(new_status, JobStatus):
+            raise TypeError("new_status must be a JobStatus value")
+        if error is not None and not isinstance(error, str):
+            raise TypeError("error must be a string when provided")
         with self._connect(tenant_id) as connection:
             row = connection.execute(
                 "SELECT * FROM jobs WHERE id=%s AND tenant_id=%s FOR UPDATE",
