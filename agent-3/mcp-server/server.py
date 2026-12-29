@@ -1352,25 +1352,42 @@ def upload_youtube_video_private_unlisted(
             job_id=job_id,
             tenant_id=JOB_TENANT_ID,
         )
-        if not audit_store.claim_exact_approval(
+        reservation_id = audit_store.reserve_exact_approval(
             tenant_id=JOB_TENANT_ID,
             channel_id=channel_id,
             job_id=job_id,
             action="upload_private",
             scope=approval_scope,
-            consumed_by="local-operator-unverified",
-        ):
-            raise PermissionError(
-                "This exact upload approval has already been used; the unused session was not transferred"
-            )
-        store_resumable_upload_session(
-            vault,
-            account_subject=account_subject,
-            channel_id=channel_id,
-            job_id=job_id,
-            approval_scope=approval_scope,
-            session=session,
+            reserved_by="local-operator-unverified",
         )
+        if reservation_id is None:
+            raise PermissionError(
+                "This exact upload approval has already been used or is being claimed; "
+                "the unused session was not transferred"
+            )
+        try:
+            store_resumable_upload_session(
+                vault,
+                account_subject=account_subject,
+                channel_id=channel_id,
+                job_id=job_id,
+                approval_scope=approval_scope,
+                session=session,
+            )
+        except Exception:
+            audit_store.release_approval_reservation(reservation_id)
+            raise
+        if not audit_store.finalize_approval_reservation(
+            reservation_id, consumed_by="local-operator-unverified"
+        ):
+            delete_resumable_upload_session(
+                vault, account_subject=account_subject,
+                channel_id=channel_id, job_id=job_id,
+            )
+            raise PermissionError(
+                "Upload approval reservation expired before it could be finalized; "
+                "the saved session was removed and no video bytes were transferred"
+            )
     else:
         session = query_resumable_upload(session, access_token=access_token)
     try:

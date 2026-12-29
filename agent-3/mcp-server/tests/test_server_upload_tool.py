@@ -45,6 +45,16 @@ class FakeAuditStore:
         self.claimed.append(kwargs)
         return self.approved and len(self.claimed) == 1
 
+    def reserve_exact_approval(self, **kwargs):
+        return "reservation-1" if self.claim_exact_approval(**kwargs) else None
+
+    def finalize_approval_reservation(self, reservation_id, *, consumed_by):
+        return reservation_id == "reservation-1"
+
+    def release_approval_reservation(self, reservation_id):
+        self.released = reservation_id == "reservation-1"
+        return self.released
+
     def append_event(self, **kwargs):
         self.events.append(kwargs)
         return {"id": "audit-1"}
@@ -193,6 +203,45 @@ def test_upload_mcp_tool_does_not_transfer_when_approval_claim_loses_race(monkey
         )
 
     assert audit.claimed
+
+
+def test_upload_mcp_tool_releases_approval_when_session_storage_fails(monkeypatch, tmp_path):
+    server = load_server(monkeypatch, tmp_path)
+    audit = FakeAuditStore(True)
+    monkeypatch.setattr(server, "audit_store", audit)
+    monkeypatch.setattr(server, "KeyringCredentialVault", lambda: object())
+    monkeypatch.setattr(server, "load_resumable_upload_session", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        server, "load_channel_refresh_token",
+        lambda *_args: {"scopes": [YOUTUBE_UPLOAD_SCOPE]},
+    )
+    monkeypatch.setattr(
+        server, "inspect_upload_file",
+        lambda _path: {
+            "file_sha256": "5" * 64, "file_size": 123,
+            "mime_type": "video/mp4", "path": "/tmp/draft.mp4",
+        },
+    )
+    monkeypatch.setattr(
+        server, "_refresh_channel_access_token",
+        lambda *_args: ("access-token", 3600, (YOUTUBE_UPLOAD_SCOPE,)),
+    )
+    monkeypatch.setattr(server, "initiate_resumable_upload", lambda **_kwargs: object())
+
+    def fail_storage(*_args, **_kwargs):
+        raise RuntimeError("temporary secure vault failure")
+
+    monkeypatch.setattr(server, "store_resumable_upload_session", fail_storage)
+    with pytest.raises(RuntimeError, match="secure vault failure"):
+        server.upload_youtube_video_private_unlisted(
+            account_subject="subject", channel_id="UC123", job_id="job-vault-failure",
+            video_path="/tmp/draft.mp4", title="Title", privacy_status="private",
+            made_for_kids=False,
+        )
+
+    assert audit.claimed
+    assert audit.released
+    assert audit.events == []
 
 
 def test_upload_mcp_tool_reuses_persisted_session_after_transfer_interruption(monkeypatch, tmp_path):
