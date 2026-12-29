@@ -21,6 +21,8 @@ class PostgresJobStore:
     trusted authenticated principal at the application boundary.
     """
 
+    _TENANT_SETTING_SQL = "SELECT set_config('youtube_agent.tenant_id', %s, true)"
+
     def __init__(self, database_url: str | None = None):
         self.database_url = database_url or os.environ.get("YOUTUBE_AGENT_DATABASE_URL")
         if not self.database_url:
