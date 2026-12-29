@@ -1,3 +1,7 @@
+import sqlite3
+
+import pytest
+
 from youtube_agent.runtime import LocalJobRuntime
 from youtube_agent.store import JobStore
 
@@ -110,3 +114,27 @@ def test_default_runtime_exposes_only_local_pipeline_handlers():
         "transcribe_local_audio", "render_local_video", "inspect_local_video",
     }
     assert not {"upload_private", "publish_public", "schedule_publication"} & set(DEFAULT_HANDLERS)
+
+
+
+def test_runtime_does_not_persist_result_when_worker_lease_is_lost(tmp_path):
+    from youtube_agent.store import JobConflictError
+
+    db = tmp_path / "agent.sqlite3"
+    job = make_job(db)
+
+    def lose_lease(_payload):
+        with sqlite3.connect(db) as connection:
+            connection.execute(
+                "UPDATE worker_leases SET expires_at='2000-01-01T00:00:00+00:00' WHERE job_id=?",
+                (job.id,),
+            )
+        return {"script": "This result must not be committed."}
+
+    runtime = LocalJobRuntime(db, "worker-test", handlers={"draft_script": lose_lease})
+
+    with pytest.raises(JobConflictError):
+        runtime.run_once()
+
+    assert runtime.get_result(job.id) is None
+    assert JobStore(db).get_job(job.id).status.value == "running"
