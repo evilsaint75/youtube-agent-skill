@@ -350,3 +350,38 @@ def test_worker_instance_without_claim_cannot_reuse_same_worker_id(tmp_path):
     with pytest.raises(JobConflictError):
         other_instance.finish(job.id, "local-worker", succeeded=True)
     assert owner.heartbeat(job.id, "local-worker")
+
+
+@pytest.mark.parametrize(
+    ("option", "value"),
+    [
+        ("max_attempts", True),
+        ("max_attempts", 1.5),
+        ("max_attempts", 21),
+    ],
+)
+def test_claim_next_rejects_unbounded_or_non_integer_attempt_limits(tmp_path, option, value):
+    db = tmp_path / "jobs.sqlite3"
+    JobStore(db).create_job(
+        channel_id="c1", kind="draft", payload={},
+        tenant_id="default", idempotency_key="bounded-claim",
+    )
+    workers = WorkerLeaseStore(db)
+    with pytest.raises(ValueError):
+        workers.claim_next("worker-a", **{option: value})
+
+
+@pytest.mark.parametrize("value", [True, 1.5, 21])
+def test_finish_rejects_unbounded_or_non_integer_attempt_limits(tmp_path, value):
+    db = tmp_path / "jobs.sqlite3"
+    job = JobStore(db).create_job(
+        channel_id="c1", kind="draft", payload={},
+        tenant_id="default", idempotency_key="bounded-finish",
+    )
+    workers = WorkerLeaseStore(db)
+    workers.claim_next("worker-a", now=job.created_at)
+    with pytest.raises(ValueError, match="max_attempts"):
+        workers.finish(
+            job.id, "worker-a", succeeded=False, max_attempts=value,
+            now=job.created_at,
+        )
