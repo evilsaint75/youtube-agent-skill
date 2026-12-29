@@ -20,7 +20,7 @@ WEIGHTS = {
 def _score(value: Any, field: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{field} must be a number from 0 to 10")  # noqa: TRY004 - JSON and external payload validation intentionally uses ValueError as the public input-validation contract
-    if not math.isfinite(value) or not 0 <= value <= 10:
+    if (isinstance(value, float) and not math.isfinite(value)) or not 0 <= value <= 10:
         raise ValueError(f"{field} must be a finite number from 0 to 10")
     return float(value)
 
