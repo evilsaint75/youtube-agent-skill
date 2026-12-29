@@ -148,6 +148,79 @@ def test_upload_mcp_tool_does_not_consume_approval_when_session_initiation_fails
     assert audit.claimed == []
 
 
+def test_upload_mcp_tool_reuses_persisted_session_after_transfer_interruption(monkeypatch, tmp_path):
+    server = load_server(monkeypatch, tmp_path)
+    audit = FakeAuditStore(True)
+    monkeypatch.setattr(server, "audit_store", audit)
+    monkeypatch.setattr(server, "KeyringCredentialVault", lambda: object())
+    monkeypatch.setattr(
+        server, "load_channel_refresh_token",
+        lambda *_args: {"scopes": [YOUTUBE_UPLOAD_SCOPE]},
+    )
+    monkeypatch.setattr(
+        server, "inspect_upload_file",
+        lambda _path: {
+            "file_sha256": "7" * 64, "file_size": 123,
+            "mime_type": "video/mp4", "path": "/tmp/draft.mp4",
+        },
+    )
+    monkeypatch.setattr(
+        server, "_refresh_channel_access_token",
+        lambda *_args: ("access-token", 3600, (YOUTUBE_UPLOAD_SCOPE,)),
+    )
+
+    saved = {}
+    session = object()
+    initiated = []
+    queried = []
+    transferred = []
+
+    def load_session(*_args, **_kwargs):
+        return saved.get("session")
+
+    def store_session(*_args, session, **_kwargs):
+        saved["session"] = session
+
+    def initiate(**_kwargs):
+        initiated.append(True)
+        return session
+
+    def query(actual_session, **_kwargs):
+        queried.append(actual_session)
+        return actual_session
+
+    def transfer(actual_session, *_args, **_kwargs):
+        transferred.append(actual_session)
+        if len(transferred) == 1:
+            raise RuntimeError("synthetic interrupted transfer")
+        return UploadResult("abcdefghijk", "private", "7" * 64, 123)
+
+    monkeypatch.setattr(server, "load_resumable_upload_session", load_session)
+    monkeypatch.setattr(server, "store_resumable_upload_session", store_session)
+    monkeypatch.setattr(server, "initiate_resumable_upload", initiate)
+    monkeypatch.setattr(server, "query_resumable_upload", query)
+    monkeypatch.setattr(server, "transfer_resumable_upload", transfer)
+    monkeypatch.setattr(server, "delete_resumable_upload_session", lambda *_args, **_kwargs: True)
+
+    kwargs = dict(
+        account_subject="subject", channel_id="UC123", job_id="job-retry",
+        video_path="/tmp/draft.mp4", title="Title", privacy_status="private",
+        made_for_kids=False,
+    )
+    with pytest.raises(RuntimeError, match="interrupted transfer"):
+        server.upload_youtube_video_private_unlisted(**kwargs)
+
+    assert saved["session"] is session
+    assert audit.claimed and len(audit.claimed) == 1
+
+    result = server.upload_youtube_video_private_unlisted(**kwargs)
+    assert result["uploaded"] is True
+    assert len(initiated) == 1
+    assert queried == [session]
+    assert transferred == [session, session]
+    assert len(audit.claimed) == 1
+
+
 def test_upload_mcp_tool_requires_upload_scope_and_returns_private_result(monkeypatch, tmp_path):
     server = load_server(monkeypatch, tmp_path)
     audit = FakeAuditStore(True)
