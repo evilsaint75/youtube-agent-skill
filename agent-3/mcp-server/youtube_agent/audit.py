@@ -177,6 +177,8 @@ class AuditApprovalStore:
         if job_id is not None and (not isinstance(job_id, str) or not job_id.strip()):
             raise ValueError("job_id must be a non-empty string when provided")
         if details is not None:
+            if not isinstance(details, dict):
+                raise ValueError("details must be a JSON object")
             canonical_scope_hash(details)
         event = {
             "id": str(uuid4()), "occurred_at": utc_now(), "actor": actor,
