@@ -194,9 +194,11 @@ class AuditApprovalStore:
     ) -> dict[str, Any]:
         """Persist immutable evidence from a verified private upload."""
         tenant_id = validate_tenant_id(tenant_id)
-        fields = (account_subject, channel_id, video_id, job_id, published_at, operation_id, audit_reference)
+        fields = (account_subject, channel_id, video_id, job_id, operation_id, audit_reference)
         if any(not isinstance(value, str) or not value.strip() for value in fields):
             raise ValueError("all upload provenance fields are required")
+        if not isinstance(published_at, str) or not published_at.strip():
+            raise ValueError("published_at is required")
         if len(account_subject) > 1024 or len(channel_id) > 128 or len(video_id) > 64:
             raise ValueError("upload provenance identity is invalid")
         try:
