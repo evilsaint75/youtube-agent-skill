@@ -10,6 +10,7 @@ from youtube_agent.publishing import (
     normalize_publish_at,
     request_publish_approval,
     reserve_publish_approval,
+    validate_publish_precondition,
     video_resource_fingerprint,
 )
 
@@ -289,4 +290,63 @@ def test_publish_approval_reservation_rejects_schedule_that_is_too_soon(tmp_path
     with pytest.raises(PublishingPreconditionError, match="future"):
         reserve_publish_approval(
             store, tenant_id="tenant-a", scope=scope, reserved_by="publisher",
+        )
+
+
+def test_validate_publish_precondition_returns_body_for_exact_approved_state():
+    video = private_video()
+    scope = build_publish_approval_scope(
+        video, account_subject="subject-a", job_id="job-a",
+        operation_id="op-a", target_privacy="public", now=NOW,
+    )
+    body = validate_publish_precondition(
+        video, scope=scope, account_subject="subject-a", now=NOW,
+    )
+    assert body["id"] == video["video_id"]
+    assert body["status"]["privacyStatus"] == "public"
+
+
+@pytest.mark.parametrize("changes", [
+    {"video_id": "different-video"},
+    {"channel_id": "UC-other"},
+    {"title": "Externally edited"},
+    {"privacy_status": "unlisted"},
+    {"publish_at": "2027-01-01T00:00:00Z"},
+])
+def test_validate_publish_precondition_rejects_changed_resource(changes):
+    original = private_video()
+    scope = build_publish_approval_scope(
+        original, account_subject="subject-a", job_id="job-a",
+        operation_id="op-a", target_privacy="public", now=NOW,
+    )
+    with pytest.raises(PublishingPreconditionError):
+        validate_publish_precondition(
+            private_video(**changes), scope=scope,
+            account_subject="subject-a", now=NOW,
+        )
+
+
+def test_validate_publish_precondition_rejects_wrong_account():
+    video = private_video()
+    scope = build_publish_approval_scope(
+        video, account_subject="subject-a", job_id="job-a",
+        operation_id="op-a", target_privacy="public", now=NOW,
+    )
+    with pytest.raises(PublishingPreconditionError, match="account"):
+        validate_publish_precondition(
+            video, scope=scope, account_subject="subject-b", now=NOW,
+        )
+
+
+def test_validate_publish_precondition_rejects_expired_schedule():
+    video = private_video()
+    scope = build_publish_approval_scope(
+        video, account_subject="subject-a", job_id="job-a",
+        operation_id="op-a", target_privacy="private",
+        publish_at="2026-12-30T12:30:00Z", now=NOW,
+    )
+    with pytest.raises(PublishingPreconditionError, match="schedule"):
+        validate_publish_precondition(
+            video, scope=scope, account_subject="subject-a",
+            now=datetime(2026, 12, 30, 12, 25, tzinfo=UTC),
         )
