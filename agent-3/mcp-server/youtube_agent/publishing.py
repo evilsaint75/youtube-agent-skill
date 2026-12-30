@@ -185,7 +185,11 @@ def classify_publish_reconciliation(
     approved_baseline = dict(video)
     approved_baseline["privacy_status"] = "private"
     approved_baseline["publish_at"] = None
-    if video_resource_fingerprint(approved_baseline) != scope.get("resource_fingerprint"):
+    try:
+        observed_fingerprint = video_resource_fingerprint(approved_baseline)
+    except PublishingPreconditionError:
+        return "manual_intervention"
+    if observed_fingerprint != scope.get("resource_fingerprint"):
         return "manual_intervention"
     target = scope.get("target_privacy_status")
     schedule = scope.get("publish_at")
