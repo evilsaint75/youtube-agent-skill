@@ -326,3 +326,57 @@ def test_update_video_status_accepts_schedule_beyond_minimum_lead():
         ),
     )
     assert len(calls) == 1
+
+
+def test_search_public_videos_returns_sampled_public_metrics_and_safe_urls():
+    from youtube_agent.youtube_api import search_public_videos
+
+    payloads = [
+        {"items": [{
+            "id": {"videoId": "abcdefghijk"},
+            "snippet": {
+                "title": "Topic example", "channelId": "UC123",
+                "channelTitle": "Example creator",
+                "publishedAt": "2026-12-01T00:00:00Z",
+                "description": "Description",
+            },
+        }]},
+        {"items": [{
+            "id": "abcdefghijk",
+            "snippet": {"channelId": "UC123", "title": "Topic example"},
+            "statistics": {"viewCount": "25000", "likeCount": "900", "commentCount": "100"},
+            "contentDetails": {"duration": "PT8M"},
+        }]},
+    ]
+    calls = []
+
+    def opener(request, timeout):
+        calls.append(request)
+        return Response(json.dumps(payloads.pop(0)).encode("utf-8"))
+
+    result = search_public_videos(
+        "home workshop", "token", limit=5,
+        published_after="2026-12-01T00:00:00Z", opener=opener,
+    )
+    assert result[0]["video_id"] == "abcdefghijk"
+    assert result[0]["view_count"] == "25000"
+    assert result[0]["channel_title"] == "Example creator"
+    assert result[0]["url"] == "https://www.youtube.com/watch?v=abcdefghijk"
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(calls[0].full_url).query)
+    assert query["q"] == ["home workshop"]
+    assert query["publishedAfter"] == ["2026-12-01T00:00:00Z"]
+    assert query["order"] == ["viewCount"]
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"query": ""},
+    {"query": "valid", "limit": 0},
+    {"query": "valid", "limit": 26},
+    {"query": "valid", "order": "rating"},
+    {"query": "valid", "published_after": "not-a-date"},
+])
+def test_search_public_videos_rejects_invalid_inputs(kwargs):
+    from youtube_agent.youtube_api import search_public_videos
+    with pytest.raises(YouTubeReadError):
+        search_public_videos(access_token="token", **kwargs)

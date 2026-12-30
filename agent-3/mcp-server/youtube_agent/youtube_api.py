@@ -321,3 +321,84 @@ def get_video_details(
             "processing_failure_reason": processing.get("processingFailureReason"),
         })
     return results
+
+
+def search_public_videos(
+    query: str,
+    access_token: str,
+    *,
+    limit: int = 25,
+    published_after: str | None = None,
+    order: str = "viewCount",
+    opener: Callable[..., Any] | None = None,
+) -> list[dict[str, Any]]:
+    """Search public YouTube videos and enrich results with public view statistics.
+
+    This is an observed-result sample, not search-volume or recommendation data.
+    """
+    if not isinstance(query, str) or not query.strip() or len(query.strip()) > 200:
+        raise YouTubeReadError("Search query must contain 1 to 200 characters")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 25:
+        raise YouTubeReadError("Search result limit must be between 1 and 25")
+    if order not in {"viewCount", "date", "relevance"}:
+        raise YouTubeReadError("Search order is not supported")
+    if published_after is not None and (
+        not isinstance(published_after, str)
+        or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", published_after)
+    ):
+        raise YouTubeReadError("Published-after timestamp must be UTC RFC3339")
+    params = {
+        "part": "snippet",
+        "type": "video",
+        "q": query.strip(),
+        "order": order,
+        "maxResults": str(limit),
+        "safeSearch": "moderate",
+    }
+    if published_after:
+        params["publishedAfter"] = published_after
+    payload = _get_json("search", params, access_token, opener=opener)
+    items = payload.get("items")
+    if not isinstance(items, list) or len(items) > limit:
+        raise YouTubeReadError("YouTube search response is invalid")
+    identifiers: list[str] = []
+    metadata: dict[str, dict[str, Any]] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            raise YouTubeReadError("YouTube search entry is invalid")
+        identifier, snippet = item.get("id"), item.get("snippet")
+        video_id = identifier.get("videoId") if isinstance(identifier, dict) else None
+        if (
+            not isinstance(video_id, str)
+            or not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id)
+            or not isinstance(snippet, dict)
+        ):
+            raise YouTubeReadError("YouTube search entry identity is invalid")
+        if video_id in metadata:
+            continue
+        identifiers.append(video_id)
+        metadata[video_id] = {
+            "title": snippet.get("title"),
+            "channel_id": snippet.get("channelId"),
+            "channel_title": snippet.get("channelTitle"),
+            "published_at": snippet.get("publishedAt"),
+            "description": snippet.get("description"),
+        }
+    if not identifiers:
+        return []
+    details = get_video_details(tuple(identifiers), access_token, opener=opener)
+    by_id = {entry["video_id"]: entry for entry in details}
+    results = []
+    for video_id in identifiers:
+        item = metadata[video_id]
+        stats = by_id.get(video_id, {})
+        results.append({
+            "video_id": video_id,
+            **item,
+            "view_count": stats.get("view_count"),
+            "like_count": stats.get("like_count"),
+            "comment_count": stats.get("comment_count"),
+            "duration_seconds": stats.get("duration_seconds"),
+            "url": f"https://www.youtube.com/watch?v={video_id}",
+        })
+    return results

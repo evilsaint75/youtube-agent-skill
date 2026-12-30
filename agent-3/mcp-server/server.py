@@ -82,6 +82,7 @@ from youtube_agent.youtube_api import (
     get_channel_details,
     get_video_details,
     list_recent_channel_videos,
+    search_public_videos,
 )
 from youtube_agent.youtube_upload import (
     UploadMetadata,
@@ -153,6 +154,7 @@ def agent3_status() -> dict[str, Any]:
             "Google desktop OAuth sign-in with PKCE, verified identity and explicit YouTube channel selection",
             "OS-vault-backed channel refresh credentials and bounded token refresh",
             "read-only YouTube channel metadata/statistics and recent-video MCP operations",
+            "public YouTube topic search with sampled competitor video views, publication dates and views-per-day estimates",
             "optional YouTube upload-scope consent and exact-approval-gated private/unlisted resumable upload MCP tool",
             "OS-vault-backed resumable upload session persistence and server-offset reconciliation",
             "read-only YouTube Analytics reports with separate explicit analytics-scope consent",
@@ -169,9 +171,9 @@ def agent3_status() -> dict[str, Any]:
         "not_implemented": [
             "local video generation and subjective visual/editorial QA",
             "automatic subject-aware thumbnail layout selection and metadata packaging",
-            "general web search, discovery outside operator-selected RSS/Atom feeds and automatic claim truth assessment",
+            "general web search outside YouTube Data API topic search, broad multi-platform demand measurement and automatic claim truth assessment",
             "scheduling and public publishing",
-            "automatic topic ratings, broad competitor/trend monitoring and end-to-end topic-to-publication orchestration; public actions remain separate approval-gated operations",
+            "automated broad competitor/trend monitoring, comment-gap analysis, keyword search-volume measurement and end-to-end topic-to-publication orchestration; public actions remain separate approval-gated operations",
             "production PostgreSQL stores beyond the jobs table, trusted tenant identity, complete multi-tenant row-level security and operational controls",
             "automated legal/licence interpretation or rights verification",
         ],
@@ -603,7 +605,7 @@ def score_research_candidates_local(
     """Rank discovered feed candidates after the operator rates each topic.
 
     operator_ratings_json maps each candidate source_id to the same four
-    transparent 0–10 editorial signals accepted by score_editorial_topic_local.
+    transparent 0â€“10 editorial signals accepted by score_editorial_topic_local.
     Candidate metadata is retained as provenance; it is not treated as evidence
     that a topic claim is true.
     """
@@ -1177,6 +1179,63 @@ def list_youtube_channel_videos(
         "channel_id": channel_id,
         "videos": videos,
         "count": len(videos),
+        "credential_expires_in": expires_in,
+        "granted_scopes": list(scopes),
+    }
+
+
+@mcp.tool()
+def discover_youtube_topic_demand(
+    account_subject: str,
+    channel_id: str,
+    query: str,
+    published_within_days: int = 30,
+    limit: int = 25,
+    order: str = "viewCount",
+) -> dict[str, Any]:
+    """Research a topic using public YouTube search results and observed video performance.
+
+    Returns sampled competing videos, views and simple views-per-day estimates.
+    This is not YouTube search-volume data, a trend forecast or a causal ranking.
+    """
+    from datetime import UTC, datetime, timedelta
+
+    if isinstance(published_within_days, bool) or not isinstance(published_within_days, int) or not 1 <= published_within_days <= 365:
+        raise ValueError("published_within_days must be an integer from 1 to 365")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 25:
+        raise ValueError("limit must be an integer from 1 to 25")
+    access_token, expires_in, scopes = _refresh_channel_access_token(account_subject, channel_id)
+    published_after = (
+        datetime.now(UTC) - timedelta(days=published_within_days)
+    ).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+    videos = search_public_videos(
+        query, access_token, limit=limit, published_after=published_after, order=order,
+    )
+    now = datetime.now(UTC)
+    for video in videos:
+        try:
+            views = int(video.get("view_count") or 0)
+            published = datetime.fromisoformat(video["published_at"])
+            age_days = max((now - published).total_seconds() / 86400, 1 / 24)
+            video["age_days"] = round(age_days, 2)
+            video["views_per_day"] = round(views / age_days, 1)
+        except (TypeError, ValueError, AttributeError, KeyError):
+            video["age_days"] = None
+            video["views_per_day"] = None
+    videos.sort(key=lambda item: item.get("views_per_day") or 0, reverse=True)
+    return {
+        "query": query.strip(),
+        "published_within_days": published_within_days,
+        "sample_size": len(videos),
+        "videos": videos,
+        "method": "youtube_data_api_public_search_sample_v1",
+        "interpretation": [
+            "Views and views-per-day describe this sampled set of public videos only.",
+            "YouTube does not expose keyword search volume through this operation.",
+            "Results are not a forecast and do not prove audience intent or causation.",
+            "Search ordering, region, language and personalisation can affect the sample.",
+            "Use several related queries before drawing a niche-level conclusion.",
+        ],
         "credential_expires_in": expires_in,
         "granted_scopes": list(scopes),
     }
