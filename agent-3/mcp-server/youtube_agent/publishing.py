@@ -113,3 +113,48 @@ def build_status_update_body(
         }.get(field, field)
         status[status_key] = value
     return {"id": video_id, "status": status}
+
+
+
+def build_publish_approval_scope(
+    video: dict[str, Any], *, account_subject: str, job_id: str,
+    operation_id: str, target_privacy: str, publish_at: str | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Build the immutable exact scope for a separately approved video transition.
+
+    The scope binds the account, channel, video, job, unique operation, complete
+    projected pre-transition resource fingerprint, target state and exact UTC
+    schedule. It does not create or consume an approval and performs no API call.
+    """
+    if not isinstance(video, dict):
+        raise PublishingPreconditionError("video resource is invalid")
+    for field, value in (
+        ("account_subject", account_subject),
+        ("job_id", job_id),
+        ("operation_id", operation_id),
+    ):
+        if not isinstance(value, str) or not value.strip() or len(value) > 1024:
+            raise PublishingPreconditionError(f"{field} is required")
+    # Reuse the transition validator so approval cannot be requested for a
+    # state that the eventual narrow update-body builder would reject.
+    build_status_update_body(
+        video, target_privacy=target_privacy, publish_at=publish_at, now=now,
+    )
+    normalized_schedule = (
+        normalize_publish_at(publish_at, now=now)
+        if publish_at is not None else None
+    )
+    subject_hash = hashlib.sha256(account_subject.encode("utf-8")).hexdigest()
+    return {
+        "account_subject_hash": subject_hash,
+        "channel_id": video["channel_id"],
+        "video_id": video["video_id"],
+        "job_id": job_id,
+        "operation_id": operation_id,
+        "action": "publish_video",
+        "expected_privacy_status": "private",
+        "resource_fingerprint": video_resource_fingerprint(video),
+        "target_privacy_status": target_privacy,
+        "publish_at": normalized_schedule,
+    }
