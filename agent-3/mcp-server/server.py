@@ -674,32 +674,6 @@ def create_work_item(channel_id: str, kind: str, payload_json: str,
     else:
         result["audit_recorded"] = True
         result["audit_actor_authenticated"] = False
-        # Scheduling provenance is recorded only for a verified private upload
-        # with YouTube's timezone-qualified original publishedAt value. The
-        # immutable store binds it to this account, channel and video.
-        if (
-            verified
-            and metadata.privacy_status == "private"
-            and isinstance(result["published_at"], str)
-            and hasattr(audit_store, "record_upload_provenance")
-        ):
-            try:
-                provenance = audit_store.record_upload_provenance(
-                    tenant_id=JOB_TENANT_ID,
-                    account_subject=account_subject,
-                    channel_id=channel_id,
-                    video_id=uploaded.video_id,
-                    job_id=job_id,
-                    published_at=result["published_at"],
-                    operation_id=f"{job_id}:{uploaded.video_id}",
-                    audit_reference=audit_event["id"],
-                )
-                result["upload_provenance_recorded"] = bool(provenance)
-            except Exception as exc:  # noqa: BLE001 - fail closed; upload remains complete but cannot be scheduled
-                result["upload_provenance_recorded"] = False
-                result["provenance_warning"] = type(exc).__name__
-        else:
-            result["upload_provenance_recorded"] = False
     return result
 
 
@@ -1820,6 +1794,27 @@ def upload_youtube_video_private_unlisted(
             "Upload completed, but its audit event could not be recorded: "
             + type(exc).__name__
         )
+    result["upload_provenance_recorded"] = False
+    if (
+        result.get("audit_recorded")
+        and verified
+        and metadata.privacy_status == "private"
+        and isinstance(result["published_at"], str)
+    ):
+        try:
+            provenance = audit_store.record_upload_provenance(
+                tenant_id=JOB_TENANT_ID,
+                account_subject=account_subject,
+                channel_id=channel_id,
+                video_id=uploaded.video_id,
+                job_id=job_id,
+                published_at=result["published_at"],
+                operation_id=f"{job_id}:{uploaded.video_id}",
+                audit_reference=audit_event["id"],
+            )
+            result["upload_provenance_recorded"] = bool(provenance)
+        except Exception as exc:  # noqa: BLE001 - fail closed; upload remains complete but cannot be scheduled
+            result["provenance_warning"] = type(exc).__name__
     return result
 
 
