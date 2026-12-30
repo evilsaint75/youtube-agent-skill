@@ -70,6 +70,17 @@ YouTube documents `status.publishAt` as settable only while a video is private a
 
 These requirements were checked against the official [videos.update method](https://developers.google.com/youtube/v3/docs/videos/update), [Video resource](https://developers.google.com/youtube/v3/docs/videos), and [OAuth scope guidance](https://developers.google.com/youtube/v3/guides/authentication). Re-check them when implementation begins because Google API behaviour can change.
 
+
+### 4a. Proving that a video has never been published
+
+Do not infer first-publication eligibility from `status.privacyStatus = private`, an absent `status.publishAt`, or `snippet.publishedAt` in isolation. The current Video resource reference says `snippet.publishedAt` is output-only and, for a video that has never been published (including private and unlisted uploads), represents its creation/upload time. That field therefore is not a standalone boolean history flag.
+
+For videos created by this agent, scheduling eligibility must be backed by a durable, channel- and video-bound upload provenance record created from the successful private-upload response. Preserve the initial `snippet.publishedAt` value, video ID, channel ID, account subject, upload operation ID, and upload audit reference. Before scheduling, read the video again and require that its current `snippet.publishedAt` still exactly matches the trusted initial value, that the current privacy state is private, and that there is no existing scheduled `publishAt`. Any mismatch, missing provenance, or ambiguous history must fail closed. A private video that was previously public and later made private should have a publication timestamp distinct from its original upload timestamp; the comparison is a consistency check against the agent's own trusted baseline, not a substitute for provenance.
+
+For videos not uploaded and tracked by this agent, the API read response does not provide enough trustworthy history to prove the never-published condition. Do not offer scheduling for those videos in the first implementation. Immediate private-to-public publication may use a separately approved transition, but it must still require the normal exact-channel and exact-resource preconditions.
+
+The upload implementation currently projects `snippet.publishedAt` for read-back but does not establish the durable provenance record described above. This is a prerequisite gap, not a reason to weaken the scheduling check. Implement and test provenance persistence before enabling scheduling.
+
 ### 5. Failure and reconciliation
 
 Treat the update request as a side effect with an ambiguous-outcome failure mode. If the network fails after sending the update, do not blindly replay it. Re-read the exact video and reconcile the observed state against the approved target:
