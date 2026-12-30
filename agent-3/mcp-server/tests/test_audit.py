@@ -442,10 +442,20 @@ def test_upload_provenance_is_immutable_account_scoped_and_persistent(tmp_path):
         operation_id="upload-operation-1", audit_reference="audit-event-1",
     )
     reopened = AuditApprovalStore(path)
+    assert record["account_subject_hash"] != "google-subject"
+    assert len(record["account_subject_hash"]) == 64
     assert reopened.get_upload_provenance(
         tenant_id="tenant-a", account_subject="google-subject",
         channel_id="UC123", video_id="abcdefghijk",
     ) == record
+    assert reopened.get_upload_provenance(
+        tenant_id="tenant-a", account_subject="google-subject",
+        channel_id="UC-other", video_id="abcdefghijk",
+    ) is None
+    assert reopened.get_upload_provenance(
+        tenant_id="tenant-a", account_subject="google-subject",
+        channel_id="UC123", video_id="other-video",
+    ) is None
     assert reopened.get_upload_provenance(
         tenant_id="tenant-b", account_subject="google-subject",
         channel_id="UC123", video_id="abcdefghijk",
