@@ -102,6 +102,26 @@ class AuditApprovalStore:
                     BEFORE DELETE ON audit_events BEGIN
                     SELECT RAISE(ABORT, 'audit events are append-only');
                 END;
+                CREATE TABLE IF NOT EXISTS upload_provenance (
+                    tenant_id TEXT NOT NULL,
+                    account_subject_hash TEXT NOT NULL,
+                    channel_id TEXT NOT NULL,
+                    video_id TEXT NOT NULL,
+                    job_id TEXT NOT NULL,
+                    published_at TEXT NOT NULL,
+                    operation_id TEXT NOT NULL,
+                    audit_reference TEXT NOT NULL,
+                    recorded_at TEXT NOT NULL,
+                    PRIMARY KEY (tenant_id, account_subject_hash, channel_id, video_id)
+                );
+                CREATE TRIGGER IF NOT EXISTS upload_provenance_no_update
+                    BEFORE UPDATE ON upload_provenance BEGIN
+                    SELECT RAISE(ABORT, 'upload provenance is immutable');
+                END;
+                CREATE TRIGGER IF NOT EXISTS upload_provenance_no_delete
+                    BEFORE DELETE ON upload_provenance BEGIN
+                    SELECT RAISE(ABORT, 'upload provenance is immutable');
+                END;
                 CREATE TABLE IF NOT EXISTS approval_requests (
                     id TEXT PRIMARY KEY,
                     channel_id TEXT NOT NULL,
@@ -166,6 +186,75 @@ class AuditApprovalStore:
                     db.execute(f"ALTER TABLE {table} ADD COLUMN tenant_id TEXT NOT NULL DEFAULT 'default'")
             db.execute("CREATE INDEX IF NOT EXISTS idx_audit_tenant_channel_time ON audit_events(tenant_id, channel_id, occurred_at)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_approval_tenant_scope ON approval_requests(tenant_id, channel_id, job_id, action, scope_hash)")
+
+    def record_upload_provenance(
+        self, *, tenant_id: str, account_subject: str, channel_id: str,
+        video_id: str, job_id: str, published_at: str,
+        operation_id: str, audit_reference: str,
+    ) -> dict[str, Any]:
+        """Persist immutable evidence from a verified private upload."""
+        tenant_id = validate_tenant_id(tenant_id)
+        fields = (account_subject, channel_id, video_id, job_id, published_at, operation_id, audit_reference)
+        if any(not isinstance(value, str) or not value.strip() for value in fields):
+            raise ValueError("all upload provenance fields are required")
+        if len(account_subject) > 1024 or len(channel_id) > 128 or len(video_id) > 64:
+            raise ValueError("upload provenance identity is invalid")
+        try:
+            parsed = datetime.fromisoformat(published_at.replace("Z", "+00:00"))
+        except ValueError:
+            raise ValueError("published_at must be an ISO-8601 timestamp") from None
+        if parsed.tzinfo is None:
+            raise ValueError("published_at must include a timezone")
+        subject_hash = hashlib.sha256(account_subject.encode("utf-8")).hexdigest()
+        record = {
+            "tenant_id": tenant_id, "account_subject_hash": subject_hash,
+            "channel_id": channel_id, "video_id": video_id, "job_id": job_id,
+            "published_at": published_at, "operation_id": operation_id,
+            "audit_reference": audit_reference, "recorded_at": utc_now(),
+        }
+        with self._connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            existing = db.execute(
+                """SELECT * FROM upload_provenance
+                   WHERE tenant_id = ? AND account_subject_hash = ?
+                     AND channel_id = ? AND video_id = ?""",
+                (tenant_id, subject_hash, channel_id, video_id),
+            ).fetchone()
+            if existing is not None:
+                comparable = ("job_id", "published_at", "operation_id", "audit_reference")
+                if any(existing[key] != record[key] for key in comparable):
+                    raise ValueError("conflicting upload provenance already exists")
+                return {key: existing[key] for key in record}
+            db.execute(
+                """INSERT INTO upload_provenance
+                   (tenant_id, account_subject_hash, channel_id, video_id, job_id,
+                    published_at, operation_id, audit_reference, recorded_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                tuple(record[key] for key in (
+                    "tenant_id", "account_subject_hash", "channel_id", "video_id",
+                    "job_id", "published_at", "operation_id", "audit_reference", "recorded_at"
+                )),
+            )
+        return record
+
+    def get_upload_provenance(
+        self, *, tenant_id: str, account_subject: str,
+        channel_id: str, video_id: str,
+    ) -> dict[str, Any] | None:
+        """Return provenance only for the exact tenant, account, channel and video."""
+        tenant_id = validate_tenant_id(tenant_id)
+        if any(not isinstance(value, str) or not value.strip()
+               for value in (account_subject, channel_id, video_id)):
+            raise ValueError("account_subject, channel_id and video_id are required")
+        subject_hash = hashlib.sha256(account_subject.encode("utf-8")).hexdigest()
+        with self._connect() as db:
+            row = db.execute(
+                """SELECT * FROM upload_provenance
+                   WHERE tenant_id = ? AND account_subject_hash = ?
+                     AND channel_id = ? AND video_id = ?""",
+                (tenant_id, subject_hash, channel_id, video_id),
+            ).fetchone()
+        return dict(row) if row is not None else None
 
     def append_event(
         self, *, tenant_id: str, actor: str, channel_id: str, action: str, outcome: str,
