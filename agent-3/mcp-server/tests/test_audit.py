@@ -430,3 +430,62 @@ def test_exact_approval_claim_and_reservation_reject_invalid_scope_identity(
         args["reserved_by"] = "worker"
     with pytest.raises(ValueError, match="channel_id, job_id and action"):
         getattr(store, method)(**args)
+
+
+def test_upload_provenance_is_immutable_account_scoped_and_persistent(tmp_path):
+    path = tmp_path / "audit.sqlite3"
+    store = AuditApprovalStore(path)
+    record = store.record_upload_provenance(
+        tenant_id="tenant-a", account_subject="google-subject",
+        channel_id="UC123", video_id="abcdefghijk", job_id="job-1",
+        published_at="2026-12-30T12:00:00Z",
+        operation_id="upload-operation-1", audit_reference="audit-event-1",
+    )
+    reopened = AuditApprovalStore(path)
+    assert reopened.get_upload_provenance(
+        tenant_id="tenant-a", account_subject="google-subject",
+        channel_id="UC123", video_id="abcdefghijk",
+    ) == record
+    assert reopened.get_upload_provenance(
+        tenant_id="tenant-b", account_subject="google-subject",
+        channel_id="UC123", video_id="abcdefghijk",
+    ) is None
+    assert reopened.get_upload_provenance(
+        tenant_id="tenant-a", account_subject="other-subject",
+        channel_id="UC123", video_id="abcdefghijk",
+    ) is None
+    assert reopened.record_upload_provenance(
+        tenant_id="tenant-a", account_subject="google-subject",
+        channel_id="UC123", video_id="abcdefghijk", job_id="job-1",
+        published_at="2026-12-30T12:00:00Z",
+        operation_id="upload-operation-1", audit_reference="audit-event-1",
+    ) == record
+    with pytest.raises(ValueError, match="conflicting"):
+        reopened.record_upload_provenance(
+            tenant_id="tenant-a", account_subject="google-subject",
+            channel_id="UC123", video_id="abcdefghijk", job_id="job-2",
+            published_at="2026-12-30T12:00:00Z",
+            operation_id="upload-operation-2", audit_reference="audit-event-2",
+        )
+    with sqlite3.connect(path) as db:
+        with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+            db.execute(
+                "UPDATE upload_provenance SET job_id = 'tampered' WHERE video_id = ?",
+                ("abcdefghijk",),
+            )
+        with pytest.raises(sqlite3.IntegrityError, match="immutable"):
+            db.execute(
+                "DELETE FROM upload_provenance WHERE video_id = ?",
+                ("abcdefghijk",),
+            )
+
+
+@pytest.mark.parametrize("published_at", ["", "not-a-date", "2026-12-30T12:00:00"])
+def test_upload_provenance_rejects_missing_or_timezone_free_timestamp(tmp_path, published_at):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    with pytest.raises(ValueError, match="published_at"):
+        store.record_upload_provenance(
+            tenant_id="tenant-a", account_subject="subject",
+            channel_id="UC123", video_id="abcdefghijk", job_id="job-1",
+            published_at=published_at, operation_id="op-1", audit_reference="event-1",
+        )
