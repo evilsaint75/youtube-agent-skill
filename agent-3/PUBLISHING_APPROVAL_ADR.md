@@ -107,3 +107,10 @@ Audit events must contain operation ID, video ID, channel ID, approved scope has
 ## Consequences
 
 This design keeps upload approval and publication approval independent. A private upload is not consent to make the video public. Scheduling and public publishing remain unavailable until the implementation, test matrix, scope review, and non-production validation above are complete. No existing privacy restriction should be relaxed as a shortcut.
+
+
+### 7. Local approved-transition orchestration status
+
+A further injected-callback boundary, `execute_approved_publish_transition`, now joins the local exact-scope approval store to the one-attempt coordinator. It requires the explicit `youtube.force-ssl` grant, reserves the exact approved scope, performs a preflight resource read and full scope revalidation, checks immutable private-upload provenance for scheduled publication, then delegates to the single-attempt/read-back coordinator. A verified target finalizes and consumes the reservation. Failures proven to occur before a write release it; any outcome after the update callback may have run retains the reservation for manual reconciliation so an ambiguous publication cannot be replayed. Mock tests cover successful consumption, ambiguous outcome lockout and rejection of upload-only OAuth scope.
+
+This is still an internal orchestration primitive only. It accepts injected read/update callbacks and does not obtain credentials, call the YouTube transport, expose an MCP publication tool, or perform a live channel operation. The transport and orchestrator remain deliberately disconnected pending the independent security review and owner-authorised non-production validation. The ADR's required test matrix and release gates remain in force.
