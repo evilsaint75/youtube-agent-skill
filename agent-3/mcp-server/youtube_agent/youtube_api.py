@@ -6,12 +6,12 @@ Responses are size-limited and projected onto a small set of fields.
 from __future__ import annotations
 
 import json
-from datetime import datetime
 import re
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 _API_ROOT = "https://www.googleapis.com/youtube/v3/"
@@ -123,7 +123,7 @@ def update_video_status(
             raise YouTubeReadError("Scheduled publication timestamp is invalid")
         try:
             parsed_publish_at = datetime.fromisoformat(
-                publish_at.replace("Z", "+00:00")
+                publish_at
             )
         except ValueError:
             raise YouTubeReadError("Scheduled publication timestamp is invalid") from None
