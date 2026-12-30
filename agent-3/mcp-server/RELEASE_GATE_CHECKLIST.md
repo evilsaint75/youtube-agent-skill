@@ -17,9 +17,11 @@ This checklist separates repository-verifiable work from checks that require a h
 - [x] Inspect the connected Windows validation host's repository root, MCP server directory, default SQLite database and database directory ACLs. The observed ACL entries grant FullControl only to SYSTEM, local Administrators and the current operator; no broad Users/Everyone entry was present. This is a point-in-time inspection, not a review of every project or backup path.
 - [x] Confirm the active Python keyring backend on the Windows validation host is `keyring.backends.Windows.WinVaultKeyring`. This identifies the configured backend; it does not independently verify Credential Manager ACLs, backup exposure or remote revocation.
 - [ ] Confirm the MCP server is started only over local stdio. Do not expose it through an unauthenticated network transport.
+- [x] At the 2026-12-30 host inspection time, no Agent 3 process and no Python-owned TCP listening socket were present. This is a point-in-time observation only; it does not prove the server launch configuration is restricted to stdio.
 - [ ] Independently verify OAuth refresh tokens and resumable session URLs remain in the supported OS credential vault; verify no plaintext fallback or secret logging.
 - [ ] Confirm the YouTube upload scope is separately consented and upload approval is exact, expiring and single-use.
-- [ ] Review every project, audit, approval, claim and experiment database file and all backup locations for permissions and retention policy.
+- [x] Inventory SQLite/database and backup files inside the repository tree. The only matches were `agent3.sqlite3` and `agent3.sqlite3.pre-oauth-setup.bak` in the MCP data directory; both passed read-only SQLite `PRAGMA integrity_check`. The active database contains 15 tables and the pre-OAuth backup contains 5. The database, backup, media validation files and approval helper files all inherit ACLs granting FullControl only to SYSTEM, local Administrators and the current operator; no broad Users/Everyone entry was present.
+- [ ] Complete the retention and recovery review: no backup restore was performed, and this inventory does not cover Windows File History, cloud sync, snapshots, removable media or operator-created copies. Confirm whether any additional project/database files exist outside the repository and set a bounded backup rotation.
 
 ## 3. Non-production YouTube validation
 
