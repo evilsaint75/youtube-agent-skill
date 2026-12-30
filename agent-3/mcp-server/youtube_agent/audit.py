@@ -221,7 +221,7 @@ class AuditApprovalStore:
                 (tenant_id, subject_hash, channel_id, video_id),
             ).fetchone()
             if existing is not None:
-                comparable = ("job_id", "published_at", "operation_id", "audit_reference")
+                comparable = ("job_id", "published_at", "operation_id")
                 if any(existing[key] != record[key] for key in comparable):
                     raise ValueError("conflicting upload provenance already exists")
                 return {key: existing[key] for key in record}
