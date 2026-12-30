@@ -100,13 +100,16 @@ def build_status_update_body(
     if publish_at is not None:
         status["publishAt"] = publish_at
     for field, expected_type in _STATUS_PRESERVE_FIELDS.items():
-        value = video.get(field)
-        if value is not None:
-            if not isinstance(value, expected_type) or (field == "license" and value not in {"youtube", "creativeCommon"}):
-                raise PublishingPreconditionError(f"current {field} value is invalid")
-            status_key = {
-                "public_stats_viewable": "publicStatsViewable",
-                "self_declared_made_for_kids": "selfDeclaredMadeForKids",
-            }.get(field, field)
-            status[status_key] = value
+        if field not in video:
+            raise PublishingPreconditionError(f"current {field} value is missing")
+        value = video[field]
+        if not isinstance(value, expected_type) or (
+            field == "license" and value not in {"youtube", "creativeCommon"}
+        ):
+            raise PublishingPreconditionError(f"current {field} value is invalid")
+        status_key = {
+            "public_stats_viewable": "publicStatsViewable",
+            "self_declared_made_for_kids": "selfDeclaredMadeForKids",
+        }.get(field, field)
+        status[status_key] = value
     return {"id": video_id, "status": status}
