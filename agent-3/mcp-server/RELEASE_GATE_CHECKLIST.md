@@ -4,7 +4,7 @@ This checklist separates repository-verifiable work from checks that require a h
 
 ## 1. Automated repository checks
 
-- [x] Run the complete Ubuntu and Windows CI matrix on the current main commit (run 52779866244).
+- [x] Run the complete Ubuntu and Windows CI matrix on the current main commit (run 52785695021).
 - [x] Confirm lint, compile, dependency consistency, MCP runtime registration, tests and wheel build all pass on Ubuntu and Windows.
 - [x] Confirm `pip-audit` reports no known dependency vulnerabilities and Bandit reports no unresolved medium/high findings on Ubuntu and Windows.
 - [x] Review the complete hardening and validation diffs; confirm no secrets, local data, generated media or credentials are committed.
