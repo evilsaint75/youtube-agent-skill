@@ -30,6 +30,70 @@ def load_server(monkeypatch, tmp_path):
     return server
 
 
+@pytest.mark.parametrize("overrides", [
+    {"audit_recorded": False},
+    {"verified": False},
+    {"privacy_status": "unlisted"},
+    {"published_at": None},
+    {"published_at": ""},
+    {"audit_event": None},
+    {"audit_event": {}},
+])
+def test_upload_provenance_gate_fails_closed_for_ineligible_uploads(
+    monkeypatch, tmp_path, overrides
+):
+    server = load_server(monkeypatch, tmp_path)
+    calls = []
+    class Store:
+        def record_upload_provenance(self, **kwargs):
+            calls.append(kwargs)
+            return {"video_id": "abcdefghijk"}
+    args = {
+        "audit_recorded": True, "verified": True, "privacy_status": "private",
+        "published_at": "2026-12-30T12:00:00Z", "audit_event": {"id": "audit-1"},
+        "tenant_id": "tenant-a", "account_subject": "subject",
+        "channel_id": "UC123", "video_id": "abcdefghijk", "job_id": "job-1",
+    }
+    args.update(overrides)
+    recorded, warning = server._record_verified_private_upload_provenance(Store(), **args)
+    assert recorded is False
+    assert warning is None
+    assert calls == []
+
+
+def test_upload_provenance_gate_records_only_verified_audited_private_upload(monkeypatch, tmp_path):
+    server = load_server(monkeypatch, tmp_path)
+    calls = []
+    class Store:
+        def record_upload_provenance(self, **kwargs):
+            calls.append(kwargs)
+            return {"video_id": kwargs["video_id"]}
+    recorded, warning = server._record_verified_private_upload_provenance(
+        Store(), audit_recorded=True, verified=True, privacy_status="private",
+        published_at="2026-12-30T12:00:00Z", audit_event={"id": "audit-1"},
+        tenant_id="tenant-a", account_subject="subject", channel_id="UC123",
+        video_id="abcdefghijk", job_id="job-1",
+    )
+    assert recorded is True
+    assert warning is None
+    assert calls[0]["audit_reference"] == "audit-1"
+    assert calls[0]["operation_id"] == "job-1:abcdefghijk"
+
+
+def test_upload_provenance_storage_failure_leaves_upload_unschedulable(monkeypatch, tmp_path):
+    server = load_server(monkeypatch, tmp_path)
+    class Store:
+        def record_upload_provenance(self, **_kwargs):
+            raise OSError("disk unavailable")
+    recorded, warning = server._record_verified_private_upload_provenance(
+        Store(), audit_recorded=True, verified=True, privacy_status="private",
+        published_at="2026-12-30T12:00:00Z", audit_event={"id": "audit-1"},
+        tenant_id="tenant-a", account_subject="subject", channel_id="UC123",
+        video_id="abcdefghijk", job_id="job-1",
+    )
+    assert recorded is False
+    assert warning == "OSError"
+
 class FakeAuditStore:
     def __init__(self, approved):
         self.approved = approved
