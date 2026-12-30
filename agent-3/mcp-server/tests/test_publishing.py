@@ -97,6 +97,13 @@ def test_build_status_update_body_rejects_unsafe_current_state(changes):
         )
 
 
+def test_build_status_update_body_fails_closed_if_a_writable_status_field_is_missing():
+    video = private_video()
+    del video["embeddable"]
+    with pytest.raises(PublishingPreconditionError, match="embeddable value is missing"):
+        build_status_update_body(video, target_privacy="public", now=NOW)
+
+
 def test_build_status_update_body_rejects_invalid_targets_and_schedule_combinations():
     video = private_video()
     with pytest.raises(PublishingPreconditionError):
