@@ -24,7 +24,7 @@ def load_server(monkeypatch, tmp_path):
     spec.loader.exec_module(server)
     monkeypatch.setattr(server, "get_video_details", lambda ids, token: [{
         "video_id": ids[0], "upload_status": "processed", "privacy_status": "private",
-        "processing_status": "succeeded",
+        "processing_status": "succeeded", "published_at": "2026-12-30T12:00:00Z",
     }])
     monkeypatch.setattr(server.time, "sleep", lambda _seconds: None)
     return server
@@ -552,6 +552,15 @@ def test_end_to_end_approved_private_upload_pipeline_with_synthetic_google_respo
     assert result["scheduled"] is False
     assert result["publicly_published"] is False
     assert result["audit_recorded"] is True
+    assert result["upload_provenance_recorded"] is True
+    provenance = server.audit_store.get_upload_provenance(
+        tenant_id="default", account_subject="synthetic-google-subject",
+        channel_id="UCsynthetic123", video_id="abcdefghijk",
+    )
+    assert provenance is not None
+    assert provenance["job_id"] == "job-e2e-upload"
+    assert provenance["published_at"] == "2026-12-30T12:00:00Z"
+    assert provenance["audit_reference"]
     assert len(requests) == 2
     assert requests[0].get_method() == "POST"
     assert requests[1].get_method() == "PUT"
