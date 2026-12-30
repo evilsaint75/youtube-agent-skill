@@ -2,7 +2,7 @@
 
 **Purpose:** validate the guarded private/unlisted upload path against a real Google account and a channel explicitly designated for testing.
 
-**Status:** one live private-upload smoke test has completed successfully: the owner-authorised YouTube API returned the exact video under the intended channel with `uploadStatus=processed` and `privacyStatus=private`. The test asset remains private and was not deleted. The successful upload path and local credential cleanup have been exercised against the operator-authorised account. Interrupted-transfer recovery, changed-file/metadata rejection and replay prevention have automated synthetic-response coverage; they have not yet been exercised against a second live YouTube upload. CI does not contact YouTube.
+**Status:** two live private-upload smoke tests have completed successfully on the dedicated non-production channel. Both videos were verified through the owner-authorised YouTube API; the second reached `uploadStatus=processed` and `processingStatus=succeeded`. Both assets remain private. The successful upload path and local credential cleanup were exercised; the channel was subsequently reconnected with fresh operator consent for the second test. Interrupted-transfer recovery, changed-file/metadata rejection and replay prevention have automated synthetic-response coverage; they have not yet been exercised against a live interrupted session. CI does not contact YouTube.
 ## Recorded live result (2026-12-30)
 
 - The verified private upload was initiated on 2026-12-28 using software commit `390447cace0da57156b28357f941b53c8ff40e1a`.

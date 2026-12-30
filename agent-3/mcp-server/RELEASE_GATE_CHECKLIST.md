@@ -20,7 +20,7 @@ This checklist separates repository-verifiable work from checks that require a h
 - [ ] Inspect the actual external MCP client launch configuration and verify it invokes this server only through stdio; repository source checks cannot establish the operator client configuration.
 - [x] At the 2026-12-30 host inspection time, no Agent 3 process and no Python-owned TCP listening socket were present. This is a point-in-time observation only; it does not prove the server launch configuration is restricted to stdio.
 - [ ] Independently verify OAuth refresh tokens and resumable session URLs remain in the supported OS credential vault; verify no plaintext fallback or secret logging.
-- [ ] Confirm the YouTube upload scope is separately consented and upload approval is exact, expiring and single-use.
+- [x] Confirm the YouTube upload scope is separately consented and upload approval is exact, expiring and single-use. The 2026-12-30 second live run verified the upload scope on the selected channel and recorded a one-time approval bound to the exact file hash, channel, job and metadata, with a 15-minute expiry.
 - [x] Inventory SQLite/database and backup files inside the repository tree. The MCP data directory contains `agent3.sqlite3`, `agent3.sqlite3.pre-oauth-setup.bak` and their `-wal`/`-shm` sidecars. Both database files passed read-only SQLite `PRAGMA integrity_check`; the active database contains 15 tables and the pre-OAuth backup contains 5. A temporary restore-copy made from the backup with SQLite backup API also passed `integrity_check` and was removed automatically. The database, backup, sidecars, media validation files and approval helper files inherit ACLs granting FullControl only to SYSTEM, local Administrators and the current operator; no broad Users/Everyone entry was present.
 - [ ] Complete the retention review: this inventory does not cover Windows File History, cloud sync, snapshots, removable media or operator-created copies. Confirm whether additional project/database files exist outside the repository and set a bounded backup rotation.
 
@@ -36,7 +36,7 @@ Use a channel explicitly designated for testing. Never use a production channel 
 - [ ] Exercise an interrupted upload and resume/reconcile it from the server-accepted byte offset.
 - [ ] Verify changed source bytes or changed metadata invalidate the approval against a live upload.
 - [ ] Verify a second attempt cannot replay a consumed approval against a live upload.
-- [x] Disconnect the test channel and confirm its stored refresh credential is cleared. No session index existed; zero session entries needed deletion.
+- [x] Disconnect the test channel during the first validation and confirm its stored refresh credential is cleared. No session index existed; zero session entries needed deletion. The channel was subsequently reconnected with fresh operator consent for the second validation; its credential is currently retained for further testing.
 - [x] Record the test date, software commit, test channel identity (do not record secrets), results and any failures.
 
 Synthetic CI coverage exists for interruption reconciliation, changed-file/metadata rejection, one-time approval/replay rejection and cleanup ordering. It does not replace the outstanding live failure/recovery checks.
