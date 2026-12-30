@@ -274,3 +274,54 @@ def test_update_video_status_requires_valid_schedule_for_private_state():
                 invalid, "token", (_FORCE_SSL,), opener=record_call,
             )
         assert called == []
+
+
+
+@pytest.mark.parametrize("timestamp", [
+    "2027-01-01T12:00:00Z",
+    "2026-12-30T14:35:00Z",
+])
+def test_update_video_status_rejects_expired_or_too_soon_schedule(timestamp):
+    scheduled = {
+        "id": "abcdefghijk",
+        "status": {
+            "privacyStatus": "private",
+            "publishAt": timestamp,
+            "embeddable": True,
+            "license": "youtube",
+            "publicStatsViewable": False,
+            "selfDeclaredMadeForKids": False,
+        },
+    }
+    called = []
+    with pytest.raises(YouTubeReadError, match="10 minutes in the future"):
+        update_video_status(
+            scheduled, "token", (_FORCE_SSL,),
+            opener=lambda *args, **kwargs: called.append(True),
+            now=__import__("datetime").datetime(
+                2026, 12, 30, 14, 30, tzinfo=__import__("datetime").timezone.utc
+            ),
+        )
+    assert called == []
+
+
+def test_update_video_status_accepts_schedule_beyond_minimum_lead():
+    scheduled = {
+        "id": "abcdefghijk",
+        "status": {
+            "privacyStatus": "private",
+            "publishAt": "2026-12-30T14:41:00Z",
+            "embeddable": True,
+            "license": "youtube",
+            "publicStatsViewable": False,
+            "selfDeclaredMadeForKids": False,
+        },
+    }
+    opener, calls = opener_for({"id": "abcdefghijk", "status": scheduled["status"]})
+    update_video_status(
+        scheduled, "token", (_FORCE_SSL,), opener=opener,
+        now=__import__("datetime").datetime(
+            2026, 12, 30, 14, 30, tzinfo=__import__("datetime").timezone.utc
+        ),
+    )
+    assert len(calls) == 1
