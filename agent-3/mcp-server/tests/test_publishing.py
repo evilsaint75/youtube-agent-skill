@@ -10,6 +10,7 @@ from youtube_agent.publishing import (
     normalize_publish_at,
     request_publish_approval,
     reserve_publish_approval,
+    require_trusted_schedule_provenance,
     validate_publish_precondition,
     video_resource_fingerprint,
 )
@@ -349,4 +350,54 @@ def test_validate_publish_precondition_rejects_expired_schedule():
         validate_publish_precondition(
             video, scope=scope, account_subject="subject-a",
             now=datetime(2026, 12, 30, 12, 25, tzinfo=UTC),
+        )
+
+
+def test_schedule_requires_exact_immutable_upload_provenance(tmp_path):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    video = private_video()
+    event = store.append_event(
+        tenant_id="tenant-a", actor="uploader", channel_id=video["channel_id"],
+        job_id="upload-job", action="youtube.upload.private_unlisted",
+        outcome="uploaded_verified", details={"video_id": video["video_id"]},
+    )
+    store.record_upload_provenance(
+        tenant_id="tenant-a", account_subject="subject-a",
+        channel_id=video["channel_id"], video_id=video["video_id"],
+        job_id="upload-job", published_at=video["published_at"],
+        operation_id="upload-operation", audit_reference=event["id"],
+    )
+    provenance = require_trusted_schedule_provenance(
+        store, video, tenant_id="tenant-a", account_subject="subject-a",
+    )
+    assert provenance["operation_id"] == "upload-operation"
+
+
+@pytest.mark.parametrize("tenant_id,account_subject,changes", [
+    ("tenant-b", "subject-a", {}),
+    ("tenant-a", "subject-b", {}),
+    ("tenant-a", "subject-a", {"published_at": "2026-12-30T11:01:00Z"}),
+    ("tenant-a", "subject-a", {"privacy_status": "unlisted"}),
+    ("tenant-a", "subject-a", {"publish_at": "2027-01-01T00:00:00Z"}),
+])
+def test_schedule_provenance_rejects_missing_or_mismatched_baseline(
+    tmp_path, tenant_id, account_subject, changes,
+):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    video = private_video()
+    event = store.append_event(
+        tenant_id="tenant-a", actor="uploader", channel_id=video["channel_id"],
+        job_id="upload-job", action="youtube.upload.private_unlisted",
+        outcome="uploaded_verified", details={"video_id": video["video_id"]},
+    )
+    store.record_upload_provenance(
+        tenant_id="tenant-a", account_subject="subject-a",
+        channel_id=video["channel_id"], video_id=video["video_id"],
+        job_id="upload-job", published_at=video["published_at"],
+        operation_id="upload-operation", audit_reference=event["id"],
+    )
+    with pytest.raises(PublishingPreconditionError):
+        require_trusted_schedule_provenance(
+            store, private_video(**changes), tenant_id=tenant_id,
+            account_subject=account_subject,
         )
