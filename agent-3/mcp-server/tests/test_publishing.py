@@ -9,6 +9,7 @@ from youtube_agent.publishing import (
     build_status_update_body,
     classify_publish_reconciliation,
     execute_publish_transition,
+    execute_approved_publish_transition,
     normalize_publish_at,
     request_publish_approval,
     require_trusted_schedule_provenance,
@@ -560,3 +561,85 @@ def test_publish_reconciliation_fails_closed_on_malformed_readback():
     )
     malformed = private_video(description=float("nan"), privacy_status="public")
     assert classify_publish_reconciliation(malformed, scope=scope) == "manual_intervention"
+
+
+def test_approved_publish_orchestrator_consumes_exact_approval_after_readback(tmp_path):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    original = private_video()
+    requested = request_publish_approval(
+        store, original, tenant_id="tenant-a", account_subject="subject-a",
+        job_id="job-a", operation_id="op-a", target_privacy="public",
+        requested_by="operator", now=NOW,
+    )
+    store.decide_approval(
+        requested["request"]["id"], tenant_id="tenant-a",
+        decision="approved", decided_by="operator",
+    )
+    states = [original, original, private_video(privacy_status="public")]
+    updates = []
+
+    def read_video(video_id):
+        assert video_id == original["video_id"]
+        return states.pop(0)
+
+    def update_video(body):
+        updates.append(body)
+
+    result = execute_approved_publish_transition(
+        store, tenant_id="tenant-a", scope=requested["scope"],
+        account_subject="subject-a", reserved_by="publisher",
+        granted_scopes=["https://www.googleapis.com/auth/youtube.force-ssl"],
+        read_video=read_video, update_video=update_video, now=NOW,
+    )
+    assert result == {"outcome": "completed", "reason": "verified_readback"}
+    assert len(updates) == 1
+    assert reserve_publish_approval(
+        store, tenant_id="tenant-a", scope=requested["scope"],
+        reserved_by="replay",
+    ) is None
+
+
+def test_approved_publish_orchestrator_keeps_ambiguous_approval_reserved(tmp_path):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    original = private_video()
+    requested = request_publish_approval(
+        store, original, tenant_id="tenant-a", account_subject="subject-a",
+        job_id="job-a", operation_id="op-a", target_privacy="public",
+        requested_by="operator", now=NOW,
+    )
+    store.decide_approval(
+        requested["request"]["id"], tenant_id="tenant-a",
+        decision="approved", decided_by="operator",
+    )
+    reads = [original, original, original]
+    calls = []
+
+    def update_video(body):
+        calls.append(body)
+        raise TimeoutError("unknown remote outcome")
+
+    result = execute_approved_publish_transition(
+        store, tenant_id="tenant-a", scope=requested["scope"],
+        account_subject="subject-a", reserved_by="publisher",
+        granted_scopes=["https://www.googleapis.com/auth/youtube.force-ssl"],
+        read_video=lambda video_id: reads.pop(0),
+        update_video=update_video, now=NOW,
+    )
+    assert result == {"outcome": "manual_intervention", "reason": "update_failed"}
+    assert len(calls) == 1
+    assert reserve_publish_approval(
+        store, tenant_id="tenant-a", scope=requested["scope"],
+        reserved_by="replay",
+    ) is None
+
+
+def test_approved_publish_orchestrator_requires_explicit_oauth_scope(tmp_path):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    with pytest.raises(PublishingPreconditionError, match="youtube.force-ssl"):
+        execute_approved_publish_transition(
+            store, tenant_id="tenant-a", scope={},
+            account_subject="subject-a", reserved_by="publisher",
+            granted_scopes=["https://www.googleapis.com/auth/youtube.upload"],
+            read_video=lambda video_id: None, update_video=lambda body: None,
+            now=NOW,
+        )
