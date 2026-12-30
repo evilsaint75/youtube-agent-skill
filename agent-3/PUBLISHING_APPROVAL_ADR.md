@@ -54,9 +54,21 @@ Immediately before the side effect, re-read the video and compare its channel, p
 
 For scheduled publication, validate a timezone-aware timestamp, normalize it to UTC, require a meaningful future lead time, and use the YouTube API's documented `publishAt` semantics. The video must remain private until YouTube publishes it. Do not claim that scheduling succeeded solely because the update request returned successfully: read the resource back and report the actual returned privacy state and `publishAt`.
 
-### 4. OAuth scope
+### 4. OAuth scope and API semantics
 
-Do not assume that the existing `youtube.upload` grant authorizes `videos.update`. Confirm the current official API scope requirements and introduce a separate, explicit consent path for the least-privilege supported scope before implementing the update call. Preserve existing read-only sign-in behaviour and do not silently broaden scopes for connected accounts.
+The current YouTube Data API `videos.update` reference lists these accepted scopes:
+
+- `https://www.googleapis.com/auth/youtube`
+- `https://www.googleapis.com/auth/youtubepartner`
+- `https://www.googleapis.com/auth/youtube.force-ssl`
+
+The existing `youtube.upload` scope is **not** listed for `videos.update`; an upload grant must never be treated as publishing permission. For the local desktop client, use the specifically requested `youtube.force-ssl` scope for the first implementation, after a separate explicit operator consent action. This is still a broad permission (it includes editing and permanently deleting YouTube videos, ratings, comments and captions), so explain that breadth in the consent prompt. Do not silently broaden existing credentials. Preserve default read-only sign-in and the separate upload consent path.
+
+The official `videos.update` contract also has important destructive defaults: when updating the `status` part, omitted writable fields such as `embeddable`, `license` and `publicStatsViewable` are reset to defaults. The implementation must read the complete current status, preserve supported writable values in the update body, and compare the exact precondition again immediately before the write. It must not send arbitrary status fields or silently change unrelated settings.
+
+YouTube documents `status.publishAt` as settable only while a video is private and has never been published. A scheduling update must explicitly include `status.privacyStatus = private`, even when it is already private. A timestamp in the past publishes immediately, so reject timezone-naive, past and insufficiently-future timestamps before approval and again before the side effect. The API response must be read back and checked; a successful HTTP response alone is not proof of the intended state.
+
+These requirements were checked against the official [videos.update method](https://developers.google.com/youtube/v3/docs/videos/update), [Video resource](https://developers.google.com/youtube/v3/docs/videos), and [OAuth scope guidance](https://developers.google.com/youtube/v3/guides/authentication). Re-check them when implementation begins because Google API behaviour can change.
 
 ### 5. Failure and reconciliation
 
