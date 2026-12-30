@@ -110,10 +110,20 @@ def test_get_video_details_is_bounded_and_projects_statistics():
     opener, calls = opener_for({
         "items": [{
             "id": "abcdefghijk",
-            "snippet": {"title": "Example video", "publishedAt": "2026-12-01T00:00:00Z"},
+            "snippet": {
+                "channelId": "UC123", "title": "Example video",
+                "description": "Description", "tags": ["one", "two"],
+                "categoryId": "22", "publishedAt": "2026-12-01T00:00:00Z",
+            },
             "contentDetails": {"duration": "PT1M23S"},
             "statistics": {"viewCount": "123", "likeCount": "8", "commentCount": "2", "secret": "discard"},
-            "status": {"uploadStatus": "processed", "privacyStatus": "private", "failureReason": "none", "rejectionReason": "none"},
+            "status": {
+                "uploadStatus": "processed", "privacyStatus": "private",
+                "embeddable": True, "license": "youtube", "publicStatsViewable": False,
+                "madeForKids": False, "selfDeclaredMadeForKids": False,
+                "publishAt": "2027-01-01T12:00:00Z",
+                "failureReason": "none", "rejectionReason": "none",
+            },
             "processingDetails": {"processingStatus": "succeeded", "processingFailureReason": "none"},
         }]
     })
@@ -121,7 +131,11 @@ def test_get_video_details_is_bounded_and_projects_statistics():
     result = get_video_details(("abcdefghijk",), "token", opener=opener)
     assert result == [{
         "video_id": "abcdefghijk",
+        "channel_id": "UC123",
         "title": "Example video",
+        "description": "Description",
+        "tags": ["one", "two"],
+        "category_id": "22",
         "published_at": "2026-12-01T00:00:00Z",
         "duration_seconds": 83,
         "view_count": "123",
@@ -129,6 +143,12 @@ def test_get_video_details_is_bounded_and_projects_statistics():
         "comment_count": "2",
         "upload_status": "processed",
         "privacy_status": "private",
+        "embeddable": True,
+        "license": "youtube",
+        "public_stats_viewable": False,
+        "made_for_kids": False,
+        "self_declared_made_for_kids": False,
+        "publish_at": "2027-01-01T12:00:00Z",
         "failure_reason": "none",
         "rejection_reason": "none",
         "processing_status": "succeeded",
