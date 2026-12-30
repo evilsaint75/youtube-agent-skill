@@ -9,7 +9,6 @@ from youtube_agent.publishing import (
     video_resource_fingerprint,
 )
 
-
 NOW = datetime(2026, 12, 30, 12, 0, tzinfo=UTC)
 
 
