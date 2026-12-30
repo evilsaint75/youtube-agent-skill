@@ -241,3 +241,33 @@ def test_update_video_status_rejects_bad_readback_and_sanitizes_transport_error(
     with pytest.raises(YouTubeReadError, match="status update failed") as error:
         update_video_status(_STATUS_BODY, "token", (_FORCE_SSL,), opener=failed)
     assert "Bearer token" not in str(error.value)
+
+
+def test_update_video_status_requires_valid_schedule_for_private_state():
+    scheduled = {
+        "id": "abcdefghijk",
+        "status": {
+            "privacyStatus": "private",
+            "publishAt": "2027-01-01T12:00:00Z",
+            "embeddable": True,
+            "license": "youtube",
+            "publicStatsViewable": False,
+            "selfDeclaredMadeForKids": False,
+        },
+    }
+    opener, calls = opener_for({"id": "abcdefghijk", "status": scheduled["status"]})
+    update_video_status(scheduled, "token", (_FORCE_SSL,), opener=opener)
+    assert len(calls) == 1
+
+    for invalid_timestamp in (None, "2027-02-30T12:00:00Z", "2027-01-01T12:00:00+00:00"):
+        invalid = {
+            "id": "abcdefghijk",
+            "status": {**scheduled["status"], "publishAt": invalid_timestamp},
+        }
+        called = []
+        with pytest.raises(YouTubeReadError, match="Scheduled private|timestamp"):
+            update_video_status(
+                invalid, "token", (_FORCE_SSL,),
+                opener=lambda *args, **kwargs: called.append(True),
+            )
+        assert called == []
