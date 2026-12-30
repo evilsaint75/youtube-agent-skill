@@ -735,4 +735,5 @@ def test_upload_mcp_tool_does_not_report_deleted_video_as_verified(monkeypatch, 
     assert result["verified"] is False
     assert result["verification_state"] == "rejected_or_failed"
     assert result["video_upload_status"] == "deleted"
+    assert result["upload_provenance_recorded"] is False
     assert audit.events[0]["outcome"] == "uploaded_unverified"
