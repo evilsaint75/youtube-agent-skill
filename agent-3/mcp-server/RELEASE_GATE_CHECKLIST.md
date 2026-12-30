@@ -31,8 +31,8 @@ Use a channel explicitly designated for testing. Never use a production channel 
 - [x] Connect the test Google account and verify the selected channel identity.
 - [x] Verify read-only channel and video metadata access.
 - [x] Verify upload-scope consent is separate from default sign-in.
-- [x] Upload a harmless test asset as **private**, using the exact-hash approval workflow.
-- [x] Verify the resulting video ID, owning channel, metadata and private privacy state in YouTube Studio/API.
+- [x] Upload harmless test assets as **private** on the dedicated non-production channel, using the exact-hash approval workflow. Two live uploads are recorded in `../YOUTUBE_UPLOAD_VALIDATION.md`; the 2026-12-30 second upload reached `uploadStatus=processed` and `processingStatus=succeeded`.
+- [x] Verify the resulting video IDs, owning channel, metadata and private privacy state through the owner-authorised YouTube API. Both validation videos remain private.
 - [ ] Exercise an interrupted upload and resume/reconcile it from the server-accepted byte offset.
 - [ ] Verify changed source bytes or changed metadata invalidate the approval against a live upload.
 - [ ] Verify a second attempt cannot replay a consumed approval against a live upload.

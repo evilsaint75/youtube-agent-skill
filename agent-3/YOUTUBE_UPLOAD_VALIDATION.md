@@ -94,3 +94,18 @@ These tests do not replace a second live interruption/recovery upload.
 - Retry/reconciliation behavior is observed and no duplicate video is created.
 
 **Never use a public visibility setting for this validation.** Public publishing and scheduling are separate future capabilities with separate approval requirements.
+
+## Second live private-upload validation (2026-12-30)
+
+A second operator-approved upload was completed on the dedicated non-production channel `Hidden Engineering` to exercise the current release's exact-file approval and upload path. The uploaded asset remains private.
+
+- Job ID: `hidden-engineering-validation-v2-20261230`.
+- Video ID: `G_YDChpkjU8`.
+- Title: `Hidden Engineering ? private upload recovery test`.
+- Approved file: `hidden-engineering-validation-v2.mp4`; SHA-256 `06541264eb4b900fe3a1a6eda0424c347b91bfacf375506c58455cec5ae14b9d`; size 6,112,066 bytes.
+- The exact-hash terminal approval was recorded after Google OIDC identity verification and authenticated access to the selected channel. The upload function initially failed closed because a Unicode dash was normalized differently in the command-line encoding; no bytes were uploaded by that attempt. Re-running with the exact approved Unicode metadata succeeded.
+- Owner-authorised YouTube Data API readback confirmed the exact channel ID, title, `uploadStatus=processed`, `processingStatus=succeeded`, `privacyStatus=private`, and `selfDeclaredMadeForKids=false`. No processing failure or rejection reason was returned.
+- The upload result recorded audit evidence and upload provenance. The API response explicitly reported `scheduled=false` and `publicly_published=false`.
+- The video is still private and was not deleted. No public publication or scheduling occurred.
+
+This second run confirms successful upload and processing for this exact private asset. It does not test live interruption/resume, changed-file/metadata rejection or approval replay against a live interrupted session; those checks remain outstanding. The connected channel credential was retained after the test so the operator can continue the dedicated-channel recovery validation.
