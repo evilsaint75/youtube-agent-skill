@@ -717,3 +717,89 @@ def test_approved_publish_orchestrator_requires_explicit_oauth_scope(tmp_path):
             read_video=lambda video_id: None, update_video=lambda body: None,
             now=NOW,
         )
+
+
+
+def test_approved_scheduled_publish_requires_and_uses_trusted_upload_provenance(tmp_path):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    original = private_video()
+    upload_event = store.append_event(
+        tenant_id="tenant-a", actor="uploader", channel_id=original["channel_id"],
+        job_id="upload-job", action="youtube.upload.private_unlisted",
+        outcome="uploaded_verified", details={"video_id": original["video_id"]},
+    )
+    store.record_upload_provenance(
+        tenant_id="tenant-a", account_subject="subject-a",
+        channel_id=original["channel_id"], video_id=original["video_id"],
+        job_id="upload-job", published_at=original["published_at"],
+        operation_id="upload-operation", audit_reference=upload_event["id"],
+    )
+    schedule = "2026-12-30T13:30:00Z"
+    requested = request_publish_approval(
+        store, original, tenant_id="tenant-a", account_subject="subject-a",
+        job_id="publish-job", operation_id="publish-operation",
+        target_privacy="private", publish_at=schedule,
+        requested_by="operator", now=NOW,
+    )
+    store.decide_approval(
+        requested["request"]["id"], tenant_id="tenant-a",
+        decision="approved", decided_by="operator",
+    )
+    states = [
+        original,
+        original,
+        private_video(publish_at=schedule),
+    ]
+    updates = []
+
+    result = execute_approved_publish_transition(
+        store, tenant_id="tenant-a", scope=requested["scope"],
+        account_subject="subject-a", reserved_by="publisher",
+        granted_scopes=["https://www.googleapis.com/auth/youtube.force-ssl"],
+        read_video=lambda video_id: states.pop(0),
+        update_video=lambda body: updates.append(body), now=NOW,
+    )
+
+    assert result == {"outcome": "completed", "reason": "verified_readback"}
+    assert len(updates) == 1
+    assert updates[0]["status"]["privacyStatus"] == "private"
+    assert updates[0]["status"]["publishAt"] == schedule
+    assert reserve_publish_approval(
+        store, tenant_id="tenant-a", scope=requested["scope"],
+        reserved_by="replay",
+    ) is None
+
+
+def test_approved_scheduled_publish_fails_closed_without_trusted_provenance(tmp_path):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    original = private_video()
+    schedule = "2026-12-30T13:30:00Z"
+    requested = request_publish_approval(
+        store, original, tenant_id="tenant-a", account_subject="subject-a",
+        job_id="publish-job", operation_id="publish-operation",
+        target_privacy="private", publish_at=schedule,
+        requested_by="operator", now=NOW,
+    )
+    store.decide_approval(
+        requested["request"]["id"], tenant_id="tenant-a",
+        decision="approved", decided_by="operator",
+    )
+    updates = []
+
+    result = execute_approved_publish_transition(
+        store, tenant_id="tenant-a", scope=requested["scope"],
+        account_subject="subject-a", reserved_by="publisher",
+        granted_scopes=["https://www.googleapis.com/auth/youtube.force-ssl"],
+        read_video=lambda video_id: original,
+        update_video=lambda body: updates.append(body), now=NOW,
+    )
+
+    assert result == {
+        "outcome": "manual_intervention",
+        "reason": "preflight_failed",
+    }
+    assert updates == []
+    assert reserve_publish_approval(
+        store, tenant_id="tenant-a", scope=requested["scope"],
+        reserved_by="operator-reconciliation",
+    )
