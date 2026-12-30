@@ -279,7 +279,7 @@ def test_update_video_status_requires_valid_schedule_for_private_state():
 
 
 @pytest.mark.parametrize("timestamp", [
-    "2027-01-01T12:00:00Z",
+    "2026-12-30T14:20:00Z",
     "2026-12-30T14:35:00Z",
 ])
 def test_update_video_status_rejects_expired_or_too_soon_schedule(timestamp):
