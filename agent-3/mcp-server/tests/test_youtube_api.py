@@ -1,7 +1,7 @@
 import io
 import json
 import urllib.parse
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -300,7 +300,7 @@ def test_update_video_status_rejects_expired_or_too_soon_schedule(timestamp):
             scheduled, "token", (_FORCE_SSL,),
             opener=lambda *args, **kwargs: called.append(True),
             now=datetime(
-                2026, 12, 30, 14, 30, tzinfo=timezone.utc
+                2026, 12, 30, 14, 30, tzinfo=UTC
             ),
         )
     assert called == []
@@ -322,7 +322,7 @@ def test_update_video_status_accepts_schedule_beyond_minimum_lead():
     update_video_status(
         scheduled, "token", (_FORCE_SSL,), opener=opener,
         now=datetime(
-            2026, 12, 30, 14, 30, tzinfo=timezone.utc
+            2026, 12, 30, 14, 30, tzinfo=UTC
         ),
     )
     assert len(calls) == 1
