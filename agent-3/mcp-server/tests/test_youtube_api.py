@@ -8,6 +8,7 @@ from youtube_agent.youtube_api import (
     YouTubeReadError,
     get_channel_details,
     list_recent_channel_videos,
+    update_video_status,
 )
 
 
@@ -166,3 +167,77 @@ def test_get_video_details_rejects_invalid_ids_and_cross_id_response():
     opener, _ = opener_for({"items": [{"id": "lmnopqrstuv", "snippet": {}}]})
     with pytest.raises(YouTubeReadError, match="identity"):
         get_video_details(("abcdefghijk",), "token", opener=opener)
+
+
+_FORCE_SSL = "https://www.googleapis.com/auth/youtube.force-ssl"
+_STATUS_BODY = {
+    "id": "abcdefghijk",
+    "status": {
+        "privacyStatus": "public",
+        "embeddable": True,
+        "license": "youtube",
+        "publicStatsViewable": False,
+        "selfDeclaredMadeForKids": False,
+    },
+}
+
+
+def test_update_video_status_uses_fixed_put_and_exact_scope():
+    opener, calls = opener_for({"id": "abcdefghijk", "status": {"privacyStatus": "public"}})
+    result = update_video_status(
+        _STATUS_BODY, "access-secret", (_FORCE_SSL,), opener=opener,
+    )
+    assert result == {"video_id": "abcdefghijk", "status": {"privacyStatus": "public"}}
+    request, timeout = calls[0]
+    assert request.full_url == "https://www.googleapis.com/youtube/v3/videos?part=status"
+    assert request.get_method() == "PUT"
+    assert request.get_header("Authorization") == "Bearer access-secret"
+    assert request.get_header("Content-type") == "application/json; charset=utf-8"
+    assert json.loads(request.data.decode("utf-8")) == _STATUS_BODY
+    assert timeout == 15
+
+
+def test_update_video_status_rejects_upload_only_scope_before_network():
+    called = []
+    with pytest.raises(YouTubeReadError, match="force-SSL"):
+        update_video_status(
+            _STATUS_BODY, "token",
+            ("https://www.googleapis.com/auth/youtube.upload",),
+            opener=lambda *args, **kwargs: called.append(True),
+        )
+    assert called == []
+
+
+@pytest.mark.parametrize("bad_body", [
+    {"id": "abcdefghijk", "status": {"privacyStatus": "public"}},
+    {"id": "abcdefghijk", "status": {
+        "privacyStatus": "public", "embeddable": True, "license": "youtube",
+        "publicStatsViewable": False, "selfDeclaredMadeForKids": False,
+        "unexpected": "field",
+    }},
+    {"id": "bad/id", "status": _STATUS_BODY["status"]},
+    {"id": "abcdefghijk", "status": {
+        **_STATUS_BODY["status"], "privacyStatus": "public",
+        "publishAt": "2027-01-01T12:00:00Z",
+    }},
+])
+def test_update_video_status_rejects_unapproved_body_shapes(bad_body):
+    called = []
+    with pytest.raises(YouTubeReadError, match="body|Immediate"):
+        update_video_status(
+            bad_body, "token", (_FORCE_SSL,),
+            opener=lambda *args, **kwargs: called.append(True),
+        )
+    assert called == []
+
+
+def test_update_video_status_rejects_bad_readback_and_sanitizes_transport_error():
+    opener, _ = opener_for({"id": "lmnopqrstuv", "status": {}})
+    with pytest.raises(YouTubeReadError, match="identity"):
+        update_video_status(_STATUS_BODY, "token", (_FORCE_SSL,), opener=opener)
+
+    def failed(request, timeout):
+        raise RuntimeError("Bearer token leaked in provider error")
+    with pytest.raises(YouTubeReadError, match="status update failed") as error:
+        update_video_status(_STATUS_BODY, "token", (_FORCE_SSL,), opener=failed)
+    assert "Bearer token" not in str(error.value)
