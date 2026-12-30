@@ -214,10 +214,17 @@ def reserve_publish_approval(
         scope["action"] != "publish_video"
         or scope["expected_privacy_status"] != "private"
         or scope["target_privacy_status"] not in {"public", "private"}
-        or (scope["target_privacy_status"] == "public" and scope["publish_at"] is not None)
-        or (scope["target_privacy_status"] == "private" and not isinstance(scope["publish_at"], str))
     ):
         raise PublishingPreconditionError("publication approval target is invalid")
+    if scope["target_privacy_status"] == "public":
+        if scope["publish_at"] is not None:
+            raise PublishingPreconditionError("immediate publication cannot include publishAt")
+    else:
+        if not isinstance(scope["publish_at"], str):
+            raise PublishingPreconditionError("scheduled publication requires publishAt")
+        normalized = normalize_publish_at(scope["publish_at"])
+        if normalized != scope["publish_at"]:
+            raise PublishingPreconditionError("publication approval publishAt must be canonical UTC")
     return store.reserve_exact_approval(
         tenant_id=tenant_id, channel_id=scope["channel_id"],
         job_id=scope["job_id"], action="publish_video", scope=scope,
