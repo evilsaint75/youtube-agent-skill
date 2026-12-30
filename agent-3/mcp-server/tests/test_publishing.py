@@ -348,7 +348,7 @@ def test_validate_publish_precondition_rejects_expired_schedule():
         operation_id="op-a", target_privacy="private",
         publish_at="2026-12-30T12:30:00Z", now=NOW,
     )
-    with pytest.raises(PublishingPreconditionError, match="schedule"):
+    with pytest.raises(PublishingPreconditionError, match="future"):
         validate_publish_precondition(
             video, scope=scope, account_subject="subject-a",
             now=datetime(2026, 12, 30, 12, 25, tzinfo=UTC),
