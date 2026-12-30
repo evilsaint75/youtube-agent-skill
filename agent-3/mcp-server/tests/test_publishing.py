@@ -734,7 +734,7 @@ def test_approved_scheduled_publish_requires_and_uses_trusted_upload_provenance(
         job_id="upload-job", published_at=original["published_at"],
         operation_id="upload-operation", audit_reference=upload_event["id"],
     )
-    schedule = "2026-12-30T13:30:00Z"
+    schedule = "2030-12-30T13:30:00Z"
     requested = request_publish_approval(
         store, original, tenant_id="tenant-a", account_subject="subject-a",
         job_id="publish-job", operation_id="publish-operation",
@@ -773,7 +773,7 @@ def test_approved_scheduled_publish_requires_and_uses_trusted_upload_provenance(
 def test_approved_scheduled_publish_fails_closed_without_trusted_provenance(tmp_path):
     store = AuditApprovalStore(tmp_path / "audit.sqlite3")
     original = private_video()
-    schedule = "2026-12-30T13:30:00Z"
+    schedule = "2030-12-30T13:30:00Z"
     requested = request_publish_approval(
         store, original, tenant_id="tenant-a", account_subject="subject-a",
         job_id="publish-job", operation_id="publish-operation",
