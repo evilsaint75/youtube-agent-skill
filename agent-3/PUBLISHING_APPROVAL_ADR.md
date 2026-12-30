@@ -79,7 +79,7 @@ For videos created by this agent, scheduling eligibility must be backed by a dur
 
 For videos not uploaded and tracked by this agent, the API read response does not provide enough trustworthy history to prove the never-published condition. Do not offer scheduling for those videos in the first implementation. Immediate private-to-public publication may use a separately approved transition, but it must still require the normal exact-channel and exact-resource preconditions.
 
-The upload implementation currently projects `snippet.publishedAt` for read-back but does not establish the durable provenance record described above. This is a prerequisite gap, not a reason to weaken the scheduling check. Implement and test provenance persistence before enabling scheduling.
+The upload implementation now records an append-only provenance row after a verified private upload, provided the upload audit event was also persisted and YouTube returned a timezone-qualified `snippet.publishedAt`. The record is bound to tenant, hashed account subject, channel, video, job, deterministic upload operation ID and audit-event reference; duplicate matching writes are idempotent and conflicting writes fail closed. The integration test exercises this successful path and verifies that an unverified upload receives no provenance. Missing timestamps, audit failures and provenance-write failures leave the upload complete but unschedulable. This closes the persistence prerequisite for tracked private uploads; scheduling itself remains unimplemented, and the full negative-path and non-production validation matrix below is still required.
 
 ### 5. Failure and reconciliation
 
