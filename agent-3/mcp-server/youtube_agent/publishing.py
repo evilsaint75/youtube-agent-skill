@@ -158,3 +158,68 @@ def build_publish_approval_scope(
         "target_privacy_status": target_privacy,
         "publish_at": normalized_schedule,
     }
+
+
+
+_PUBLISH_SCOPE_FIELDS = {
+    "account_subject_hash", "channel_id", "video_id", "job_id", "operation_id",
+    "action", "expected_privacy_status", "resource_fingerprint",
+    "target_privacy_status", "publish_at",
+}
+
+
+def request_publish_approval(
+    store: Any, video: dict[str, Any], *, tenant_id: str,
+    account_subject: str, job_id: str, operation_id: str,
+    target_privacy: str, requested_by: str, publish_at: str | None = None,
+    ttl_seconds: int = 900, now: datetime | None = None,
+) -> dict[str, Any]:
+    """Create a distinct, exact-scope publication approval request in the local store.
+
+    This records an approval request only. It does not decide the request,
+    contact YouTube, or perform a video state transition.
+    """
+    scope = build_publish_approval_scope(
+        video, account_subject=account_subject, job_id=job_id,
+        operation_id=operation_id, target_privacy=target_privacy,
+        publish_at=publish_at, now=now,
+    )
+    request = store.request_approval(
+        tenant_id=tenant_id, channel_id=scope["channel_id"],
+        job_id=scope["job_id"], action="publish_video", scope=scope,
+        requested_by=requested_by, ttl_seconds=ttl_seconds,
+    )
+    return {"request": request, "scope": scope}
+
+
+def reserve_publish_approval(
+    store: Any, *, tenant_id: str, scope: dict[str, Any],
+    reserved_by: str, lease_seconds: int = 900,
+) -> str | None:
+    """Reserve only a structurally valid publication scope approved in the store."""
+    if not isinstance(scope, dict) or set(scope) != _PUBLISH_SCOPE_FIELDS:
+        raise PublishingPreconditionError("publication approval scope is incomplete or contains unknown fields")
+    for field in ("account_subject_hash", "resource_fingerprint"):
+        value = scope[field]
+        if (
+            not isinstance(value, str) or len(value) != 64
+            or any(char not in "0123456789abcdef" for char in value)
+        ):
+            raise PublishingPreconditionError(f"publication approval {field} is invalid")
+    for field in ("channel_id", "video_id", "job_id", "operation_id"):
+        value = scope[field]
+        if not isinstance(value, str) or not value.strip() or len(value) > 1024:
+            raise PublishingPreconditionError(f"publication approval {field} is invalid")
+    if (
+        scope["action"] != "publish_video"
+        or scope["expected_privacy_status"] != "private"
+        or scope["target_privacy_status"] not in {"public", "private"}
+        or (scope["target_privacy_status"] == "public" and scope["publish_at"] is not None)
+        or (scope["target_privacy_status"] == "private" and not isinstance(scope["publish_at"], str))
+    ):
+        raise PublishingPreconditionError("publication approval target is invalid")
+    return store.reserve_exact_approval(
+        tenant_id=tenant_id, channel_id=scope["channel_id"],
+        job_id=scope["job_id"], action="publish_video", scope=scope,
+        reserved_by=reserved_by, lease_seconds=lease_seconds,
+    )
