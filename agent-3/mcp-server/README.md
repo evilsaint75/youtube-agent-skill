@@ -171,8 +171,9 @@ to MCP tools. MCP `Context` metadata is not an authenticated principal and
 must not be used as one.
 
 CI pins the patched `mcp==1.30.0` runtime, asserts the resolved version, and
-audits installed dependencies with `pip-audit`. The build backend requires
-patched `setuptools>=84.1.0`. Runtime tests
+audits installed dependencies with `pip-audit` and scans Python with Bandit. RSS/Atom
+parsing uses `defusedxml`; the build backend requires patched
+`setuptools>=84.1.0`. Runtime tests
 verify FastMCP context dependency injection and explicitly assert that no
 authenticated principal or tenant identity is provided by the context API.
 The shared-service deployment boundary remains disabled.

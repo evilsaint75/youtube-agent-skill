@@ -59,7 +59,8 @@ def _ollama_request(path: str, payload: dict[str, Any] | None = None,
     data = json.dumps(payload).encode("utf-8") if payload is not None else None
     request = Request(url, data=data, headers={"Content-Type": "application/json"})
     try:
-        with urlopen(request, timeout=timeout) as response:
+        # URL is derived only from the fixed loopback OLLAMA_BASE_URL.
+        with urlopen(request, timeout=timeout) as response:  # nosec B310
             result = json.loads(response.read().decode("utf-8"))
     except (OSError, URLError, TimeoutError, json.JSONDecodeError) as exc:
         raise LocalProviderError(f"Local Ollama request failed: {exc}") from exc

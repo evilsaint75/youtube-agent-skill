@@ -9,7 +9,9 @@ import hashlib
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from urllib.parse import urljoin
-from xml.etree import ElementTree
+
+from defusedxml import ElementTree
+from defusedxml.common import DefusedXmlException
 
 from .research import (
     OperatorSuppliedSourceProvider,
@@ -73,7 +75,7 @@ def parse_feed(xml_text: str, *, feed_url: str, limit: int = 20) -> list[Researc
         raise ResearchSourceError("DTD and entity declarations are not allowed")
     try:
         root = ElementTree.fromstring(xml_text)
-    except ElementTree.ParseError as exc:
+    except (ElementTree.ParseError, DefusedXmlException) as exc:
         raise ResearchSourceError("feed is not valid XML") from exc
     root_name = _local_name(root.tag)
     if root_name == "rss":

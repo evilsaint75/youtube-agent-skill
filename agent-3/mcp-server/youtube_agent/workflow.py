@@ -265,8 +265,9 @@ class LocalWorkflowController:
         active_states = ("drafting_script", "planning_scenes", "generating_assets", "narrating", "transcribing", "rendering", "inspecting")
         placeholders = ",".join("?" for _ in active_states)
         with sqlite3.connect(self.database, timeout=10) as db:
+            # Placeholder count comes from a fixed internal tuple; all values are bound.
             rows = db.execute(
-                f"SELECT id FROM production_workflows WHERE tenant_id=? AND state IN ({placeholders}) ORDER BY created_at",
+                f"SELECT id FROM production_workflows WHERE tenant_id=? AND state IN ({placeholders}) ORDER BY created_at",  # nosec B608
                 (self.tenant_id, *active_states),
             ).fetchall()
         results = []

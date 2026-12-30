@@ -63,7 +63,8 @@ def _request_json(
         method=method,
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        # _local_url() rejects every non-loopback host before callers reach here.
+        with urllib.request.urlopen(request, timeout=timeout) as response:  # nosec B310
             result = json.loads(response.read().decode("utf-8"))
     except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
         raise ComfyLocalError(f"ComfyUI local API request failed: {exc}") from exc
@@ -274,7 +275,8 @@ def generate_local_image(
     })
     request = urllib.request.Request(f"{base_url}/api/view?{query}")
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
+        # base_url is normalized to the fixed loopback URL at function entry.
+        with urllib.request.urlopen(request, timeout=60) as response:  # nosec B310
             image_bytes = response.read()
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise ComfyLocalError(f"Could not retrieve generated image from local ComfyUI: {exc}") from exc

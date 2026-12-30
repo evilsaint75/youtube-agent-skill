@@ -6,6 +6,7 @@ This checklist separates repository-verifiable work from checks that require a h
 
 - [ ] Run the complete Ubuntu and Windows CI matrix on the exact release commit.
 - [ ] Confirm lint, compile, dependency consistency, MCP runtime registration, tests and wheel build all pass.
+- [ ] Confirm `pip-audit` reports no known dependency vulnerabilities and Bandit reports no unresolved medium/high findings.
 - [ ] Review the complete diff since the previous release candidate; confirm no secrets, local data, generated media or credentials are committed.
 - [ ] Build and install the wheel in a clean Python 3.11+ environment and run the CLI/doctor smoke checks.
 - [ ] Confirm the package version, changelog and release notes describe only capabilities present in the release commit.
