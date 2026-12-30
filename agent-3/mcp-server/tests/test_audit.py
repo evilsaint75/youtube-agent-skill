@@ -595,3 +595,48 @@ def test_publish_approval_isolated_from_upload_and_consumed_once(tmp_path):
         action="publish_video", scope=scope, consumed_by="publisher-test-replay",
     )
 
+
+def test_publish_approval_reservation_is_exclusive_and_finalizes_once(tmp_path):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    scope = {
+        "account_subject_hash": "c" * 64,
+        "channel_id": "UC123",
+        "video_id": "abcdefghijk",
+        "job_id": "job-publish-reserved",
+        "operation_id": "publish-op-reserved",
+        "action": "publish_video",
+        "expected_privacy_status": "private",
+        "resource_fingerprint": "d" * 64,
+        "target_privacy_status": "public",
+        "publish_at": None,
+    }
+    request = store.request_approval(
+        tenant_id="tenant-a", channel_id="UC123",
+        job_id="job-publish-reserved", action="publish_video",
+        scope=scope, requested_by="operator",
+    )
+    store.decide_approval(
+        request["id"], tenant_id="tenant-a", decision="approved",
+        decided_by="operator",
+    )
+
+    reservation = store.reserve_exact_approval(
+        tenant_id="tenant-a", channel_id="UC123",
+        job_id="job-publish-reserved", action="publish_video",
+        scope=scope, reserved_by="publisher-1",
+    )
+    assert reservation
+    assert store.reserve_exact_approval(
+        tenant_id="tenant-a", channel_id="UC123",
+        job_id="job-publish-reserved", action="publish_video",
+        scope=scope, reserved_by="publisher-2",
+    ) is None
+    assert store.finalize_approval_reservation(
+        reservation, consumed_by="publisher-1",
+    )
+    assert not store.reserve_exact_approval(
+        tenant_id="tenant-a", channel_id="UC123",
+        job_id="job-publish-reserved", action="publish_video",
+        scope=scope, reserved_by="publisher-replay",
+    )
+
