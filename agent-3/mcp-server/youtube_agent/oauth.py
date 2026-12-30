@@ -25,6 +25,7 @@ _ALLOWED_SCOPES = frozenset((
     YOUTUBE_READONLY_SCOPE,
     YOUTUBE_ANALYTICS_READONLY_SCOPE,
     YOUTUBE_UPLOAD_SCOPE,
+    YOUTUBE_FORCE_SSL_SCOPE,
 ))
 
 
@@ -67,8 +68,8 @@ def build_google_authorization_url(
 ) -> str:
     """Build a least-privilege Google authorization URL for a desktop client.
 
-    Only approved read-only, Analytics-read-only, upload and OIDC scopes are
-    accepted. Upload scope is never requested by default and must be an explicit
+    Only approved read-only, Analytics-read-only, upload, publishing and OIDC scopes are
+    accepted. Upload and publishing scopes are never requested by default and must be explicit
     operator choice. The caller must bind a loopback listener before building
     this URL, retain
     the verifier/state only in process memory, and open the URL in the system
