@@ -2,7 +2,7 @@
 
 **Purpose:** validate the guarded private/unlisted upload path against a real Google account and a channel explicitly designated for testing.
 
-**Status:** one live private-upload smoke test has completed successfully: the owner-authorised YouTube API returned the exact video under the intended channel with `uploadStatus=processed` and `privacyStatus=private`. The test asset remains private and was not deleted. This is not the full dedicated non-production validation described below; retry, interruption, failure and duplicate-prevention scenarios remain outstanding. CI still uses synthetic responses and does not contact YouTube.
+**Status:** one live private-upload smoke test has completed successfully: the owner-authorised YouTube API returned the exact video under the intended channel with `uploadStatus=processed` and `privacyStatus=private`. The test asset remains private and was not deleted. The successful upload path and local credential cleanup have been exercised against the operator-authorised account. Interrupted-transfer recovery, changed-file/metadata rejection and replay prevention have automated synthetic-response coverage; they have not yet been exercised against a second live YouTube upload. CI does not contact YouTube.
 ## Recorded live result (2026-12-30)
 
 - The verified private upload was initiated on 2026-12-28 using software commit `390447cace0da57156b28357f941b53c8ff40e1a`.
@@ -10,7 +10,8 @@
 - The local audit records an exact-scope approval, interactive terminal confirmation after Google OIDC sign-in, one-time approval consumption and a completed private upload.
 - On 2026-12-30, the stored OS-vault credential was refreshed and the owner API readback matched the approved channel, title, description, tags, category, made-for-kids declaration and private visibility. YouTube reported `uploadStatus=processed` and `processingStatus=succeeded`.
 - The completed job has no remaining resumable-session capability or channel-index entry in the OS vault. The video remains private; no public publication or schedule was created.
-- This confirms the successful upload path only. Live interruption/resume, source or metadata mutation, replay-attempt and disconnect-cleanup checks remain outstanding.
+- After validation, `disconnect_google_channel` removed the selected channel refresh credential from the OS vault. No resumable session index existed; zero session entries needed deletion. The Google OAuth grant itself was not remotely revoked.
+- This confirms the successful upload path and local disconnect cleanup. Live interruption/resume, source or metadata mutation and replay attempts against a second YouTube upload remain outstanding.
 
 ## Preconditions
 
@@ -53,6 +54,18 @@ The completed live smoke test confirms that an approved private upload can be re
 5. Invoke `upload_youtube_video_private_unlisted` with the same `account_subject`, `channel_id`, `job_id`, `video_path`, title, description, tags, `privacy_status="private"` and `made_for_kids=False`.
 6. Confirm the tool reports a video ID, `privacy_status="private"`, `scheduled=False`, `publicly_published=False` and an audit record.
 7. Open YouTube Studio directly and verify the uploaded video is private and belongs to the intended test channel. Do not change it to public or schedule it.
+
+## Automated recovery coverage (synthetic responses)
+
+The Windows and Ubuntu CI suites exercise these paths without contacting YouTube:
+
+- Reconcile the server-accepted byte range after a simulated interruption and continue from that offset.
+- Reject changed source bytes before sending upload data; transfer uses an immutable approved snapshot if the path changes mid-transfer.
+- Bind resumable sessions to the exact approval scope, rejecting changed metadata or job scope.
+- Consume an exact approval once and reject replay after completion; verify a fresh approval is required for a new upload.
+- Clear indexed resumable-session references before deleting a channel credential, with failure/rollback coverage for session storage.
+
+These tests do not replace a second live interruption/recovery upload.
 
 ## Failure and recovery checks
 

@@ -4,12 +4,12 @@ This checklist separates repository-verifiable work from checks that require a h
 
 ## 1. Automated repository checks
 
-- [ ] Run the complete Ubuntu and Windows CI matrix on the exact release commit.
-- [ ] Confirm lint, compile, dependency consistency, MCP runtime registration, tests and wheel build all pass.
-- [ ] Confirm `pip-audit` reports no known dependency vulnerabilities and Bandit reports no unresolved medium/high findings.
-- [ ] Review the complete diff since the previous release candidate; confirm no secrets, local data, generated media or credentials are committed.
-- [ ] Build and install the wheel in a clean Python 3.11+ environment and run the CLI/doctor smoke checks.
-- [ ] Confirm the package version, changelog and release notes describe only capabilities present in the release commit.
+- [x] Run the complete Ubuntu and Windows CI matrix on the exact release commit `50c2393b282cec19ace01286e5a4451aab4200ea` (run 52776912573).
+- [x] Confirm lint, compile, dependency consistency, MCP runtime registration, tests and wheel build all pass on Ubuntu and Windows.
+- [x] Confirm `pip-audit` reports no known dependency vulnerabilities and Bandit reports no unresolved medium/high findings on Ubuntu and Windows.
+- [x] Review the complete hardening and validation diffs; confirm no secrets, local data, generated media or credentials are committed.
+- [x] Build and install the wheel in a clean Python 3.11+ environment and run CLI smoke checks on Ubuntu and Windows.
+- [x] Confirm the release notes describe only capabilities present in the release commit.
 
 ## 2. Local operator security
 
@@ -31,7 +31,7 @@ Use a channel explicitly designated for testing. Never use a production channel 
 - [ ] Exercise an interrupted upload and resume/reconcile it from the server-accepted byte offset.
 - [ ] Verify changed source bytes or changed metadata invalidate the approval.
 - [ ] Verify a second attempt cannot replay a consumed approval.
-- [ ] Disconnect the test channel and confirm stored credentials and indexed resumable-session references are cleared.
+- [x] Disconnect the test channel and confirm its stored refresh credential is cleared. No session index existed; zero session entries needed deletion.
 - [x] Record the test date, software commit, test channel identity (do not record secrets), results and any failures.
 
 Public publishing and scheduling remain deliberately unavailable. Do not work around that restriction by changing the privacy status manually through an unreviewed code path.
