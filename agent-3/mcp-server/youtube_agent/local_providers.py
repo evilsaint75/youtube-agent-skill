@@ -17,7 +17,7 @@ from urllib.error import URLError
 from urllib.request import Request, urlopen
 
 OLLAMA_BASE_URL = "http://127.0.0.1:11434"
-DEFAULT_LOCAL_MODEL = "qwen3.5:4b"
+DEFAULT_LOCAL_MODEL = "qwen3.5:9b-q4_K_M"
 MAX_SCRIPT_CHARS = 50_000
 MAX_NARRATION_CHARS = 30_000
 
@@ -143,7 +143,7 @@ class OllamaLocalTextProvider:
                 "messages": messages,
                 "stream": False,
                 "think": False,
-                "options": {"num_predict": max_tokens, "num_ctx": 4096},
+                "options": {"num_predict": max_tokens, "num_ctx": 32768},
             },
             timeout=timeout,
         )

@@ -99,7 +99,7 @@ The local runtimes are free to use or included with the operating system. Model 
 
 The Agent 3.0 development environment uses Python 3.11+, local FFmpeg/FFprobe, and the operating system's built-in offline speech engine where available. Ollama is an optional free local runtime. On Windows, set the user environment variables OLLAMA_NO_CLOUD=1 and OLLAMA_HOST=127.0.0.1:11434 before starting the Ollama desktop application; on macOS, start it with those variables in the shell.
 
-Check installed models with ollama list. The default local script model is qwen3.5:4b. A model must already appear in ollama list; the adapter checks the local model list before every generation and rejects anything not installed. Agent 3.0 never downloads a model or calls a cloud model.
+Check installed models with ollama list. The default local script model is qwen3.5:9b-q4_K_M (Q4_K_M quantisation); generation uses a 32K context by default. This larger model needs more RAM and may run mostly on CPU on systems with small VRAM. A model must already appear in ollama list; the adapter checks the local model list before every generation and rejects anything not installed. Agent 3.0 never downloads a model or calls a cloud model.
 
 ## Python setup
 

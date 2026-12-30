@@ -26,22 +26,22 @@ def test_ollama_provider_uses_fixed_local_endpoint(monkeypatch):
     def fake_urlopen(request, timeout):
         seen.setdefault("urls", []).append(request.full_url)
         if request.full_url.endswith("/api/tags"):
-            return Response({"models": [{"name": "qwen3.5:4b"}]})
+            return Response({"models": [{"name": "qwen3.5:9b-q4_K_M"}]})
         seen["payload"] = json.loads(request.data.decode())
         return Response({"message": {"content": "A local draft"}})
 
     monkeypatch.setattr(providers, "urlopen", fake_urlopen)
-    result = providers.OllamaLocalTextProvider("qwen3.5:4b").generate("Write a hook")
+    result = providers.OllamaLocalTextProvider("qwen3.5:9b-q4_K_M").generate("Write a hook")
     assert result == "A local draft"
     assert seen["urls"] == [
         "http://127.0.0.1:11434/api/tags",
         "http://127.0.0.1:11434/api/chat",
     ]
-    assert seen["payload"]["model"] == "qwen3.5:4b"
+    assert seen["payload"]["model"] == "qwen3.5:9b-q4_K_M"
     assert seen["payload"]["stream"] is False
     assert seen["payload"]["think"] is False
     assert seen["payload"]["options"]["num_predict"] == 1200
-    assert seen["payload"]["options"]["num_ctx"] == 4096
+    assert seen["payload"]["options"]["num_ctx"] == 32768
 
 
 def test_ollama_refuses_models_not_installed_locally(monkeypatch):
@@ -80,7 +80,7 @@ def test_ollama_generation_rejects_empty_prompt():
 def test_local_status_reports_zero_cost_and_no_paid_fallback(monkeypatch):
     monkeypatch.setattr(
         providers, "_ollama_request",
-        lambda *args, **kwargs: {"models": [{"name": "qwen3.5:4b"}]},
+        lambda *args, **kwargs: {"models": [{"name": "qwen3.5:9b-q4_K_M"}]},
     )
     monkeypatch.setattr(
         providers.shutil, "which",
@@ -90,7 +90,7 @@ def test_local_status_reports_zero_cost_and_no_paid_fallback(monkeypatch):
     assert status["incremental_cost"] == 0
     assert status["paid_fallback"] is False
     assert status["hosted_provider_calls"] is False
-    assert status["ollama_models"] == ["qwen3.5:4b"]
+    assert status["ollama_models"] == ["qwen3.5:9b-q4_K_M"]
     assert status["tts_provider"] == "macos-say"
 
 
