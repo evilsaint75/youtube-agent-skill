@@ -11,7 +11,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 _API_ROOT = "https://www.googleapis.com/youtube/v3/"
@@ -124,10 +124,10 @@ def update_video_status(
             raise YouTubeReadError("Scheduled publication timestamp is invalid")
         try:
             parsed_publish_at = datetime.fromisoformat(publish_at.replace("Z", "+00:00"))
-            current_time = now or datetime.now(timezone.utc)
+            current_time = now or datetime.now(UTC)
             if current_time.tzinfo is None or current_time.utcoffset() is None:
                 raise ValueError("current time must be timezone-aware")
-            if parsed_publish_at < current_time.astimezone(timezone.utc) + timedelta(minutes=10):
+            if parsed_publish_at < current_time.astimezone(UTC) + timedelta(minutes=10):
                 raise ValueError("schedule is not sufficiently far in the future")
         except (ValueError, TypeError):
             raise YouTubeReadError(
