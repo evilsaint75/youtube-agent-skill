@@ -3,6 +3,14 @@
 **Purpose:** validate the guarded private/unlisted upload path against a real Google account and a channel explicitly designated for testing.
 
 **Status:** one live private-upload smoke test has completed successfully: the owner-authorised YouTube API returned the exact video under the intended channel with `uploadStatus=processed` and `privacyStatus=private`. The test asset remains private and was not deleted. This is not the full dedicated non-production validation described below; retry, interruption, failure and duplicate-prevention scenarios remain outstanding. CI still uses synthetic responses and does not contact YouTube.
+## Recorded live result (2026-12-30)
+
+- The verified private upload was initiated on 2026-12-28 using software commit `390447cace0da57156b28357f941b53c8ff40e1a`.
+- The target was the operator-designated non-production channel. Its identity was checked against the authenticated owner API; the exact channel ID, video ID and file hash remain in the operator-local audit store and are intentionally omitted here.
+- The local audit records an exact-scope approval, interactive terminal confirmation after Google OIDC sign-in, one-time approval consumption and a completed private upload.
+- On 2026-12-30, the stored OS-vault credential was refreshed and the owner API readback matched the approved channel, title, description, tags, category, made-for-kids declaration and private visibility. YouTube reported `uploadStatus=processed` and `processingStatus=succeeded`.
+- The completed job has no remaining resumable-session capability or channel-index entry in the OS vault. The video remains private; no public publication or schedule was created.
+- This confirms the successful upload path only. Live interruption/resume, source or metadata mutation, replay-attempt and disconnect-cleanup checks remain outstanding.
 
 ## Preconditions
 

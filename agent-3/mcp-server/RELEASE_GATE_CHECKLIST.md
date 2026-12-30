@@ -23,16 +23,16 @@ This checklist separates repository-verifiable work from checks that require a h
 
 Use a channel explicitly designated for testing. Never use a production channel or publish a public video during this validation.
 
-- [ ] Connect the test Google account and verify the selected channel identity.
-- [ ] Verify read-only channel and video metadata access.
-- [ ] Verify upload-scope consent is separate from default sign-in.
-- [ ] Upload a harmless test asset as **private**, using the exact-hash approval workflow.
-- [ ] Verify the resulting video ID, owning channel, metadata and private privacy state in YouTube Studio/API.
+- [x] Connect the test Google account and verify the selected channel identity.
+- [x] Verify read-only channel and video metadata access.
+- [x] Verify upload-scope consent is separate from default sign-in.
+- [x] Upload a harmless test asset as **private**, using the exact-hash approval workflow.
+- [x] Verify the resulting video ID, owning channel, metadata and private privacy state in YouTube Studio/API.
 - [ ] Exercise an interrupted upload and resume/reconcile it from the server-accepted byte offset.
 - [ ] Verify changed source bytes or changed metadata invalidate the approval.
 - [ ] Verify a second attempt cannot replay a consumed approval.
 - [ ] Disconnect the test channel and confirm stored credentials and indexed resumable-session references are cleared.
-- [ ] Record the test date, software commit, test channel identity (do not record secrets), results and any failures.
+- [x] Record the test date, software commit, test channel identity (do not record secrets), results and any failures.
 
 Public publishing and scheduling remain deliberately unavailable. Do not work around that restriction by changing the privacy status manually through an unreviewed code path.
 
