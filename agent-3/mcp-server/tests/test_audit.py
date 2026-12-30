@@ -574,6 +574,18 @@ def test_publish_approval_isolated_from_upload_and_consumed_once(tmp_path):
         tenant_id="tenant-a", channel_id="UC123", job_id="job-publish",
         action="upload_private", scope=scope,
     )
+    assert not store.has_exact_approval(
+        tenant_id="tenant-b", channel_id="UC123", job_id="job-publish",
+        action="publish_video", scope=scope,
+    )
+    assert not store.has_exact_approval(
+        tenant_id="tenant-a", channel_id="UC-other", job_id="job-publish",
+        action="publish_video", scope=scope,
+    )
+    assert not store.has_exact_approval(
+        tenant_id="tenant-a", channel_id="UC123", job_id="job-publish",
+        action="publish_video", scope={**scope, "publish_at": "2027-01-03T12:00:00Z"},
+    )
     assert store.claim_exact_approval(
         tenant_id="tenant-a", channel_id="UC123", job_id="job-publish",
         action="publish_video", scope=scope, consumed_by="publisher-test",
