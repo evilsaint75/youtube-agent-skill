@@ -47,6 +47,7 @@ See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) for the binding project rules, [S
 | Verified private-upload provenance | Implemented; append-only tenant/account/channel/video-bound record tied to the upload audit event; only verified private uploads with a trusted timestamp qualify; scheduling remains disabled |
 | Live private upload smoke test | Passed once on an owner-controlled channel; the test video remains private pending operator cleanup |
 | Full non-production upload failure/recovery validation | Outstanding; interruption, retry, ambiguous-result and duplicate-prevention scenarios still need live validation |
+| Publishing transition safety primitives | Implemented as side-effect-free timestamp validation, resource fingerprinting and strict status-body construction; missing writable status fields fail closed; not connected to an API write |
 | Public publishing and scheduling | Not implemented; a separate exact-scope approval design exists, but no public side-effect tool is enabled |
 | Local worker execution, leases, retries and audit events | Implemented for a single host; not a distributed durable queue |
 | Local worker session supervision | Implemented with Windows Task Scheduler and Linux systemd user-service installers; host operation remains operator-managed |
