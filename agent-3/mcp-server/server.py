@@ -1568,6 +1568,29 @@ def clear_youtube_upload_session(
     }
 
 
+def _record_verified_private_upload_provenance(
+    audit_store: Any, *, audit_recorded: bool, verified: bool,
+    privacy_status: str, published_at: Any, audit_event: dict[str, Any] | None,
+    tenant_id: str, account_subject: str, channel_id: str, video_id: str, job_id: str,
+) -> tuple[bool, str | None]:
+    """Persist scheduling provenance only after a fully audited private upload."""
+    if (
+        not audit_recorded or not verified or privacy_status != "private"
+        or not isinstance(published_at, str) or not published_at.strip()
+        or not isinstance(audit_event, dict) or not audit_event.get("id")
+    ):
+        return False, None
+    try:
+        record = audit_store.record_upload_provenance(
+            tenant_id=tenant_id, account_subject=account_subject,
+            channel_id=channel_id, video_id=video_id, job_id=job_id,
+            published_at=published_at, operation_id=f"{job_id}:{video_id}",
+            audit_reference=audit_event["id"],
+        )
+        return bool(record), None
+    except Exception as exc:  # noqa: BLE001 - upload remains complete but unschedulable
+        return False, type(exc).__name__
+
 @mcp.tool()
 def upload_youtube_video_private_unlisted(
     account_subject: str,
@@ -1794,27 +1817,21 @@ def upload_youtube_video_private_unlisted(
             "Upload completed, but its audit event could not be recorded: "
             + type(exc).__name__
         )
-    result["upload_provenance_recorded"] = False
-    if (
-        result.get("audit_recorded")
-        and verified
-        and metadata.privacy_status == "private"
-        and isinstance(result["published_at"], str)
-    ):
-        try:
-            provenance = audit_store.record_upload_provenance(
-                tenant_id=JOB_TENANT_ID,
-                account_subject=account_subject,
-                channel_id=channel_id,
-                video_id=uploaded.video_id,
-                job_id=job_id,
-                published_at=result["published_at"],
-                operation_id=f"{job_id}:{uploaded.video_id}",
-                audit_reference=audit_event["id"],
-            )
-            result["upload_provenance_recorded"] = bool(provenance)
-        except Exception as exc:  # noqa: BLE001 - fail closed; upload remains complete but cannot be scheduled
-            result["provenance_warning"] = type(exc).__name__
+    (
+        result["upload_provenance_recorded"],
+        provenance_warning,
+    ) = _record_verified_private_upload_provenance(
+        audit_store,
+        audit_recorded=result.get("audit_recorded", False),
+        verified=verified,
+        privacy_status=metadata.privacy_status,
+        published_at=result.get("published_at"),
+        audit_event=audit_event if result.get("audit_recorded") else None,
+        tenant_id=JOB_TENANT_ID, account_subject=account_subject,
+        channel_id=channel_id, video_id=uploaded.video_id, job_id=job_id,
+    )
+    if provenance_warning:
+        result["provenance_warning"] = provenance_warning
     return result
 
 
