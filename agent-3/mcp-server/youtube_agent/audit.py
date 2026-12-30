@@ -217,7 +217,7 @@ class AuditApprovalStore:
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
             audit = db.execute(
-                """SELECT tenant_id, channel_id, job_id, action, outcome
+                """SELECT tenant_id, channel_id, job_id, action, outcome, details_json
                    FROM audit_events WHERE id = ?""",
                 (audit_reference,),
             ).fetchone()
@@ -228,6 +228,7 @@ class AuditApprovalStore:
                 or audit["job_id"] != job_id
                 or audit["action"] != "youtube.upload.private_unlisted"
                 or audit["outcome"] != "uploaded_verified"
+                or json.loads(audit["details_json"]).get("video_id") != video_id
             ):
                 raise ValueError("upload provenance must reference its matching verified upload audit event")
             existing = db.execute(
