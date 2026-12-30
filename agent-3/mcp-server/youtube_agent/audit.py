@@ -216,6 +216,20 @@ class AuditApprovalStore:
         }
         with self._connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            audit = db.execute(
+                """SELECT tenant_id, channel_id, job_id, action, outcome
+                   FROM audit_events WHERE id = ?""",
+                (audit_reference,),
+            ).fetchone()
+            if (
+                audit is None
+                or audit["tenant_id"] != tenant_id
+                or audit["channel_id"] != channel_id
+                or audit["job_id"] != job_id
+                or audit["action"] != "youtube.upload.private_unlisted"
+                or audit["outcome"] != "uploaded_verified"
+            ):
+                raise ValueError("upload provenance must reference its matching verified upload audit event")
             existing = db.execute(
                 """SELECT * FROM upload_provenance
                    WHERE tenant_id = ? AND account_subject_hash = ?
@@ -223,7 +237,7 @@ class AuditApprovalStore:
                 (tenant_id, subject_hash, channel_id, video_id),
             ).fetchone()
             if existing is not None:
-                comparable = ("job_id", "published_at", "operation_id")
+                comparable = ("job_id", "published_at", "operation_id", "audit_reference")
                 if any(existing[key] != record[key] for key in comparable):
                     raise ValueError("conflicting upload provenance already exists")
                 return {key: existing[key] for key in record}
