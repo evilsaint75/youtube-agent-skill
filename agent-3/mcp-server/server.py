@@ -11,6 +11,7 @@ import os
 import sqlite3
 import threading
 import time
+from uuid import uuid4
 from pathlib import Path
 from typing import Any
 
@@ -674,6 +675,34 @@ def create_work_item(channel_id: str, kind: str, payload_json: str,
     else:
         result["audit_recorded"] = True
         result["audit_actor_authenticated"] = False
+        # Scheduling provenance is recorded only for a verified private upload
+        # with YouTube's timezone-qualified original publishedAt value. The
+        # immutable store binds it to this account, channel and video.
+        if (
+            verified
+            and metadata.privacy_status == "private"
+            and isinstance(result["published_at"], str)
+            and hasattr(audit_store, "record_upload_provenance")
+        ):
+            try:
+                provenance = audit_store.record_upload_provenance(
+                    tenant_id=JOB_TENANT_ID,
+                    account_subject=account_subject,
+                    channel_id=channel_id,
+                    video_id=uploaded.video_id,
+                    job_id=job_id,
+                    published_at=result["published_at"],
+                    operation_id=str(uuid4()),
+                    audit_reference=result["audit_recorded"] and audit_store.list_events(
+                        tenant_id=JOB_TENANT_ID, channel_id=channel_id, job_id=job_id, limit=1
+                    )[0]["id"],
+                )
+                result["upload_provenance_recorded"] = bool(provenance)
+            except Exception as exc:  # noqa: BLE001 - fail closed; upload remains complete but cannot be scheduled
+                result["upload_provenance_recorded"] = False
+                result["provenance_warning"] = type(exc).__name__
+        else:
+            result["upload_provenance_recorded"] = False
     return result
 
 
@@ -1748,6 +1777,7 @@ def upload_youtube_video_private_unlisted(
         "video_processing_status": verified_video.get("processing_status") if verified_video else None,
         "video_processing_failure_reason": verified_video.get("processing_failure_reason") if verified_video else None,
         "video_id": uploaded.video_id,
+        "published_at": verified_video.get("published_at") if verified_video else None,
         "channel_id": channel_id,
         "job_id": job_id,
         "privacy_status": uploaded.privacy_status,
