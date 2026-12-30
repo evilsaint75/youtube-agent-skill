@@ -599,6 +599,46 @@ def test_approved_publish_orchestrator_consumes_exact_approval_after_readback(tm
     ) is None
 
 
+def test_approved_publish_orchestrator_keeps_reservation_if_consumption_fails(tmp_path):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    original = private_video()
+    requested = request_publish_approval(
+        store, original, tenant_id="tenant-a", account_subject="subject-a",
+        job_id="job-a", operation_id="op-a", target_privacy="public",
+        requested_by="operator", now=NOW,
+    )
+    store.decide_approval(
+        requested["request"]["id"], tenant_id="tenant-a",
+        decision="approved", decided_by="operator",
+    )
+
+    class FinalizationFailureStore:
+        def __getattr__(self, name):
+            return getattr(store, name)
+
+        def finalize_approval_reservation(self, reservation, *, consumed_by):
+            return False
+
+    reads = [original, original, private_video(privacy_status="public")]
+    updates = []
+    result = execute_approved_publish_transition(
+        FinalizationFailureStore(), tenant_id="tenant-a", scope=requested["scope"],
+        account_subject="subject-a", reserved_by="publisher",
+        granted_scopes=["https://www.googleapis.com/auth/youtube.force-ssl"],
+        read_video=lambda video_id: reads.pop(0),
+        update_video=lambda body: updates.append(body), now=NOW,
+    )
+    assert result == {
+        "outcome": "manual_intervention",
+        "reason": "approval_finalization_failed",
+    }
+    assert len(updates) == 1
+    assert reserve_publish_approval(
+        store, tenant_id="tenant-a", scope=requested["scope"],
+        reserved_by="replay",
+    ) is None
+
+
 def test_approved_publish_orchestrator_keeps_ambiguous_approval_reserved(tmp_path):
     store = AuditApprovalStore(tmp_path / "audit.sqlite3")
     original = private_video()
