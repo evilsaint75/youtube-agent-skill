@@ -66,6 +66,88 @@ def _get_json(
     return payload
 
 
+
+_YOUTUBE_FORCE_SSL_SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl"
+_STATUS_UPDATE_KEYS = {
+    "privacyStatus", "publishAt", "embeddable", "license",
+    "publicStatsViewable", "selfDeclaredMadeForKids",
+}
+
+
+def update_video_status(
+    body: dict[str, Any],
+    access_token: str,
+    granted_scopes: tuple[str, ...],
+    *,
+    opener: Callable[..., Any] | None = None,
+) -> dict[str, Any]:
+    """Perform one tightly constrained videos.update status request.
+
+    This transport primitive is intentionally not connected to any MCP tool or
+    publication workflow. Callers must supply verified granted scopes; the
+    upload-only OAuth scope is not sufficient. No retries or redirects occur.
+    """
+    if not isinstance(access_token, str) or not access_token or len(access_token) > 16384:
+        raise YouTubeReadError("Google access token is invalid")
+    if (
+        not isinstance(granted_scopes, tuple)
+        or _YOUTUBE_FORCE_SSL_SCOPE not in granted_scopes
+    ):
+        raise YouTubeReadError("YouTube force-SSL OAuth scope is required")
+    if not isinstance(body, dict) or set(body) != {"id", "status"}:
+        raise YouTubeReadError("Video status update body is invalid")
+    video_id, status = body.get("id"), body.get("status")
+    if (
+        not isinstance(video_id, str)
+        or not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id)
+        or not isinstance(status, dict)
+        or set(status) - _STATUS_UPDATE_KEYS
+        or status.get("privacyStatus") not in {"private", "public"}
+        or not isinstance(status.get("embeddable"), bool)
+        or not isinstance(status.get("publicStatsViewable"), bool)
+        or not isinstance(status.get("selfDeclaredMadeForKids"), bool)
+        or status.get("license") not in {"youtube", "creativeCommon"}
+    ):
+        raise YouTubeReadError("Video status update body is invalid")
+    publish_at = status.get("publishAt")
+    if status["privacyStatus"] == "public" and publish_at is not None:
+        raise YouTubeReadError("Immediate publication cannot include publishAt")
+    if publish_at is not None and (
+        not isinstance(publish_at, str)
+        or not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z", publish_at)
+    ):
+        raise YouTubeReadError("Scheduled publication timestamp is invalid")
+    request = urllib.request.Request(
+        _API_ROOT + "videos?part=status",
+        data=json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode("utf-8"),
+        headers={
+            "Accept": "application/json",
+            "Content-Type": "application/json; charset=utf-8",
+            "Authorization": f"Bearer {access_token}",
+        },
+        method="PUT",
+    )
+    if opener is None:
+        opener = urllib.request.build_opener(_NoRedirectHandler()).open
+    try:
+        response = opener(request, timeout=_TIMEOUT_SECONDS)
+        with response:
+            raw = response.read(_MAX_RESPONSE_BYTES + 1)
+            response_status = getattr(response, "status", 200)
+    except urllib.error.HTTPError:
+        raise YouTubeReadError("YouTube API rejected the status update") from None
+    except Exception:  # noqa: BLE001 - sanitize all transport failures
+        raise YouTubeReadError("YouTube API status update failed") from None
+    if response_status != 200 or len(raw) > _MAX_RESPONSE_BYTES:
+        raise YouTubeReadError("YouTube API status update response was invalid or too large")
+    try:
+        result = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise YouTubeReadError("YouTube API status update response was not valid JSON") from None
+    if not isinstance(result, dict) or result.get("id") != video_id:
+        raise YouTubeReadError("YouTube API status update read-back identity was invalid")
+    return {"video_id": video_id, "status": result.get("status")}
+
 def get_channel_details(
     channel_id: str,
     access_token: str,
