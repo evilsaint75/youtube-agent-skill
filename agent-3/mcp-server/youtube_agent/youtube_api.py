@@ -11,7 +11,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 _API_ROOT = "https://www.googleapis.com/youtube/v3/"
@@ -81,6 +81,7 @@ def update_video_status(
     granted_scopes: tuple[str, ...],
     *,
     opener: Callable[..., Any] | None = None,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
     """Perform one tightly constrained videos.update status request.
 
@@ -122,13 +123,16 @@ def update_video_status(
         ):
             raise YouTubeReadError("Scheduled publication timestamp is invalid")
         try:
-            parsed_publish_at = datetime.fromisoformat(
-                publish_at
-            )
-        except ValueError:
-            raise YouTubeReadError("Scheduled publication timestamp is invalid") from None
-        if parsed_publish_at.utcoffset() is None:
-            raise YouTubeReadError("Scheduled publication timestamp is invalid")
+            parsed_publish_at = datetime.fromisoformat(publish_at.replace("Z", "+00:00"))
+            current_time = now or datetime.now(timezone.utc)
+            if current_time.tzinfo is None or current_time.utcoffset() is None:
+                raise ValueError("current time must be timezone-aware")
+            if parsed_publish_at < current_time.astimezone(timezone.utc) + timedelta(minutes=10):
+                raise ValueError("schedule is not sufficiently far in the future")
+        except (ValueError, TypeError):
+            raise YouTubeReadError(
+                "Scheduled publication timestamp must be at least 10 minutes in the future"
+            ) from None
     request = urllib.request.Request(
         _API_ROOT + "videos?part=status",
         data=json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode("utf-8"),
