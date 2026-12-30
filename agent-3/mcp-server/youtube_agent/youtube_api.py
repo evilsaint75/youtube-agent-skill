@@ -123,7 +123,7 @@ def update_video_status(
         ):
             raise YouTubeReadError("Scheduled publication timestamp is invalid")
         try:
-            parsed_publish_at = datetime.fromisoformat(publish_at.replace("Z", "+00:00"))
+            parsed_publish_at = datetime.fromisoformat(publish_at)
             current_time = now or datetime.now(UTC)
             if current_time.tzinfo is None or current_time.utcoffset() is None:
                 raise ValueError("current time must be timezone-aware")
