@@ -182,6 +182,11 @@ def classify_publish_reconciliation(
         or video.get("channel_id") != scope.get("channel_id")
     ):
         return "manual_intervention"
+    approved_baseline = dict(video)
+    approved_baseline["privacy_status"] = "private"
+    approved_baseline["publish_at"] = None
+    if video_resource_fingerprint(approved_baseline) != scope.get("resource_fingerprint"):
+        return "manual_intervention"
     target = scope.get("target_privacy_status")
     schedule = scope.get("publish_at")
     if target == "public" and schedule is None:
