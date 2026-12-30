@@ -550,3 +550,13 @@ def test_execute_publish_transition_requires_successful_readback():
     )
     assert result == {"outcome": "manual_intervention", "reason": "readback_failed"}
     assert len(calls) == 1
+
+
+def test_publish_reconciliation_fails_closed_on_malformed_readback():
+    original = private_video()
+    scope = build_publish_approval_scope(
+        original, account_subject="subject-a", job_id="job-a",
+        operation_id="op-a", target_privacy="public", now=NOW,
+    )
+    malformed = private_video(description=float("nan"), privacy_status="public")
+    assert classify_publish_reconciliation(malformed, scope=scope) == "manual_intervention"
