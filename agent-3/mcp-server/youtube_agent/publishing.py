@@ -406,3 +406,52 @@ def reserve_publish_approval(
         job_id=scope["job_id"], action="publish_video", scope=scope,
         reserved_by=reserved_by, lease_seconds=lease_seconds,
     )
+
+
+def execute_approved_publish_transition(
+    store: Any, *, tenant_id: str, scope: dict[str, Any],
+    account_subject: str, reserved_by: str, granted_scopes: tuple[str, ...] | list[str],
+    read_video: Any, update_video: Any, now: datetime | None = None,
+) -> dict[str, Any]:
+    """Execute one exact approved transition through reservation and verified read-back.
+
+    This is an injected, testable orchestration boundary, not a user-facing tool.
+    The caller must supply an authenticated identity, the actual OAuth grant,
+    and transport callbacks bound to that same account. Ambiguous outcomes keep
+    the approval reservation locked for manual reconciliation; only failures
+    proven to occur before a write release it.
+    """
+    if not isinstance(granted_scopes, (tuple, list)) or "https://www.googleapis.com/auth/youtube.force-ssl" not in granted_scopes:
+        raise PublishingPreconditionError("explicit youtube.force-ssl OAuth grant is required")
+    if not callable(read_video) or not callable(update_video):
+        raise PublishingPreconditionError("read and update callbacks are required")
+    reservation = reserve_publish_approval(
+        store, tenant_id=tenant_id, scope=scope, reserved_by=reserved_by,
+    )
+    if not reservation:
+        return {"outcome": "not_authorized", "reason": "exact_approval_unavailable"}
+    try:
+        baseline = read_video(scope["video_id"])
+        validate_publish_precondition(
+            baseline, scope=scope, account_subject=account_subject, now=now,
+        )
+        if scope["target_privacy_status"] == "private":
+            require_trusted_schedule_provenance(
+                store, baseline, tenant_id=tenant_id, account_subject=account_subject,
+            )
+    except Exception:  # noqa: BLE001 - preflight is before any remote write
+        store.release_approval_reservation(reservation)
+        return {"outcome": "manual_intervention", "reason": "preflight_failed"}
+    result = execute_publish_transition(
+        scope=scope, account_subject=account_subject,
+        read_video=read_video, update_video=update_video, now=now,
+    )
+    if result.get("outcome") == "completed":
+        if store.finalize_approval_reservation(reservation, consumed_by=reserved_by):
+            return result
+        return {"outcome": "manual_intervention", "reason": "approval_finalization_failed"}
+    if result.get("reason") in {"precondition_read_failed", "precondition_mismatch"}:
+        store.release_approval_reservation(reservation)
+    # After the update callback might have run, never release: the remote
+    # outcome may be ambiguous and a second attempt could publish twice.
+    return result
