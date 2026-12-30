@@ -16,7 +16,8 @@ This checklist separates repository-verifiable work from checks that require a h
 - [ ] Complete independent review of the threat model and verify all host accounts, filesystem ACLs, keyring configuration and backup locations.
 - [x] Inspect the connected Windows validation host's repository root, MCP server directory, default SQLite database and database directory ACLs. The observed ACL entries grant FullControl only to SYSTEM, local Administrators and the current operator; no broad Users/Everyone entry was present. This is a point-in-time inspection, not a review of every project or backup path.
 - [x] Confirm the active Python keyring backend on the Windows validation host is `keyring.backends.Windows.WinVaultKeyring`. This identifies the configured backend; it does not independently verify Credential Manager ACLs, backup exposure or remote revocation.
-- [ ] Confirm the MCP server is started only over local stdio. Do not expose it through an unauthenticated network transport.
+- [x] Verify the server startup guard accepts `stdio` and rejects `sse`, `streamable-http`, `http` and `authenticated_shared` mode in a direct Windows check. The source defaults to `stdio` and fails closed for network transports.
+- [ ] Inspect the actual external MCP client launch configuration and verify it invokes this server only through stdio; repository source checks cannot establish the operator client configuration.
 - [x] At the 2026-12-30 host inspection time, no Agent 3 process and no Python-owned TCP listening socket were present. This is a point-in-time observation only; it does not prove the server launch configuration is restricted to stdio.
 - [ ] Independently verify OAuth refresh tokens and resumable session URLs remain in the supported OS credential vault; verify no plaintext fallback or secret logging.
 - [ ] Confirm the YouTube upload scope is separately consented and upload approval is exact, expiring and single-use.
