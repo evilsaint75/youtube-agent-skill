@@ -160,6 +160,48 @@ def build_publish_approval_scope(
     }
 
 
+
+def require_trusted_schedule_provenance(
+    store: Any, video: dict[str, Any], *, tenant_id: str,
+    account_subject: str,
+) -> dict[str, Any]:
+    """Require the agent's immutable upload baseline before scheduling a video."""
+    if not isinstance(video, dict):
+        raise PublishingPreconditionError("current video resource is invalid")
+    channel_id, video_id = video.get("channel_id"), video.get("video_id")
+    current_published_at = video.get("published_at")
+    if (
+        not isinstance(channel_id, str) or not channel_id
+        or not isinstance(video_id, str) or not video_id
+        or not isinstance(current_published_at, str) or not current_published_at
+    ):
+        raise PublishingPreconditionError("video identity and original publication timestamp are required")
+    if video.get("privacy_status") != "private" or video.get("publish_at") not in (None, ""):
+        raise PublishingPreconditionError("scheduling requires an unscheduled private video")
+    try:
+        current_timestamp = datetime.fromisoformat(current_published_at)
+    except ValueError:
+        raise PublishingPreconditionError("video publication timestamp is invalid") from None
+    if current_timestamp.tzinfo is None or current_timestamp.utcoffset() is None:
+        raise PublishingPreconditionError("video publication timestamp must include a timezone")
+    provenance = store.get_upload_provenance(
+        tenant_id=tenant_id, account_subject=account_subject,
+        channel_id=channel_id, video_id=video_id,
+    )
+    if not isinstance(provenance, dict):
+        raise PublishingPreconditionError("trusted private-upload provenance is missing")
+    if (
+        provenance.get("channel_id") != channel_id
+        or provenance.get("video_id") != video_id
+        or provenance.get("published_at") != current_published_at
+        or not isinstance(provenance.get("operation_id"), str)
+        or not provenance["operation_id"].strip()
+        or not isinstance(provenance.get("audit_reference"), str)
+        or not provenance["audit_reference"].strip()
+    ):
+        raise PublishingPreconditionError("video does not match trusted private-upload provenance")
+    return provenance
+
 def validate_publish_precondition(
     video: dict[str, Any], *, scope: dict[str, Any],
     account_subject: str, now: datetime | None = None,
