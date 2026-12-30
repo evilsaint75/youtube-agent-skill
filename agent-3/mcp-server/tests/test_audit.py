@@ -640,3 +640,45 @@ def test_publish_approval_reservation_is_exclusive_and_finalizes_once(tmp_path):
         scope=scope, reserved_by="publisher-replay",
     )
 
+
+
+def test_expired_approval_cannot_be_finalized_with_live_reservation(tmp_path):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    scope = {
+        "account_subject_hash": "e" * 64,
+        "channel_id": "UC123",
+        "video_id": "abcdefghijk",
+        "job_id": "job-expiring-approval",
+        "operation_id": "publish-op-expiring",
+        "action": "publish_video",
+        "expected_privacy_status": "private",
+        "resource_fingerprint": "f" * 64,
+        "target_privacy_status": "public",
+        "publish_at": None,
+    }
+    request = store.request_approval(
+        tenant_id="tenant-a", channel_id="UC123",
+        job_id="job-expiring-approval", action="publish_video",
+        scope=scope, requested_by="operator", ttl_seconds=1,
+    )
+    store.decide_approval(
+        request["id"], tenant_id="tenant-a", decision="approved",
+        decided_by="operator",
+    )
+    reservation = store.reserve_exact_approval(
+        tenant_id="tenant-a", channel_id="UC123",
+        job_id="job-expiring-approval", action="publish_video",
+        scope=scope, reserved_by="publisher", lease_seconds=3600,
+    )
+    assert reservation
+
+    time.sleep(1.1)
+
+    assert not store.finalize_approval_reservation(
+        reservation, consumed_by="publisher",
+    )
+    with sqlite3.connect(tmp_path / "audit.sqlite3") as db:
+        assert db.execute(
+            "SELECT COUNT(*) FROM approval_consumptions WHERE request_id = ?",
+            (request["id"],),
+        ).fetchone()[0] == 0
