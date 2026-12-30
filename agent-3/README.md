@@ -44,6 +44,7 @@ See [ZERO_COST_POLICY.md](ZERO_COST_POLICY.md) for the binding project rules, [S
 | Google desktop OAuth and OS-vault credentials | Implemented; PKCE, state-validated loopback callback, verified Google identity and explicit channel selection |
 | YouTube channel/video reads and Analytics | Implemented; read-only Data API and opt-in Analytics scope |
 | Private/unlisted resumable upload | Implemented; separate upload scope, single-use exact-hash approval, authenticated transfer, OS-vault session recovery and reconciliation |
+| Verified private-upload provenance | Implemented; append-only tenant/account/channel/video-bound record tied to the upload audit event; only verified private uploads with a trusted timestamp qualify; scheduling remains disabled |
 | Live private upload smoke test | Passed once on an owner-controlled channel; the test video remains private pending operator cleanup |
 | Full non-production upload failure/recovery validation | Outstanding; interruption, retry, ambiguous-result and duplicate-prevention scenarios still need live validation |
 | Public publishing and scheduling | Not implemented; a separate exact-scope approval design exists, but no public side-effect tool is enabled |
