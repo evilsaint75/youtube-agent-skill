@@ -112,11 +112,22 @@ def update_video_status(
     publish_at = status.get("publishAt")
     if status["privacyStatus"] == "public" and publish_at is not None:
         raise YouTubeReadError("Immediate publication cannot include publishAt")
-    if publish_at is not None and (
-        not isinstance(publish_at, str)
-        or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", publish_at)
-    ):
-        raise YouTubeReadError("Scheduled publication timestamp is invalid")
+    if status["privacyStatus"] == "private" and publish_at is None:
+        raise YouTubeReadError("Scheduled private publication requires publishAt")
+    if publish_at is not None:
+        if (
+            not isinstance(publish_at, str)
+            or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", publish_at)
+        ):
+            raise YouTubeReadError("Scheduled publication timestamp is invalid")
+        try:
+            parsed_publish_at = datetime.fromisoformat(
+                publish_at.replace("Z", "+00:00")
+            )
+        except ValueError:
+            raise YouTubeReadError("Scheduled publication timestamp is invalid") from None
+        if parsed_publish_at.utcoffset() is None:
+            raise YouTubeReadError("Scheduled publication timestamp is invalid")
     request = urllib.request.Request(
         _API_ROOT + "videos?part=status",
         data=json.dumps(body, separators=(",", ":"), ensure_ascii=False).encode("utf-8"),
