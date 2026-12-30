@@ -65,6 +65,7 @@ def test_expected_tools_are_exposed_by_fastmcp(monkeypatch, tmp_path):
     }
     assert expected <= registered
     assert inspect.signature(server.connect_google_account).parameters["include_upload"].default is False
+    assert inspect.signature(server.connect_google_account).parameters["include_publishing"].default is False
     assert "upload_youtube_video_private_unlisted" in registered
 
 
