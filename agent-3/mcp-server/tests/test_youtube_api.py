@@ -265,9 +265,12 @@ def test_update_video_status_requires_valid_schedule_for_private_state():
             "status": {**scheduled["status"], "publishAt": invalid_timestamp},
         }
         called = []
+
+        def record_call(*args, _called=called, **kwargs):
+            _called.append(True)
+
         with pytest.raises(YouTubeReadError, match="Scheduled private|timestamp"):
             update_video_status(
-                invalid, "token", (_FORCE_SSL,),
-                opener=lambda *args, **kwargs: called.append(True),
+                invalid, "token", (_FORCE_SSL,), opener=record_call,
             )
         assert called == []
