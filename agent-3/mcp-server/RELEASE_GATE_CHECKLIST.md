@@ -4,7 +4,7 @@ This checklist separates repository-verifiable work from checks that require a h
 
 ## 1. Automated repository checks
 
-- [x] Run the complete Ubuntu and Windows CI matrix on the exact release commit `50c2393b282cec19ace01286e5a4451aab4200ea` (run 52776912573).
+- [x] Run the complete Ubuntu and Windows CI matrix on the current main commit (run 52779866244).
 - [x] Confirm lint, compile, dependency consistency, MCP runtime registration, tests and wheel build all pass on Ubuntu and Windows.
 - [x] Confirm `pip-audit` reports no known dependency vulnerabilities and Bandit reports no unresolved medium/high findings on Ubuntu and Windows.
 - [x] Review the complete hardening and validation diffs; confirm no secrets, local data, generated media or credentials are committed.
@@ -13,11 +13,13 @@ This checklist separates repository-verifiable work from checks that require a h
 
 ## 2. Local operator security
 
-- [ ] Review the threat model and verify the actual host account, filesystem ACLs, keyring backend and backup locations.
+- [ ] Complete independent review of the threat model and verify all host accounts, filesystem ACLs, keyring configuration and backup locations.
+- [x] Inspect the connected Windows validation host's repository root, MCP server directory, default SQLite database and database directory ACLs. The observed ACL entries grant FullControl only to SYSTEM, local Administrators and the current operator; no broad Users/Everyone entry was present. This is a point-in-time inspection, not a review of every project or backup path.
+- [x] Confirm the active Python keyring backend on the Windows validation host is `keyring.backends.Windows.WinVaultKeyring`. This identifies the configured backend; it does not independently verify Credential Manager ACLs, backup exposure or remote revocation.
 - [ ] Confirm the MCP server is started only over local stdio. Do not expose it through an unauthenticated network transport.
-- [ ] Confirm OAuth refresh tokens and resumable session URLs remain in the supported OS credential vault; verify no plaintext fallback or secret logging.
+- [ ] Independently verify OAuth refresh tokens and resumable session URLs remain in the supported OS credential vault; verify no plaintext fallback or secret logging.
 - [ ] Confirm the YouTube upload scope is separately consented and upload approval is exact, expiring and single-use.
-- [ ] Review project, audit, approval, claim and experiment database files for permissions and backup/retention policy.
+- [ ] Review every project, audit, approval, claim and experiment database file and all backup locations for permissions and retention policy.
 
 ## 3. Non-production YouTube validation
 
@@ -29,10 +31,12 @@ Use a channel explicitly designated for testing. Never use a production channel 
 - [x] Upload a harmless test asset as **private**, using the exact-hash approval workflow.
 - [x] Verify the resulting video ID, owning channel, metadata and private privacy state in YouTube Studio/API.
 - [ ] Exercise an interrupted upload and resume/reconcile it from the server-accepted byte offset.
-- [ ] Verify changed source bytes or changed metadata invalidate the approval.
-- [ ] Verify a second attempt cannot replay a consumed approval.
+- [ ] Verify changed source bytes or changed metadata invalidate the approval against a live upload.
+- [ ] Verify a second attempt cannot replay a consumed approval against a live upload.
 - [x] Disconnect the test channel and confirm its stored refresh credential is cleared. No session index existed; zero session entries needed deletion.
 - [x] Record the test date, software commit, test channel identity (do not record secrets), results and any failures.
+
+Synthetic CI coverage exists for interruption reconciliation, changed-file/metadata rejection, one-time approval/replay rejection and cleanup ordering. It does not replace the outstanding live failure/recovery checks.
 
 Public publishing and scheduling remain deliberately unavailable. Do not work around that restriction by changing the privacy status manually through an unreviewed code path.
 
