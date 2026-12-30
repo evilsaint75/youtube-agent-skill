@@ -11,7 +11,6 @@ import os
 import sqlite3
 import threading
 import time
-from uuid import uuid4
 from pathlib import Path
 from typing import Any
 
@@ -692,10 +691,8 @@ def create_work_item(channel_id: str, kind: str, payload_json: str,
                     video_id=uploaded.video_id,
                     job_id=job_id,
                     published_at=result["published_at"],
-                    operation_id=str(uuid4()),
-                    audit_reference=result["audit_recorded"] and audit_store.list_events(
-                        tenant_id=JOB_TENANT_ID, channel_id=channel_id, job_id=job_id, limit=1
-                    )[0]["id"],
+                    operation_id=f"{job_id}:{uploaded.video_id}",
+                    audit_reference=audit_event["id"],
                 )
                 result["upload_provenance_recorded"] = bool(provenance)
             except Exception as exc:  # noqa: BLE001 - fail closed; upload remains complete but cannot be scheduled
@@ -1795,7 +1792,7 @@ def upload_youtube_video_private_unlisted(
     except Exception as exc:  # noqa: BLE001 - boundary intentionally sanitizes provider, vault, or audit failures into a safe domain error or warning
         result["session_cleanup_warning"] = type(exc).__name__
     try:
-        audit_store.append_event(
+        audit_event = audit_store.append_event(
             tenant_id=JOB_TENANT_ID,
             actor="local-operator-unverified",
             channel_id=channel_id,
