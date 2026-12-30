@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -262,7 +262,7 @@ def test_publish_approval_reservation_rejects_tampered_scope_shape(tmp_path):
 def test_publish_approval_reservation_rejects_noncanonical_or_invalid_schedule(tmp_path, schedule):
     store = AuditApprovalStore(tmp_path / "audit.sqlite3")
     now = datetime.now(UTC)
-    future = (now.replace(microsecond=0) + __import__("datetime").timedelta(minutes=30))
+    future = (now.replace(microsecond=0) + timedelta(minutes=30))
     scope = build_publish_approval_scope(
         private_video(), account_subject="subject-a", job_id="job-a",
         operation_id="op-a", target_privacy="private",
