@@ -1,5 +1,6 @@
-import pytest
 from datetime import UTC, datetime
+
+import pytest
 
 from youtube_agent.publishing import (
     PublishingPreconditionError,
