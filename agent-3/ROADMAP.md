@@ -72,7 +72,7 @@
 - [x] Initial security threat-model baseline documented in [SECURITY_THREAT_MODEL.md](SECURITY_THREAT_MODEL.md); independent security review remains outstanding.
 - [x] Proposed trusted caller identity and tenant-authorisation requirements documented in [TRUSTED_CALLER_IDENTITY_ADR.md](TRUSTED_CALLER_IDENTITY_ADR.md); implementation, provider/transport selection and verification remain outstanding.
 - [x] Trusted-principal value object and deny-by-default authorisation primitives added; shared mode remains disabled and MCP tool handlers are not yet principal-bound.
-- [x] MCP SDK runtime pinned to 1.27.1 with FastMCP context-injection compatibility tests; unauthenticated server startup is restricted to local stdio.
+- [x] MCP SDK runtime pinned to 1.30.0 (patched release covering published SDK advisories) with FastMCP context-injection compatibility tests; unauthenticated server startup is restricted to local stdio.
 - [x] Confirm local single-operator trust boundary: local stdio only, protected by the operating-system account and filesystem permissions; no hosted ingress or multi-user identity adapter is required for the intended deployment. Autonomous agent work runs under that local OS account; explicit human review/upload-approval gates remain in force.
 - [ ] If a hosted/shared deployment is ever pursued, separately select and implement trusted ingress authentication, per-invocation principals and tenant/resource authorisation at every tool and side-effect boundary. This is not a blocker for the local deployment.
 - [x] Operator-facing retention and deletion baseline documented in [DATA_RETENTION_AND_DELETION.md](DATA_RETENTION_AND_DELETION.md); automated project-scoped erasure and backup lifecycle management remain outstanding.

@@ -6,7 +6,7 @@ from mcp.server.fastmcp import FastMCP
 
 
 def test_ci_resolves_the_exact_pinned_mcp_runtime():
-    assert version("mcp") == "1.27.1"
+    assert version("mcp") == "1.30.0"
 
 
 def test_fastmcp_injects_context_without_exposing_it_as_a_tool_argument():
