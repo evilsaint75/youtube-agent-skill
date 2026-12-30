@@ -76,10 +76,10 @@ def test_build_immediate_public_body_preserves_writable_status_fields():
 def test_build_scheduled_private_body_explicitly_keeps_private():
     body = build_status_update_body(
         private_video(), target_privacy="private",
-        publish_at="2026-12-30T14:00:00+02:00", now=NOW,
+        publish_at="2026-12-30T14:30:00+02:00", now=NOW,
     )
     assert body["status"]["privacyStatus"] == "private"
-    assert body["status"]["publishAt"] == "2026-12-30T12:00:00Z"
+    assert body["status"]["publishAt"] == "2026-12-30T12:30:00Z"
 
 
 @pytest.mark.parametrize("changes", [
