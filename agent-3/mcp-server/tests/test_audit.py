@@ -516,6 +516,22 @@ def test_upload_provenance_rejects_unrelated_or_unverified_audit_reference(tmp_p
         )
 
 
+def test_upload_provenance_rejects_audit_event_for_another_video(tmp_path):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    event = store.append_event(
+        tenant_id="tenant-a", actor="operator", channel_id="UC123",
+        job_id="job-1", action="youtube.upload.private_unlisted",
+        outcome="uploaded_verified", details={"video_id": "different-video"},
+    )
+    with pytest.raises(ValueError, match="matching verified upload audit event"):
+        store.record_upload_provenance(
+            tenant_id="tenant-a", account_subject="subject",
+            channel_id="UC123", video_id="abcdefghijk", job_id="job-1",
+            published_at="2026-12-30T12:00:00Z",
+            operation_id="op-1", audit_reference=event["id"],
+        )
+
+
 @pytest.mark.parametrize("published_at", ["", "not-a-date", "2026-12-30T12:00:00"])
 def test_upload_provenance_rejects_missing_or_timezone_free_timestamp(tmp_path, published_at):
     store = AuditApprovalStore(tmp_path / "audit.sqlite3")
