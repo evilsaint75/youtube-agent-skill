@@ -3,7 +3,6 @@ from datetime import UTC, datetime
 import pytest
 
 from youtube_agent.audit import AuditApprovalStore
-
 from youtube_agent.publishing import (
     PublishingPreconditionError,
     build_publish_approval_scope,
