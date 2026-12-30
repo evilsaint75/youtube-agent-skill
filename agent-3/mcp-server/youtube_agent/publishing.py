@@ -36,7 +36,7 @@ def normalize_publish_at(
     if not isinstance(value, str) or not value or len(value) > 64:
         raise PublishingPreconditionError("publishAt must be a timezone-qualified timestamp")
     try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value)
     except ValueError:
         raise PublishingPreconditionError("publishAt timestamp is invalid") from None
     if parsed.tzinfo is None or parsed.utcoffset() is None:
