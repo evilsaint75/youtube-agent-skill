@@ -200,7 +200,7 @@ class AuditApprovalStore:
         if len(account_subject) > 1024 or len(channel_id) > 128 or len(video_id) > 64:
             raise ValueError("upload provenance identity is invalid")
         try:
-            parsed = datetime.fromisoformat(published_at.replace("Z", "+00:00"))
+            parsed = datetime.fromisoformat(published_at)
         except ValueError:
             raise ValueError("published_at must be an ISO-8601 timestamp") from None
         if parsed.tzinfo is None:
