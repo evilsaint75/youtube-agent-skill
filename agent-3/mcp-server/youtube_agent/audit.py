@@ -521,8 +521,8 @@ class AuditApprovalStore:
             row = db.execute(
                 """SELECT r.request_id, q.tenant_id, q.channel_id, q.job_id, q.scope_hash
                    FROM approval_reservations r JOIN approval_requests q ON q.id = r.request_id
-                   WHERE r.reservation_id = ? AND r.expires_at > ?""",
-                (reservation_id, now),
+                   WHERE r.reservation_id = ? AND r.expires_at > ? AND q.expires_at > ?""",
+                (reservation_id, now, now),
             ).fetchone()
             if row is None:
                 return False
