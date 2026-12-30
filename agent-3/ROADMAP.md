@@ -54,8 +54,8 @@
 - [x] Read-only YouTube channel metadata/statistics and recent-video MCP operations with channel-scoped credential refresh.
 - [x] Read-only YouTube Analytics reporting with separately consented analytics scope and bounded report parameters.
 - [x] Private/unlisted resumable upload with separate upload-scope consent, single-use exact file/metadata approval, interactive terminal confirmation, MCP execution, immutable source snapshots, OS-vault-backed resumable session persistence and server-offset reconciliation. Authenticated multi-user approval and non-production end-to-end validation remain.
-- [x] Publishing/scheduling approval design documented in [PUBLISHING_APPROVAL_ADR.md](PUBLISHING_APPROVAL_ADR.md): separate post-upload transition, exact video/channel/metadata/timestamp scope, precondition re-read, least-privilege OAuth consent, reconciliation and required tests. Implementation and live non-production validation remain open.
-- [ ] Implement exact approval and guarded state transition for scheduling and public publishing.
+- [x] Publishing/scheduling approval design documented in [PUBLISHING_APPROVAL_ADR.md](PUBLISHING_APPROVAL_ADR.md). Internal exact-scope approval, precondition, trusted-provenance, reconciliation and injected-callback orchestration primitives are implemented with mocked regression tests; a narrow `videos.update` transport validator is also implemented. These pieces are deliberately not connected to one another or to a user-facing publishing tool.
+- [ ] Complete the publishing integration: connect the internal approval orchestrator to the YouTube transport, expose a guarded operator workflow, complete the ADR's negative-path/concurrency test matrix, and run owner-authorised non-production immediate-public and scheduled-publication validation. Keep public publishing unavailable until all gates pass.
 
 ## Phase 5 — Growth intelligence
 - [x] Deterministic daily analytics summaries with weighted view duration, half-period comparisons and cautious investigation prompts.
