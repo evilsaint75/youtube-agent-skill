@@ -2,11 +2,15 @@ from datetime import UTC, datetime
 
 import pytest
 
+from youtube_agent.audit import AuditApprovalStore
+
 from youtube_agent.publishing import (
     PublishingPreconditionError,
     build_publish_approval_scope,
     build_status_update_body,
     normalize_publish_at,
+    request_publish_approval,
+    reserve_publish_approval,
     video_resource_fingerprint,
 )
 
@@ -195,4 +199,57 @@ def test_publish_approval_scope_rejects_invalid_transition_before_approval():
             job_id="job-a", operation_id="op-a",
             target_privacy="private", publish_at="2026-12-30T12:01:00Z",
             now=NOW,
+        )
+
+
+def test_publish_approval_request_is_reserved_only_for_exact_publication_scope(tmp_path):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    result = request_publish_approval(
+        store, private_video(), tenant_id="tenant-a",
+        account_subject="subject-a", job_id="job-publish",
+        operation_id="publish-op-1", target_privacy="public",
+        requested_by="operator", now=NOW,
+    )
+    request, scope = result["request"], result["scope"]
+    assert request["action"] == "publish_video"
+    assert request["scope_hash"]
+    store.decide_approval(
+        request["id"], tenant_id="tenant-a", decision="approved",
+        decided_by="operator",
+    )
+
+    reservation = reserve_publish_approval(
+        store, tenant_id="tenant-a", scope=scope, reserved_by="publisher",
+    )
+    assert reservation
+    assert reserve_publish_approval(
+        store, tenant_id="tenant-a", scope=scope, reserved_by="publisher-replay",
+    ) is None
+    assert store.finalize_approval_reservation(
+        reservation, consumed_by="publisher",
+    )
+    assert reserve_publish_approval(
+        store, tenant_id="tenant-a", scope=scope, reserved_by="publisher-replay",
+    ) is None
+
+
+def test_publish_approval_reservation_rejects_tampered_scope_shape(tmp_path):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    with pytest.raises(PublishingPreconditionError, match="scope is incomplete"):
+        reserve_publish_approval(
+            store, tenant_id="tenant-a",
+            scope={"action": "upload_private"}, reserved_by="publisher",
+        )
+    with pytest.raises(PublishingPreconditionError, match="target is invalid"):
+        reserve_publish_approval(
+            store, tenant_id="tenant-a",
+            scope={
+                "account_subject_hash": "a" * 64, "channel_id": "UC123",
+                "video_id": "abcdefghijk", "job_id": "job-publish",
+                "operation_id": "op-1", "action": "upload_private",
+                "expected_privacy_status": "private",
+                "resource_fingerprint": "b" * 64,
+                "target_privacy_status": "public", "publish_at": None,
+            },
+            reserved_by="publisher",
         )
