@@ -58,8 +58,8 @@ from youtube_agent.local_providers import (
 from youtube_agent.oauth import (
     DEFAULT_READ_SCOPES,
     YOUTUBE_ANALYTICS_READONLY_SCOPE,
-    YOUTUBE_UPLOAD_SCOPE,
     YOUTUBE_FORCE_SSL_SCOPE,
+    YOUTUBE_UPLOAD_SCOPE,
 )
 from youtube_agent.policy import action_tier
 from youtube_agent.production_profiles import (
@@ -1017,7 +1017,7 @@ def connect_google_account(
     returned by Google's authenticated mine=true query is explicitly selected.
     """
     if any(not isinstance(value, bool) for value in (include_analytics, include_upload, include_publishing)):
-        raise ValueError("Optional Google permissions must be explicit boolean choices")  # noqa: TRY004 - JSON and external payload validation intentionally uses ValueError as the public input-validation contract
+        raise ValueError("Optional Google permissions must be explicit boolean choices")
     client_id = os.environ.get("YOUTUBE_AGENT_GOOGLE_CLIENT_ID", "")
     requested_scopes = (
         tuple(DEFAULT_READ_SCOPES)
