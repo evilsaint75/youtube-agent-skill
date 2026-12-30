@@ -160,6 +160,46 @@ def build_publish_approval_scope(
     }
 
 
+def validate_publish_precondition(
+    video: dict[str, Any], *, scope: dict[str, Any],
+    account_subject: str, now: datetime | None = None,
+) -> dict[str, Any]:
+    """Revalidate the exact approved resource immediately before a future API write.
+
+    Returns the narrow status update body only when account, video/channel
+    identity, complete projected resource fingerprint, private state and target
+    schedule still match the approved scope. This function performs no I/O.
+    """
+    if not isinstance(scope, dict) or set(scope) != _PUBLISH_SCOPE_FIELDS:
+        raise PublishingPreconditionError("publication approval scope is incomplete or contains unknown fields")
+    if not isinstance(account_subject, str) or not account_subject.strip():
+        raise PublishingPreconditionError("authenticated account subject is required")
+    subject_hash = hashlib.sha256(account_subject.encode("utf-8")).hexdigest()
+    if scope.get("account_subject_hash") != subject_hash:
+        raise PublishingPreconditionError("authenticated account does not match approved publication scope")
+    if not isinstance(video, dict):
+        raise PublishingPreconditionError("current video resource is invalid")
+    if video.get("channel_id") != scope.get("channel_id") or video.get("video_id") != scope.get("video_id"):
+        raise PublishingPreconditionError("current video or channel identity does not match approval")
+    if video_resource_fingerprint(video) != scope.get("resource_fingerprint"):
+        raise PublishingPreconditionError("current video resource changed after approval")
+    if scope.get("action") != "publish_video" or scope.get("expected_privacy_status") != "private":
+        raise PublishingPreconditionError("publication approval action or expected state is invalid")
+    target = scope.get("target_privacy_status")
+    publish_at = scope.get("publish_at")
+    if target == "public":
+        if publish_at is not None:
+            raise PublishingPreconditionError("immediate publication cannot include publishAt")
+    elif target == "private":
+        if not isinstance(publish_at, str) or normalize_publish_at(publish_at, now=now) != publish_at:
+            raise PublishingPreconditionError("approved publication schedule is invalid or no longer sufficiently future")
+    else:
+        raise PublishingPreconditionError("publication approval target is invalid")
+    return build_status_update_body(
+        video, target_privacy=target, publish_at=publish_at, now=now,
+    )
+
+
 
 _PUBLISH_SCOPE_FIELDS = {
     "account_subject_hash", "channel_id", "video_id", "job_id", "operation_id",
