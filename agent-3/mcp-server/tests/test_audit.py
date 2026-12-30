@@ -541,3 +541,45 @@ def test_upload_provenance_rejects_missing_or_timezone_free_timestamp(tmp_path, 
             channel_id="UC123", video_id="abcdefghijk", job_id="job-1",
             published_at=published_at, operation_id="op-1", audit_reference="event-1",
         )
+
+
+def test_publish_approval_isolated_from_upload_and_consumed_once(tmp_path):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    scope = {
+        "account_subject_hash": "a" * 64,
+        "channel_id": "UC123",
+        "video_id": "abcdefghijk",
+        "job_id": "job-publish",
+        "operation_id": "publish-op-1",
+        "action": "publish_video",
+        "expected_privacy_status": "private",
+        "resource_fingerprint": "b" * 64,
+        "target_privacy_status": "private",
+        "publish_at": "2027-01-02T12:00:00Z",
+    }
+    request = store.request_approval(
+        tenant_id="tenant-a", channel_id="UC123", job_id="job-publish",
+        action="publish_video", scope=scope, requested_by="operator",
+    )
+    store.decide_approval(
+        request["id"], tenant_id="tenant-a", decision="approved",
+        decided_by="operator",
+    )
+
+    assert store.has_exact_approval(
+        tenant_id="tenant-a", channel_id="UC123", job_id="job-publish",
+        action="publish_video", scope=scope,
+    )
+    assert not store.has_exact_approval(
+        tenant_id="tenant-a", channel_id="UC123", job_id="job-publish",
+        action="upload_private", scope=scope,
+    )
+    assert store.claim_exact_approval(
+        tenant_id="tenant-a", channel_id="UC123", job_id="job-publish",
+        action="publish_video", scope=scope, consumed_by="publisher-test",
+    )
+    assert not store.claim_exact_approval(
+        tenant_id="tenant-a", channel_id="UC123", job_id="job-publish",
+        action="publish_video", scope=scope, consumed_by="publisher-test-replay",
+    )
+
