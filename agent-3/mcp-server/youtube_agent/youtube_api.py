@@ -1,7 +1,7 @@
-"""Bounded, read-only YouTube Data API helpers.
+"""Bounded YouTube Data API helpers with isolated status-update transport.
 
-Only fixed Google API origins and read-only GET operations are used. Responses
-are size-limited and projected onto a small set of fields before returning.
+Reads and the tightly constrained status update use a fixed Google API origin.
+Responses are size-limited and projected onto a small set of fields.
 """
 from __future__ import annotations
 
@@ -114,7 +114,7 @@ def update_video_status(
         raise YouTubeReadError("Immediate publication cannot include publishAt")
     if publish_at is not None and (
         not isinstance(publish_at, str)
-        or not re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z", publish_at)
+        or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", publish_at)
     ):
         raise YouTubeReadError("Scheduled publication timestamp is invalid")
     request = urllib.request.Request(
