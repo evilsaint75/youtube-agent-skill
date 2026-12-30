@@ -435,11 +435,16 @@ def test_exact_approval_claim_and_reservation_reject_invalid_scope_identity(
 def test_upload_provenance_is_immutable_account_scoped_and_persistent(tmp_path):
     path = tmp_path / "audit.sqlite3"
     store = AuditApprovalStore(path)
+    audit_event = store.append_event(
+        tenant_id="tenant-a", actor="operator", channel_id="UC123",
+        job_id="job-1", action="youtube.upload.private_unlisted",
+        outcome="uploaded_verified", details={"video_id": "abcdefghijk"},
+    )
     record = store.record_upload_provenance(
         tenant_id="tenant-a", account_subject="google-subject",
         channel_id="UC123", video_id="abcdefghijk", job_id="job-1",
         published_at="2026-12-30T12:00:00Z",
-        operation_id="upload-operation-1", audit_reference="audit-event-1",
+        operation_id="upload-operation-1", audit_reference=audit_event["id"],
     )
     reopened = AuditApprovalStore(path)
     assert record["account_subject_hash"] != "google-subject"
@@ -468,14 +473,19 @@ def test_upload_provenance_is_immutable_account_scoped_and_persistent(tmp_path):
         tenant_id="tenant-a", account_subject="google-subject",
         channel_id="UC123", video_id="abcdefghijk", job_id="job-1",
         published_at="2026-12-30T12:00:00Z",
-        operation_id="upload-operation-1", audit_reference="audit-event-1",
+        operation_id="upload-operation-1", audit_reference=audit_event["id"],
     ) == record
+    conflicting_event = reopened.append_event(
+        tenant_id="tenant-a", actor="operator", channel_id="UC123",
+        job_id="job-2", action="youtube.upload.private_unlisted",
+        outcome="uploaded_verified", details={"video_id": "abcdefghijk"},
+    )
     with pytest.raises(ValueError, match="conflicting"):
         reopened.record_upload_provenance(
             tenant_id="tenant-a", account_subject="google-subject",
             channel_id="UC123", video_id="abcdefghijk", job_id="job-2",
             published_at="2026-12-30T12:00:00Z",
-            operation_id="upload-operation-2", audit_reference="audit-event-2",
+            operation_id="upload-operation-2", audit_reference=conflicting_event["id"],
         )
     with sqlite3.connect(path) as db:
         with pytest.raises(sqlite3.IntegrityError, match="immutable"):
@@ -488,6 +498,22 @@ def test_upload_provenance_is_immutable_account_scoped_and_persistent(tmp_path):
                 "DELETE FROM upload_provenance WHERE video_id = ?",
                 ("abcdefghijk",),
             )
+
+
+def test_upload_provenance_rejects_unrelated_or_unverified_audit_reference(tmp_path):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    wrong_event = store.append_event(
+        tenant_id="tenant-a", actor="operator", channel_id="UC123",
+        job_id="job-1", action="youtube.upload.private_unlisted",
+        outcome="uploaded_unverified",
+    )
+    with pytest.raises(ValueError, match="matching verified upload audit event"):
+        store.record_upload_provenance(
+            tenant_id="tenant-a", account_subject="subject",
+            channel_id="UC123", video_id="abcdefghijk", job_id="job-1",
+            published_at="2026-12-30T12:00:00Z",
+            operation_id="op-1", audit_reference=wrong_event["id"],
+        )
 
 
 @pytest.mark.parametrize("published_at", ["", "not-a-date", "2026-12-30T12:00:00"])
