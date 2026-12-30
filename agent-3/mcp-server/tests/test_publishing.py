@@ -599,6 +599,40 @@ def test_approved_publish_orchestrator_consumes_exact_approval_after_readback(tm
     ) is None
 
 
+def test_approved_publish_orchestrator_releases_reservation_on_preflight_drift(tmp_path):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    original = private_video()
+    requested = request_publish_approval(
+        store, original, tenant_id="tenant-a", account_subject="subject-a",
+        job_id="job-a", operation_id="op-a", target_privacy="public",
+        requested_by="operator", now=NOW,
+    )
+    store.decide_approval(
+        requested["request"]["id"], tenant_id="tenant-a",
+        decision="approved", decided_by="operator",
+    )
+    updates = []
+    result = execute_approved_publish_transition(
+        store, tenant_id="tenant-a", scope=requested["scope"],
+        account_subject="subject-a", reserved_by="publisher",
+        granted_scopes=["https://www.googleapis.com/auth/youtube.force-ssl"],
+        read_video=lambda video_id: private_video(title="Changed after approval"),
+        update_video=lambda body: updates.append(body), now=NOW,
+    )
+    assert result == {
+        "outcome": "manual_intervention",
+        "reason": "preflight_failed",
+    }
+    assert updates == []
+    # A proven pre-write failure releases the reservation, so a fresh review
+    # or corrected operation can proceed without leaving a false ambiguity lock.
+    reservation = reserve_publish_approval(
+        store, tenant_id="tenant-a", scope=requested["scope"],
+        reserved_by="operator-reconciliation",
+    )
+    assert reservation
+
+
 def test_approved_publish_orchestrator_keeps_reservation_if_consumption_fails(tmp_path):
     store = AuditApprovalStore(tmp_path / "audit.sqlite3")
     original = private_video()
