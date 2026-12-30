@@ -86,7 +86,7 @@ The upload implementation now records an append-only provenance row after a veri
 Treat the update request as a side effect with an ambiguous-outcome failure mode. If the network fails after sending the update, do not blindly replay it. Re-read the exact video and reconcile the observed state against the approved target:
 
 - exact target state observed: record the operation as completed;
-- exact precondition still observed: allow a bounded retry only while the same approval remains valid and unconsumed/reserved;
+- exact precondition still observed: stop and require operator reconciliation; the first implementation never automatically retries a publication update, even when the approved precondition remains unchanged;
 - any third state, missing video, wrong channel, changed metadata, or expired approval: stop and require operator intervention.
 
 Audit events must contain operation ID, video ID, channel ID, approved scope hash, observed transition and outcome, but never access tokens, refresh tokens, or resumable session URLs.
