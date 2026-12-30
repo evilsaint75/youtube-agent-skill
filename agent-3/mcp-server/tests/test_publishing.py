@@ -7,6 +7,7 @@ from youtube_agent.publishing import (
     PublishingPreconditionError,
     build_publish_approval_scope,
     build_status_update_body,
+    classify_publish_reconciliation,
     normalize_publish_at,
     request_publish_approval,
     reserve_publish_approval,
@@ -401,3 +402,51 @@ def test_schedule_provenance_rejects_missing_or_mismatched_baseline(
             store, private_video(**changes), tenant_id=tenant_id,
             account_subject=account_subject,
         )
+
+
+def test_reconciliation_recognizes_exact_immediate_public_target():
+    video = private_video()
+    scope = build_publish_approval_scope(
+        video, account_subject="subject-a", job_id="job-a",
+        operation_id="op-a", target_privacy="public", now=NOW,
+    )
+    observed = private_video(privacy_status="public")
+    assert classify_publish_reconciliation(observed, scope=scope) == "completed"
+
+
+def test_reconciliation_recognizes_exact_scheduled_target():
+    video = private_video()
+    schedule = "2026-12-30T12:30:00Z"
+    scope = build_publish_approval_scope(
+        video, account_subject="subject-a", job_id="job-a",
+        operation_id="op-a", target_privacy="private",
+        publish_at=schedule, now=NOW,
+    )
+    observed = private_video(publish_at=schedule)
+    assert classify_publish_reconciliation(observed, scope=scope) == "completed"
+
+
+def test_reconciliation_allows_only_precondition_classification_not_retry_authority():
+    video = private_video()
+    scope = build_publish_approval_scope(
+        video, account_subject="subject-a", job_id="job-a",
+        operation_id="op-a", target_privacy="public", now=NOW,
+    )
+    assert classify_publish_reconciliation(video, scope=scope) == "precondition_unchanged"
+
+
+@pytest.mark.parametrize("observed", [
+    None,
+    private_video(privacy_status="unlisted"),
+    private_video(privacy_status="public", title="Different title"),
+    private_video(publish_at="2027-01-01T00:00:00Z"),
+    private_video(channel_id="UC-other"),
+    private_video(video_id="lmnopqrstuv"),
+])
+def test_reconciliation_fails_closed_for_ambiguous_or_third_state(observed):
+    original = private_video()
+    scope = build_publish_approval_scope(
+        original, account_subject="subject-a", job_id="job-a",
+        operation_id="op-a", target_privacy="public", now=NOW,
+    )
+    assert classify_publish_reconciliation(observed, scope=scope) == "manual_intervention"
