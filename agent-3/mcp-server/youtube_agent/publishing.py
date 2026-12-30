@@ -1,0 +1,112 @@
+"""Fail-closed, side-effect-free primitives for future YouTube state transitions.
+
+This module deliberately does not call YouTube or enable publishing. It builds
+validated status payloads and stable fingerprints for a separately approved
+future transition implementation.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+
+class PublishingPreconditionError(ValueError):
+    """Raised when a proposed transition cannot be proven safe."""
+
+
+_STATUS_PRESERVE_FIELDS = {
+    "embeddable": bool,
+    "license": str,
+    "public_stats_viewable": bool,
+    "self_declared_made_for_kids": bool,
+}
+_FINGERPRINT_FIELDS = (
+    "video_id", "channel_id", "title", "description", "tags", "category_id",
+    "privacy_status", "embeddable", "license", "public_stats_viewable",
+    "made_for_kids", "self_declared_made_for_kids", "published_at", "publish_at",
+)
+
+
+def normalize_publish_at(
+    value: str, *, now: datetime | None = None, minimum_lead: timedelta = timedelta(minutes=10),
+) -> str:
+    """Return canonical UTC RFC3339 time; reject naive, past, or too-soon values."""
+    if not isinstance(value, str) or not value or len(value) > 64:
+        raise PublishingPreconditionError("publishAt must be a timezone-qualified timestamp")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        raise PublishingPreconditionError("publishAt timestamp is invalid") from None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise PublishingPreconditionError("publishAt must include a timezone")
+    if not isinstance(minimum_lead, timedelta) or minimum_lead < timedelta(minutes=1):
+        raise PublishingPreconditionError("minimum schedule lead time is invalid")
+    current = now or datetime.now(UTC)
+    if current.tzinfo is None or current.utcoffset() is None:
+        raise PublishingPreconditionError("current time must include a timezone")
+    target = parsed.astimezone(UTC)
+    if target < current.astimezone(UTC) + minimum_lead:
+        raise PublishingPreconditionError("publishAt must be sufficiently far in the future")
+    return target.isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def video_resource_fingerprint(video: dict[str, Any]) -> str:
+    """Hash only the explicitly projected fields used for transition preconditions."""
+    if not isinstance(video, dict):
+        raise PublishingPreconditionError("video resource is invalid")
+    projection = {key: video.get(key) for key in _FINGERPRINT_FIELDS}
+    try:
+        encoded = json.dumps(
+            projection, sort_keys=True, separators=(",", ":"),
+            ensure_ascii=False, allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError, UnicodeError):
+        raise PublishingPreconditionError("video resource contains invalid fingerprint data") from None
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def build_status_update_body(
+    video: dict[str, Any], *, target_privacy: str, publish_at: str | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Build a narrow videos.update body while preserving writable status fields.
+
+    Only private-to-public and private-to-private-with-future-publishAt are
+    accepted. This helper is not wired to an API write or publishing tool.
+    """
+    if not isinstance(video, dict):
+        raise PublishingPreconditionError("video resource is invalid")
+    video_id = video.get("video_id")
+    channel_id = video.get("channel_id")
+    if not isinstance(video_id, str) or not video_id or not isinstance(channel_id, str) or not channel_id:
+        raise PublishingPreconditionError("video and channel identity are required")
+    if video.get("privacy_status") != "private":
+        raise PublishingPreconditionError("only a currently private video can transition")
+    if video.get("publish_at") not in (None, ""):
+        raise PublishingPreconditionError("video already has a scheduled publication")
+    if target_privacy == "public":
+        if publish_at is not None:
+            raise PublishingPreconditionError("immediate publication cannot include publishAt")
+    elif target_privacy == "private":
+        if publish_at is None:
+            raise PublishingPreconditionError("scheduled publication requires publishAt")
+        publish_at = normalize_publish_at(publish_at, now=now)
+    else:
+        raise PublishingPreconditionError("target privacy must be public or scheduled private")
+
+    status: dict[str, Any] = {"privacyStatus": target_privacy}
+    if publish_at is not None:
+        status["publishAt"] = publish_at
+    for field, expected_type in _STATUS_PRESERVE_FIELDS.items():
+        value = video.get(field)
+        if value is not None:
+            if not isinstance(value, expected_type) or (field == "license" and value not in {"youtube", "creativeCommon"}):
+                raise PublishingPreconditionError(f"current {field} value is invalid")
+            status_key = {
+                "public_stats_viewable": "publicStatsViewable",
+                "self_declared_made_for_kids": "selfDeclaredMadeForKids",
+            }.get(field, field)
+            status[status_key] = value
+    return {"id": video_id, "status": status}
