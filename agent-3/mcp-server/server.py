@@ -59,6 +59,7 @@ from youtube_agent.oauth import (
     DEFAULT_READ_SCOPES,
     YOUTUBE_ANALYTICS_READONLY_SCOPE,
     YOUTUBE_UPLOAD_SCOPE,
+    YOUTUBE_FORCE_SSL_SCOPE,
 )
 from youtube_agent.policy import action_tier
 from youtube_agent.production_profiles import (
@@ -1004,17 +1005,26 @@ _google_refresh_lock = threading.RLock()
 
 
 @mcp.tool()
-def connect_google_account(include_analytics: bool = False, include_upload: bool = False) -> dict[str, Any]:
+def connect_google_account(
+    include_analytics: bool = False,
+    include_upload: bool = False,
+    include_publishing: bool = False,
+) -> dict[str, Any]:
     """Start Google desktop OAuth and list channels for explicit operator selection.
 
     Requires YOUTUBE_AGENT_GOOGLE_CLIENT_ID and a supported OS credential vault.
     Access tokens remain in memory; no refresh token is stored until a channel
     returned by Google's authenticated mine=true query is explicitly selected.
     """
-    if not isinstance(include_analytics, bool) or not isinstance(include_upload, bool):
+    if any(not isinstance(value, bool) for value in (include_analytics, include_upload, include_publishing)):
         raise ValueError("Optional Google permissions must be explicit boolean choices")  # noqa: TRY004 - JSON and external payload validation intentionally uses ValueError as the public input-validation contract
     client_id = os.environ.get("YOUTUBE_AGENT_GOOGLE_CLIENT_ID", "")
-    requested_scopes = tuple(DEFAULT_READ_SCOPES) + ((YOUTUBE_ANALYTICS_READONLY_SCOPE,) if include_analytics else ()) + ((YOUTUBE_UPLOAD_SCOPE,) if include_upload else ())
+    requested_scopes = (
+        tuple(DEFAULT_READ_SCOPES)
+        + ((YOUTUBE_ANALYTICS_READONLY_SCOPE,) if include_analytics else ())
+        + ((YOUTUBE_UPLOAD_SCOPE,) if include_upload else ())
+        + ((YOUTUBE_FORCE_SSL_SCOPE,) if include_publishing else ())
+    )
     vault = KeyringCredentialVault()
     client_secret = vault.get_application_secret()
     if not client_secret:
@@ -1040,6 +1050,13 @@ def connect_google_account(include_analytics: bool = False, include_upload: bool
         "selection_required": True,
         "analytics_access_requested": include_analytics,
         "upload_access_requested": include_upload,
+        "publishing_access_requested": include_publishing,
+        "publishing_scope_warning": (
+            "youtube.force-ssl is broad: Google documents that it can edit and permanently delete "
+            "videos and manage ratings, comments and captions. It is requested only when explicitly "
+            "selected and does not itself enable a publishing tool."
+            if include_publishing else None
+        ),
         "refresh_token_persisted": False,
         "note": "Select one listed channel with select_google_channel before credentials are stored.",
     }
