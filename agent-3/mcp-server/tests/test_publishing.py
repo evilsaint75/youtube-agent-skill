@@ -252,3 +252,41 @@ def test_publish_approval_reservation_rejects_tampered_scope_shape(tmp_path):
             },
             reserved_by="publisher",
         )
+
+
+@pytest.mark.parametrize("schedule", [
+    "2027-01-01T12:00:00",
+    "2027-01-01T12:00:00+01:00",
+    "2020-01-01T00:00:00Z",
+])
+def test_publish_approval_reservation_rejects_noncanonical_or_invalid_schedule(tmp_path, schedule):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    now = datetime.now(UTC)
+    future = (now.replace(microsecond=0) + __import__("datetime").timedelta(minutes=30))
+    scope = build_publish_approval_scope(
+        private_video(), account_subject="subject-a", job_id="job-a",
+        operation_id="op-a", target_privacy="private",
+        publish_at=future.isoformat().replace("+00:00", "Z"), now=now,
+    )
+    scope["publish_at"] = schedule
+    with pytest.raises(PublishingPreconditionError):
+        reserve_publish_approval(
+            store, tenant_id="tenant-a", scope=scope, reserved_by="publisher",
+        )
+
+
+def test_publish_approval_reservation_rejects_schedule_that_is_too_soon(tmp_path):
+    store = AuditApprovalStore(tmp_path / "audit.sqlite3")
+    now = datetime.now(UTC)
+    too_soon = (now.replace(microsecond=0) + __import__("datetime").timedelta(minutes=2))
+    scope = build_publish_approval_scope(
+        private_video(), account_subject="subject-a", job_id="job-a",
+        operation_id="op-a", target_privacy="private",
+        publish_at=(now.replace(microsecond=0) + __import__("datetime").timedelta(minutes=30)).isoformat().replace("+00:00", "Z"),
+        now=now,
+    )
+    scope["publish_at"] = too_soon.isoformat().replace("+00:00", "Z")
+    with pytest.raises(PublishingPreconditionError, match="future"):
+        reserve_publish_approval(
+            store, tenant_id="tenant-a", scope=scope, reserved_by="publisher",
+        )
