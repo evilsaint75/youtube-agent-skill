@@ -208,6 +208,49 @@ def classify_publish_reconciliation(
         return "precondition_unchanged"
     return "manual_intervention"
 
+
+def execute_publish_transition(
+    *, scope: dict[str, Any], account_subject: str,
+    read_video: Any, update_video: Any, now: datetime | None = None,
+) -> dict[str, Any]:
+    """Run one injected/mockable update attempt with mandatory read-back.
+
+    The caller must already have obtained explicit operator approval, reserved
+    that exact approval, checked the OAuth grant and (for schedules) validated
+    trusted upload provenance. This coordinator never retries an update. It is
+    deliberately not connected to the YouTube client or any user-facing tool.
+    """
+    if not callable(read_video) or not callable(update_video):
+        raise PublishingPreconditionError("read and update callbacks are required")
+    try:
+        current = read_video(scope.get("video_id"))
+    except Exception:  # noqa: BLE001 - external read boundary
+        return {"outcome": "manual_intervention", "reason": "precondition_read_failed"}
+    try:
+        body = validate_publish_precondition(
+            current, scope=scope, account_subject=account_subject, now=now,
+        )
+    except PublishingPreconditionError:
+        return {"outcome": "manual_intervention", "reason": "precondition_mismatch"}
+    update_error = False
+    try:
+        update_video(body)
+    except Exception:  # noqa: BLE001 - update may have an ambiguous remote outcome
+        update_error = True
+    try:
+        observed = read_video(scope.get("video_id"))
+    except Exception:  # noqa: BLE001 - read-back is mandatory
+        return {"outcome": "manual_intervention", "reason": "readback_failed"}
+    classification = classify_publish_reconciliation(observed, scope=scope)
+    if classification == "completed":
+        return {"outcome": "completed", "reason": "verified_readback"}
+    if classification == "precondition_unchanged":
+        return {
+            "outcome": "manual_intervention",
+            "reason": "update_failed" if update_error else "target_not_applied",
+        }
+    return {"outcome": "manual_intervention", "reason": "unexpected_readback_state"}
+
 def require_trusted_schedule_provenance(
     store: Any, video: dict[str, Any], *, tenant_id: str,
     account_subject: str,
