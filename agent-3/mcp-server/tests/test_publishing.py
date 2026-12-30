@@ -8,6 +8,7 @@ from youtube_agent.publishing import (
     build_publish_approval_scope,
     build_status_update_body,
     classify_publish_reconciliation,
+    execute_publish_transition,
     normalize_publish_at,
     request_publish_approval,
     require_trusted_schedule_provenance,
@@ -450,3 +451,102 @@ def test_reconciliation_fails_closed_for_ambiguous_or_third_state(observed):
         operation_id="op-a", target_privacy="public", now=NOW,
     )
     assert classify_publish_reconciliation(observed, scope=scope) == "manual_intervention"
+
+
+def test_execute_publish_transition_updates_once_and_verifies_readback():
+    original = private_video()
+    scope = build_publish_approval_scope(
+        original, account_subject="subject-a", job_id="job-a",
+        operation_id="op-a", target_privacy="public", now=NOW,
+    )
+    reads = iter([original, private_video(privacy_status="public")])
+    updates = []
+    result = execute_publish_transition(
+        scope=scope, account_subject="subject-a",
+        read_video=lambda video_id: next(reads),
+        update_video=updates.append, now=NOW,
+    )
+    assert result == {"outcome": "completed", "reason": "verified_readback"}
+    assert len(updates) == 1
+    assert updates[0]["id"] == original["video_id"]
+
+
+def test_execute_publish_transition_reconciles_ambiguous_update_without_retry():
+    original = private_video()
+    scope = build_publish_approval_scope(
+        original, account_subject="subject-a", job_id="job-a",
+        operation_id="op-a", target_privacy="public", now=NOW,
+    )
+    reads = iter([original, private_video(privacy_status="public")])
+    calls = []
+
+    def update(body):
+        calls.append(body)
+        raise TimeoutError("ambiguous network failure")
+
+    result = execute_publish_transition(
+        scope=scope, account_subject="subject-a",
+        read_video=lambda video_id: next(reads),
+        update_video=update, now=NOW,
+    )
+    assert result == {"outcome": "completed", "reason": "verified_readback"}
+    assert len(calls) == 1
+
+
+def test_execute_publish_transition_never_retries_unchanged_state():
+    original = private_video()
+    scope = build_publish_approval_scope(
+        original, account_subject="subject-a", job_id="job-a",
+        operation_id="op-a", target_privacy="public", now=NOW,
+    )
+    reads = iter([original, original])
+    calls = []
+
+    def update(body):
+        calls.append(body)
+        raise TimeoutError("update outcome unknown")
+
+    result = execute_publish_transition(
+        scope=scope, account_subject="subject-a",
+        read_video=lambda video_id: next(reads),
+        update_video=update, now=NOW,
+    )
+    assert result == {"outcome": "manual_intervention", "reason": "update_failed"}
+    assert len(calls) == 1
+
+
+def test_execute_publish_transition_blocks_write_on_precondition_drift():
+    original = private_video()
+    scope = build_publish_approval_scope(
+        original, account_subject="subject-a", job_id="job-a",
+        operation_id="op-a", target_privacy="public", now=NOW,
+    )
+    calls = []
+    result = execute_publish_transition(
+        scope=scope, account_subject="subject-a",
+        read_video=lambda video_id: private_video(title="changed"),
+        update_video=calls.append, now=NOW,
+    )
+    assert result == {"outcome": "manual_intervention", "reason": "precondition_mismatch"}
+    assert calls == []
+
+
+def test_execute_publish_transition_requires_successful_readback():
+    original = private_video()
+    scope = build_publish_approval_scope(
+        original, account_subject="subject-a", job_id="job-a",
+        operation_id="op-a", target_privacy="public", now=NOW,
+    )
+    calls = []
+
+    def read(video_id):
+        if not calls:
+            return original
+        raise TimeoutError("readback unavailable")
+
+    result = execute_publish_transition(
+        scope=scope, account_subject="subject-a",
+        read_video=read, update_video=calls.append, now=NOW,
+    )
+    assert result == {"outcome": "manual_intervention", "reason": "readback_failed"}
+    assert len(calls) == 1
