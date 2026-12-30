@@ -4,6 +4,7 @@ import pytest
 
 from youtube_agent.publishing import (
     PublishingPreconditionError,
+    build_publish_approval_scope,
     build_status_update_body,
     normalize_publish_at,
     video_resource_fingerprint,
@@ -123,3 +124,75 @@ def test_fingerprint_changes_when_approved_resource_field_changes():
 def test_fingerprint_ignores_unprojected_provider_fields():
     video = private_video(untrusted_extra_field="ignored")
     assert video_resource_fingerprint(video) == video_resource_fingerprint(private_video())
+
+
+
+def test_publish_approval_scope_binds_identity_resource_and_exact_target():
+    scope = build_publish_approval_scope(
+        private_video(), account_subject="google-subject-123",
+        job_id="job-123", operation_id="op-123",
+        target_privacy="private",
+        publish_at="2026-12-30T14:30:00+02:00", now=NOW,
+    )
+    assert scope == {
+        "account_subject_hash": __import__("hashlib").sha256(
+            b"google-subject-123"
+        ).hexdigest(),
+        "channel_id": "UC123",
+        "video_id": "abcdefghijk",
+        "job_id": "job-123",
+        "operation_id": "op-123",
+        "action": "publish_video",
+        "expected_privacy_status": "private",
+        "resource_fingerprint": video_resource_fingerprint(private_video()),
+        "target_privacy_status": "private",
+        "publish_at": "2026-12-30T12:30:00Z",
+    }
+    assert "google-subject-123" not in str(scope)
+
+
+def test_publish_approval_scope_changes_for_every_transition_dimension():
+    baseline = build_publish_approval_scope(
+        private_video(), account_subject="subject-a",
+        job_id="job-a", operation_id="op-a",
+        target_privacy="public", now=NOW,
+    )
+    variants = [
+        build_publish_approval_scope(
+            private_video(title="Edited"), account_subject="subject-a",
+            job_id="job-a", operation_id="op-a",
+            target_privacy="public", now=NOW,
+        ),
+        build_publish_approval_scope(
+            private_video(), account_subject="subject-b",
+            job_id="job-a", operation_id="op-a",
+            target_privacy="public", now=NOW,
+        ),
+        build_publish_approval_scope(
+            private_video(), account_subject="subject-a",
+            job_id="job-b", operation_id="op-a",
+            target_privacy="public", now=NOW,
+        ),
+        build_publish_approval_scope(
+            private_video(), account_subject="subject-a",
+            job_id="job-a", operation_id="op-b",
+            target_privacy="public", now=NOW,
+        ),
+    ]
+    assert all(variant != baseline for variant in variants)
+
+
+def test_publish_approval_scope_rejects_invalid_transition_before_approval():
+    with pytest.raises(PublishingPreconditionError):
+        build_publish_approval_scope(
+            private_video(privacy_status="unlisted"),
+            account_subject="subject-a", job_id="job-a",
+            operation_id="op-a", target_privacy="public", now=NOW,
+        )
+    with pytest.raises(PublishingPreconditionError):
+        build_publish_approval_scope(
+            private_video(), account_subject="subject-a",
+            job_id="job-a", operation_id="op-a",
+            target_privacy="private", publish_at="2026-12-30T12:01:00Z",
+            now=NOW,
+        )
