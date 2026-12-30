@@ -161,6 +161,48 @@ def build_publish_approval_scope(
 
 
 
+
+def classify_publish_reconciliation(
+    video: dict[str, Any] | None, *, scope: dict[str, Any],
+) -> str:
+    """Classify a fresh read after an ambiguous update outcome without retrying.
+
+    Returns 'completed' only for the exact approved target, 'precondition_unchanged'
+    only when the complete projected resource is still identical to the approved
+    pre-state, and 'manual_intervention' for every other or unavailable state.
+    The unchanged result is not retry authorization: the caller must separately
+    prove the approval is still live and its reservation is valid before retry.
+    """
+    if not isinstance(scope, dict) or set(scope) != _PUBLISH_SCOPE_FIELDS:
+        return "manual_intervention"
+    if not isinstance(video, dict):
+        return "manual_intervention"
+    if (
+        video.get("video_id") != scope.get("video_id")
+        or video.get("channel_id") != scope.get("channel_id")
+    ):
+        return "manual_intervention"
+    target = scope.get("target_privacy_status")
+    schedule = scope.get("publish_at")
+    if target == "public" and schedule is None:
+        if video.get("privacy_status") == "public" and video.get("publish_at") in (None, ""):
+            return "completed"
+    elif target == "private" and isinstance(schedule, str):
+        if (
+            video.get("privacy_status") == "private"
+            and video.get("publish_at") == schedule
+        ):
+            return "completed"
+    else:
+        return "manual_intervention"
+    if (
+        video.get("privacy_status") == "private"
+        and video.get("publish_at") in (None, "")
+        and video_resource_fingerprint(video) == scope.get("resource_fingerprint")
+    ):
+        return "precondition_unchanged"
+    return "manual_intervention"
+
 def require_trusted_schedule_provenance(
     store: Any, video: dict[str, Any], *, tenant_id: str,
     account_subject: str,
