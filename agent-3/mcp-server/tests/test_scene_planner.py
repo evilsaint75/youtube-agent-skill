@@ -76,3 +76,13 @@ def test_write_scene_plan_creates_json(tmp_path):
     result = write_scene_plan("A complete sentence for the plan.", target)
     assert result["scene_count"] == 1
     assert json.loads(target.read_text())["scenes"][0]["image"] == "assets/scene_001.jpg"
+
+
+def test_malformed_structured_draft_does_not_turn_visual_notes_into_narration():
+    script = """## Scene 1
+**Visual suggestion:** A dramatic aerial shot of a city.
+## Factual-claim checklist
+- Verify the date.
+"""
+    with pytest.raises(ValueError, match="no usable sentences"):
+        plan_script_scenes(script)
