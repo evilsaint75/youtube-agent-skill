@@ -15,6 +15,7 @@ def _extract_spoken_text(script: str) -> str:
     spoken: list[str] = []
     section: str | None = None
     collecting_narration = False
+    recognized_structured_section = False
 
     for raw_line in lines:
         line = raw_line.strip()
@@ -51,9 +52,9 @@ def _extract_spoken_text(script: str) -> str:
             spoken.append(line)
 
     extracted = "\n".join(spoken).strip()
-    # Preserve compatibility with legacy free-form scripts that have no recognized
-    # structured narration sections.
-    return extracted or script
+    # Preserve compatibility only for genuinely legacy free-form scripts.
+    # Never turn production notes into narration when a structured draft is malformed.
+    return extracted if recognized_structured_section else script
 
 
 def _sentences(text: str) -> list[str]:
