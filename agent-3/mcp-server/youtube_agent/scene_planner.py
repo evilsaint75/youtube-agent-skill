@@ -34,10 +34,10 @@ def _extract_spoken_text(script: str) -> str:
 
         if section is None or not line:
             continue
-        if re.match(r"^\*\*?(?:visual suggestion|visual)\s*:?\*?\*?\s*", line, re.I):
+        if re.match(r"^\*\*?(?:visual suggestion|visual)\s*:?\*?\*?\s*", line, re.IGNORECASE):
             collecting_narration = False
             continue
-        narration = re.match(r"^\*\*?narration\s*:?\*?\*?\s*(.*)$", line, re.I)
+        narration = re.match(r"^\*\*?narration\s*:?\*?\*?\s*(.*)$", line, re.IGNORECASE)
         if narration:
             collecting_narration = True
             if narration.group(1).strip():
