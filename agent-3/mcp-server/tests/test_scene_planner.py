@@ -6,7 +6,7 @@ from youtube_agent.scene_planner import plan_script_scenes, write_scene_plan
 
 
 def test_scene_plan_preserves_script_and_has_timing_and_asset_prompts():
-    script = "The first sentence explains the idea. The second sentence adds context.\n\nA final paragraph concludes the story."
+    script = "The first sentence explains the idea. The second sentence adds context.\\n\\nA final paragraph concludes the story."
     plan = plan_script_scenes(script, title="Example", target_scene_seconds=4)
     assert plan["title"] == "Example"
     assert plan["rights_confirmed"] is False
@@ -21,6 +21,45 @@ def test_scene_plan_timing_scales_with_narration_length():
     short = plan_script_scenes("A short sentence.")
     long = plan_script_scenes(" ".join(["A longer narration sentence with several words."] * 8))
     assert long["planning"]["estimated_runtime_seconds"] > short["planning"]["estimated_runtime_seconds"]
+
+
+def test_scene_plan_uses_only_spoken_sections_from_structured_draft():
+    script = """# Working Title
+A title that must not be narrated.
+
+## Promise
+A promise that must not be narrated.
+
+## Opening Hook
+Imagine discovering a hidden city beneath the desert.
+
+## Scene 1
+**Narration:** Archaeologists uncovered streets preserved beneath the sand.
+**Visual suggestion:** A sweeping drone shot over a desert excavation with labels.
+
+## Scene 2
+**Narration:** The discovery changed what researchers understood about the region.
+**Visual suggestion:** A map with dates, arrows and explanatory captions.
+
+## Closing
+The past can still surprise us.
+
+## Factual-claim checklist
+- Verify the excavation date and location.
+- Confirm the researchers' published findings.
+"""
+    plan = plan_script_scenes(script)
+    narration = " ".join(scene["narration_text"] for scene in plan["scenes"])
+    assert narration == (
+        "Imagine discovering a hidden city beneath the desert. "
+        "Archaeologists uncovered streets preserved beneath the sand. "
+        "The discovery changed what researchers understood about the region. "
+        "The past can still surprise us."
+    )
+    assert "Visual suggestion" not in narration
+    assert "Factual-claim checklist" not in narration
+    assert plan["planning"]["word_count"] == len(narration.split())
+    assert plan["planning"]["estimated_runtime_seconds"] < 10
 
 
 @pytest.mark.parametrize("kwargs", [
