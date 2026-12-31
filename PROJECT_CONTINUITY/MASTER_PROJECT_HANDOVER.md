@@ -46,25 +46,21 @@ SQLite database: `agent-3\mcp-server\data\agent3.sqlite3`
 PR: https://github.com/evilsaint75/youtube-agent-skill/pull/96
 Branch: `fix/structured-script-scene-planning`
 Base: `main` at `96c4e1a3d33637518630c747ec57cd730160cdef`
-Latest known branch commit: `08e1ae63486e9d86494c747124d0350c0f52984d`
-Purpose: fix structured-script scene planning so only spoken narration is split and counted; exclude title/promise/visual suggestions/factual notes; retain legacy free-form fallback; add regression test.
-- Original CI failure: Ruff FURB167 flagged `re.I` aliases in `scene_planner.py`.
-- Fixed both to `re.IGNORECASE` in commit `08e1ae63486e9d86494c747124d0350c0f52984d`.
-- Fresh CI runs for this commit were in progress at last check:
-  - run 53030196022: Ubuntu passed; Windows running.
-  - run 53030189015: Ubuntu passed; Windows running.
-- Prior run 53030006495 failed on the Ruff aliases above; it is superseded by the lint-fix commit.
-- Keep PR draft/unmerged until CI is green and diff reviewed. Do not merge blindly: local installation contains additional work not necessarily present on GitHub main.
-- CI links:
-  - https://github.com/evilsaint75/youtube-agent-skill/actions/runs/53030196022
-  - https://github.com/evilsaint75/youtube-agent-skill/actions/runs/53030189015
+Latest branch commit: `6494be92fae5c6646be07b756b097feb4716714`
+Purpose: fix structured-script scene planning so only spoken narration is split and counted; exclude title/promise/visual suggestions/factual notes; retain legacy free-form fallback; add regression test. Also committed durable project handover and new-chat starter files.
+- Original CI failure: Ruff FURB167 flagged `re.I` aliases in `scene_planner.py`; both were fixed to `re.IGNORECASE` in commit `08e1ae63486e9d86494c747124d0350c0f52984d`.
+- Latest branch-head CI run `53030400742`: **passed on Ubuntu and Windows**. Both jobs completed successfully, including install, exact MCP runtime check, lint, compile, test, dependency consistency, security audit, static security scan, wheel build, and clean-environment CLI smoke test.
+- Duplicate run `53030403412`: Ubuntu passed; Windows was still running at the last poll. The fully green run above is sufficient evidence for the current branch head.
+- Earlier failed runs `53030006495` and `53029996800` were for the pre-lint-fix commit and are superseded.
+- PR remains open, draft, unmerged; GitHub reports mergeable. Do not merge blindly: local installation contains additional work not necessarily present on GitHub main.
+- CI: https://github.com/evilsaint75/youtube-agent-skill/actions/runs/53030400742
 
 ## Next actions (continue without asking user)
-1. Poll both CI runs for commit `08e1ae63486e9d86494c747124d0350c0f52984d`. If Windows fails, inspect logs, fix, commit, and rerun.
-2. Verify the regression fixture and scene-planner diff on the PR branch.
-3. When CI is green, review PR diff and update PR status; do not merge until local/main divergence and deployment implications are understood.
-4. Continue improving coverage for structured narration and duration validation; add regression tests and run full GitHub CI.
-5. Once Desktop Commander is available again, resume local workstation checks without reinstalling or disturbing data: confirm local changes, run full pytest/Ruff, verify MCP connection, then exercise a real local workflow through script -> scene plan -> image/narration -> transcription -> render -> inspect. Keep human approval gates.
+1. Review the complete PR diff and check all four changed files, including continuity docs, for correctness and accidental scope.
+2. Check branch CI after any further commit; preserve the green result for current commit `6494be92fae5c6646be07b756b097feb4716714`.
+3. Continue improving coverage for structured narration and duration validation; add regression tests and run full GitHub CI.
+4. Once Desktop Commander is available again, resume local workstation checks without reinstalling or disturbing data: confirm local changes, run full pytest/Ruff, verify MCP connection, then exercise a real local workflow through script -> scene plan -> image/narration -> transcription -> render -> inspect. Keep human approval gates.
+5. Keep PR draft/unmerged until local/main divergence and deployment implications are understood.
 6. Update this handover and the new-chat starter at every material milestone.
 
 ## New-chat starter
