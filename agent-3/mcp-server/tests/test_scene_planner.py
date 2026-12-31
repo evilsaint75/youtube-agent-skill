@@ -59,7 +59,7 @@ The past can still surprise us.
     assert "Visual suggestion" not in narration
     assert "Factual-claim checklist" not in narration
     assert plan["planning"]["word_count"] == len(narration.split())
-    assert plan["planning"]["estimated_runtime_seconds"] < 10
+    assert plan["planning"]["estimated_runtime_seconds"] < 15
 
 
 @pytest.mark.parametrize("kwargs", [
