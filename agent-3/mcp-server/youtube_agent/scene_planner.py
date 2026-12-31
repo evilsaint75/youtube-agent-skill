@@ -25,9 +25,11 @@ def _extract_spoken_text(script: str) -> str:
             if name in {"opening hook", "closing"}:
                 section = name
                 collecting_narration = True
+                recognized_structured_section = True
             elif re.match(r"scene\s+\d+\b", name):
                 section = "scene"
                 collecting_narration = True
+                recognized_structured_section = True
             else:
                 section = None
                 collecting_narration = False
