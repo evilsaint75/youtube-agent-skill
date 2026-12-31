@@ -9,6 +9,56 @@ from typing import Any
 from youtube_agent.production_profiles import resolve_format_preset, validate_channel_style
 
 
+def _extract_spoken_text(script: str) -> str:
+    """Extract narration from the structured Agent 3 draft, excluding production notes."""
+    lines = script.splitlines()
+    spoken: list[str] = []
+    section: str | None = None
+    collecting_narration = False
+    recognized_structured_section = False
+
+    for raw_line in lines:
+        line = raw_line.strip()
+        heading = re.match(r"^#{1,6}\s+(.+?)\s*#*\s*$", line)
+        if heading:
+            name = heading.group(1).strip().casefold()
+            if name in {"opening hook", "closing"}:
+                section = name
+                collecting_narration = True
+                recognized_structured_section = True
+            elif re.match(r"scene\s+\d+\b", name):
+                section = "scene"
+                collecting_narration = True
+                recognized_structured_section = True
+            else:
+                section = None
+                collecting_narration = False
+            continue
+
+        if section is None or not line:
+            continue
+        if re.match(r"^\*\*?(?:visual suggestion|visual)\s*:?\*?\*?\s*", line, re.IGNORECASE):
+            collecting_narration = False
+            continue
+        narration = re.match(r"^\*\*?narration\s*:?\*?\*?\s*(.*)$", line, re.IGNORECASE)
+        if narration:
+            collecting_narration = True
+            if narration.group(1).strip():
+                spoken.append(narration.group(1).strip())
+            continue
+        if re.match(r"^#{1,6}\s+", line):
+            section = None
+            collecting_narration = False
+            continue
+        if collecting_narration:
+            spoken.append(line)
+
+    extracted = "\n".join(spoken).strip()
+    # Preserve compatibility only for genuinely legacy free-form scripts.
+    # Never turn production notes into narration when a structured draft is malformed.
+    return extracted if recognized_structured_section else script
+
+
 def _sentences(text: str) -> list[str]:
     cleaned = re.sub(r"\s+", " ", text).strip()
     if not cleaned:
@@ -37,7 +87,8 @@ def plan_script_scenes(
     if isinstance(words_per_minute, bool) or not 80 <= words_per_minute <= 240:
         raise ValueError("words_per_minute must be between 80 and 240")
 
-    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", script) if p.strip()]
+    spoken_text = _extract_spoken_text(script)
+    paragraphs = [p.strip() for p in re.split(r"\n\s*\n", spoken_text) if p.strip()]
     sentences = [sentence for paragraph in paragraphs for sentence in _sentences(paragraph)]
     if not sentences:
         raise ValueError("script contains no usable sentences")
@@ -94,7 +145,7 @@ def plan_script_scenes(
             "target_scene_seconds": target_scene_seconds,
             "format_preset": format_preset,
             "channel_style": style,
-            "word_count": len(script.split()),
+            "word_count": len(spoken_text.split()),
             "estimated_runtime_seconds": round(elapsed, 2),
             "asset_generation": "not_performed",
             "operator_review_required": True,
