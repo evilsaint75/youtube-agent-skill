@@ -6,7 +6,7 @@ from youtube_agent.scene_planner import plan_script_scenes, write_scene_plan
 
 
 def test_scene_plan_preserves_script_and_has_timing_and_asset_prompts():
-    script = "The first sentence explains the idea. The second sentence adds context.\\n\\nA final paragraph concludes the story."
+    script = "The first sentence explains the idea. The second sentence adds context.\n\nA final paragraph concludes the story."
     plan = plan_script_scenes(script, title="Example", target_scene_seconds=4)
     assert plan["title"] == "Example"
     assert plan["rights_confirmed"] is False
